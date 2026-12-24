@@ -8,7 +8,8 @@ from .base import Sizing, Tick
 from .torch_base import TorchBackend
 
 BYTES_FIXED = 400_000_000
-BYTES_PER_PIXEL = 2600
+BYTES_PER_PIXEL = 950  # Measured 810 to 880; see BENCHMARKS.md.
+BATCH_PIXELS = 1_300_000  # Larger batches are no faster, and need far more memory while the GPU library tunes itself.
 
 
 class LamaBackend(TorchBackend):
@@ -26,7 +27,8 @@ class LamaBackend(TorchBackend):
         return BYTES_FIXED + frames * height * width * BYTES_PER_PIXEL
 
     def sizing(self, height: int, width: int, budget: int) -> Sizing:
-        self.batch = int(np.clip((budget - BYTES_FIXED) // (height * width * BYTES_PER_PIXEL), 1, 8))
+        room = min((budget - BYTES_FIXED) // BYTES_PER_PIXEL, BATCH_PIXELS)
+        self.batch = int(np.clip(room // (height * width), 1, 8))
         return Sizing(window=16)
 
     def inpaint(self, frames: np.ndarray, masks: np.ndarray, tick: Tick) -> np.ndarray:

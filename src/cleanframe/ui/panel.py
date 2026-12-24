@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
@@ -139,6 +140,8 @@ class Panel(QScrollArea):
                         ("Frames at once", self.window), ("Memory limit", self.vram), ("Run on", self.device),
                         ("Preview length", self.length)):
             w.setAccessibleName(text)
+            if isinstance(w, QAbstractSpinBox):
+                w.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)  # Type, scroll or use the arrow keys.
             form.addRow(text, w)
         for w in (self.expand, self.feather, self.context, self.window, self.vram):
             w.setKeyboardTracking(False)

@@ -93,10 +93,11 @@ class MaskTimeline:
         return sorted(edges)
 
 
-def crop_rects(mask: np.ndarray, context: float = 1.0, align: int = 8, min_size: int = 128) -> list[Rect]:
+def crop_rects(mask: np.ndarray, context: float = 1.0, align: int = 64, min_size: int = 128) -> list[Rect]:
     """Crops that cover the mask with enough surrounding picture for a model to work from.
 
     Areas whose crops touch are merged, since processing the same pixels twice would cost more and could seam.
+    Sizes are rounded up to ``align`` because a GPU library tunes itself once per size, which can take a minute.
     """
     height, width = mask.shape
     count, _, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8)
@@ -163,7 +164,7 @@ def split_windows(start: int, stop: int, length: int, overlap: int) -> list[Wind
 
 
 def build_plan(timeline: MaskTimeline, start: int, stop: int, cuts: list[int], *, window: int, overlap: int,
-               lead: int, context: float = 1.0, align: int = 8, limit: int | None = None) -> list[Region]:
+               lead: int, context: float = 1.0, align: int = 64, limit: int | None = None) -> list[Region]:
     """Plan reconstruction of frames ``start..stop``.
 
     ``lead`` frames are added on both sides of a segment when they belong to the same shot. Text often appears

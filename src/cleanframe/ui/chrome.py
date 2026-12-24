@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
     QMainWindow,
+    QMenu,
     QProgressBar,
     QSlider,
     QStackedWidget,
@@ -29,7 +30,8 @@ def _slider(low: int, high: int, value: int, width: int, name: str, tip: str) ->
     out = QSlider(Qt.Orientation.Horizontal)
     out.setRange(low, high)
     out.setValue(value)
-    out.setFixedWidth(width)
+    out.setMinimumWidth(width // 2)
+    out.setMaximumWidth(width)
     out.setAccessibleName(name)
     out.setToolTip(tip)
     return out
@@ -40,7 +42,7 @@ class Chrome(QMainWindow):
         super().__init__()
         self.setWindowTitle("CleanFrame")
         self.resize(1360, 860)
-        self.setMinimumSize(900, 600)
+        self.setMinimumSize(1120, 640)
         self.setAcceptDrops(True)
         self.viewport = Viewport()
         self.timeline = Timeline()
@@ -116,6 +118,10 @@ class Chrome(QMainWindow):
         row.addWidget(self.chip)
         row.addSpacing(8)
         row.addWidget(self.models_button)
+        self.more_button = button("More", "Masks as pictures, keyboard shortcuts and logs")
+        self.more_menu = QMenu(self)
+        self.more_button.setMenu(self.more_menu)
+        row.addWidget(self.more_button)
         row.addWidget(self.export_button)
         return bar
 
@@ -162,6 +168,7 @@ class Chrome(QMainWindow):
         row.addWidget(self.opacity)
         row.addSpacing(8)
         self.compare = QComboBox()
+        self.compare.setMinimumWidth(120)
         self.compare.setAccessibleName("Before and after")
         self.compare.setToolTip("How to show finished previews (C switches)")
         for text, mode in (("Cleaned", CLEANED), ("Original", ORIGINAL), ("Compare slider", SPLIT)):
@@ -169,6 +176,7 @@ class Chrome(QMainWindow):
         row.addWidget(self.compare)
         row.addSpacing(8)
         self.zoom = button("100%", "Click for full size, one video pixel per screen pixel (1)", "flat")
+        self.zoom.setMinimumWidth(52)
         self.fit = tool("fit", "Fit", "Fit the picture to the window (F)")
         row.addWidget(self.zoom)
         row.addWidget(self.fit)
@@ -213,7 +221,9 @@ class Chrome(QMainWindow):
             self.speed.addItem(f"{s:g}×", s)
         self.speed.setCurrentIndex(2)
         self.time = label("")
+        self.time.setMinimumWidth(210)
         self.status = label("", "muted")
+        self.status.setMinimumWidth(1)
         for w in (self.back, self.play_button, self.forward, self.speed):
             row.addWidget(w)
         row.addSpacing(12)

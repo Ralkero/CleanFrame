@@ -139,6 +139,14 @@ class MaskDocument:
         xs, ys = [p[0] for p in points], [p[1] for p in points]
         return self._clip(min(xs) - 1, min(ys) - 1, max(xs) + 1, max(ys) + 1)
 
+    def replace_bitmap(self, bitmap: np.ndarray) -> None:
+        """Use a whole new bitmap for the current layer, scaled to the video if needed. Anything over 50% counts."""
+        self.checkpoint()
+        size = (self.width, self.height)
+        if bitmap.shape != size[::-1]:
+            bitmap = cv2.resize(bitmap, size, interpolation=cv2.INTER_LINEAR)
+        self.layer.bitmap = np.where(bitmap > 127, 255, 0).astype(np.uint8)
+
     def rectangle(self, x0: float, y0: float, x1: float, y1: float, erase: bool = False) -> tuple:
         x, y, w, h = self._clip(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
         self.layer.bitmap[y : y + h, x : x + w] = 0 if erase else 255

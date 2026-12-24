@@ -21,13 +21,13 @@ from ..media import FrameIndex, FrameReader, MediaInfo, YuvCodec
 from ..media.color import planes, to_planar
 from ..project import Project
 from .composite import Compositor
-from .plan import MaskTimeline, Region, Segment, Window, build_plan, crop_rects, crossfade_weight
+from .plan import MaskTimeline, Rect, Region, Segment, Window, build_plan, crop_rects, crossfade_weight
 from .scenes import THUMB, difference, find_cuts
 from .store import ResultStore
 
 log = logging.getLogger(__name__)
 
-ALGORITHM = 1  # Raise when results would change, so old caches are not reused.
+ALGORITHM = 2  # Raise when results would change, so old caches are not reused.
 SCENE_MARGIN = 20
 Report = Callable[[str, float], None]
 """Called with a stage name and 0..1. May raise ``Cancelled`` or block while paused."""
@@ -106,6 +106,8 @@ def reconstruct(project: Project, info: MediaInfo, index: FrameIndex, backend: B
             sizing = Sizing(**meta["sizing"][number])
             # Memory is measured again because a resumed job may start with less of it free.
             backend.sizing(region.rect.h, region.rect.w, memory_budget(device, settings.vram_limit_gb))
+            if device == "cuda" and _first_use(backend, region.rect):
+                report("Tuning the graphics card for this picture size (first time only)", 0.0)
             for segment in region.segments:
                 runner = _SegmentRunner(reader, backend, timeline, compositor, store, number, region, segment, sizing)
                 runner.run(lambda f, done=done, n=segment.stop - segment.start:
@@ -144,6 +146,18 @@ def _plan_from(meta: dict, timeline: MaskTimeline) -> list[Region]:
                           context=meta["context"], limit=meta["known"][1])
         regions.append(plan[n])
     return regions
+
+
+def _first_use(backend: Backend, rect: Rect) -> bool:
+    """Is this the first time this engine meets a crop of this size on this computer?"""
+    seen = paths.home() / "gpu-kernels" / "sizes.txt"
+    key = f"{backend.id} {rect.w}x{rect.h}"
+    if seen.exists() and key in seen.read_text(encoding="utf-8").splitlines():
+        return False
+    seen.parent.mkdir(parents=True, exist_ok=True)
+    with seen.open("a", encoding="utf-8") as f:
+        f.write(key + "\n")
+    return True
 
 
 def _check_disk(folder: Path, meta: dict, frames: int) -> None:

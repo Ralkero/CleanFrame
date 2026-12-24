@@ -213,3 +213,15 @@ def test_export_dialog_never_offers_to_replace_the_source(app, win, clip, monkey
     dialog.container.setCurrentIndex(dialog.container.findData(".webm"))
     assert dialog.codec.currentData().id == "libvpx-vp9" and dialog.path.text().endswith(".webm")
     assert "cannot hold the audio" in dialog.note.text()
+
+
+def test_paint_can_be_saved_and_loaded_as_a_picture(app, win, tmp_path, messages):
+    paint_caption(app, win)
+    before = win.document.layer.bitmap.copy()
+    win.save_mask(str(tmp_path / "paint é.png"))
+    win.document.clear()
+    win.load_mask(str(tmp_path / "paint é.png"))
+    assert np.array_equal(win.document.layer.bitmap, before)
+    (tmp_path / "x.png").write_bytes(b"no")
+    win.load_mask(str(tmp_path / "x.png"))
+    assert messages[-1][0] == "Not a picture"

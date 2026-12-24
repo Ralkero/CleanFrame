@@ -9,6 +9,7 @@ import os
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
@@ -23,6 +24,12 @@ class Job:
     failed: Callable[[str, str], None]
     progress: Callable[[str, float], None] = lambda stage, fraction: None
     cancelled: Callable[[], None] = lambda: None
+
+
+def _python() -> str:
+    """The console interpreter: ``pythonw``, which the launcher uses, handles pipes differently."""
+    console = Path(sys.executable).with_name("python.exe")
+    return str(console) if Path(sys.executable).name.lower() == "pythonw.exe" and console.exists() else sys.executable
 
 
 class Engine(QObject):
@@ -50,7 +57,7 @@ class Engine(QObject):
         process.setStandardErrorFile(QProcess.nullDevice())
         process.readyReadStandardOutput.connect(self._read)
         process.finished.connect(self._ended)
-        process.start(sys.executable, ["-m", "cleanframe.worker"])
+        process.start(_python(), ["-m", "cleanframe.worker"])
         self.process = process
         self.request("hello", done=self._hello, failed=lambda m, h: log.warning("Hardware check failed: %s %s", m, h))
 

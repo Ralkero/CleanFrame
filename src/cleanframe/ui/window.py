@@ -7,6 +7,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import cv2
+import numpy as np
 from PySide6.QtCore import QSettings, QThread, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QFileDialog, QMessageBox
@@ -32,6 +34,18 @@ from .timeline import clock
 VIDEO_FILTER = ("Videos and projects (*.cleanframe *.mp4 *.mkv *.mov *.avi *.webm *.m4v *.ts *.m2ts *.mpg *.mpeg "
                 "*.wmv *.flv);;All files (*)")
 PROJECT_FILTER = "CleanFrame project (*.cleanframe)"
+
+
+SHORTCUTS = (
+    ("Ctrl+O, Ctrl+S, Ctrl+E", "Open, save project, export"),
+    ("Space", "Play or pause"), ("← →", "One frame back or forward (Shift: one second)"),
+    ("Home, End", "First, last frame"),
+    *((key, text) for _, text, key in TOOLS), ("[ ]", "Smaller, larger brush (or Shift + mouse wheel)"),
+    ("Ctrl+Z, Ctrl+Shift+Z", "Undo, redo"), ("Delete", "Clear this area's paint"),
+    ("I, O", "Removal starts here, ends here"), ("P", "Preview a clip"), ("C", "Cleaned, original, compare"),
+    ("M", "Show or hide paint"), ("F, 1", "Fit to window, full size"), ("Mouse wheel", "Zoom"),
+    ("Esc", "Cancel"),
+)
 
 
 class Loader(QThread):
@@ -101,6 +115,12 @@ class Window(Chrome):
         self.redo_button.clicked.connect(self.redo)
         self.pause_button.clicked.connect(self.toggle_pause)
         self.cancel_button.clicked.connect(self.cancel)
+
+        for text, action in (("Save paint as a picture…", self.export_mask),
+                             ("Use a picture as paint…", self.import_mask),
+                             ("Keyboard shortcuts", self.show_shortcuts),
+                             ("Open the logs folder", lambda: reveal(str(paths.logs_dir() / "app.log")))):
+            self.more_menu.addAction(text, action)
 
         v = self.viewport
         v.edit_started.connect(self._checkpoint)
@@ -283,6 +303,45 @@ class Window(Chrome):
         self._project_path, self._dirty = path, False
         self._status(f"Saved {path.name}")
         return True
+
+    def export_mask(self) -> None:
+        if self.document.layer.is_empty():
+            return self._status("This area has no paint to save.")
+        start = Path(self.info.path).with_name(f"{Path(self.info.path).stem} - {self.document.layer.name}.png")
+        name, _ = QFileDialog.getSaveFileName(self, "Save paint as a picture", str(start), "PNG picture (*.png)")
+        if name:
+            self.save_mask(name)
+
+    def save_mask(self, name: str) -> None:
+        try:
+            ok, data = cv2.imencode(".png", self.document.layer.bitmap)
+            Path(name).with_suffix(".png").write_bytes(data.tobytes())
+            self._status("Saved. White marks what is removed.")
+        except OSError as exc:
+            self._problem("Not saved", f"The picture could not be saved.\n\n{exc}")
+
+    def import_mask(self) -> None:
+        if self._busy():
+            return
+        name, _ = QFileDialog.getOpenFileName(self, "Use a picture as paint: white is removed",
+                                              self.settings.value("folder", ""), "Pictures (*.png *.jpg *.bmp *.webp)")
+        if name:
+            self.load_mask(name)
+
+    def load_mask(self, name: str) -> None:
+        try:
+            bitmap = cv2.imdecode(np.fromfile(name, np.uint8), cv2.IMREAD_GRAYSCALE)
+        except (OSError, cv2.error):
+            bitmap = None
+        if bitmap is None:
+            return self._problem("Not a picture", "This file could not be read as a picture.")
+        self.document.replace_bitmap(bitmap)
+        self._document_changed()
+        self._status("" if bitmap.any() else "That picture is all black, so nothing is painted.")
+
+    def show_shortcuts(self) -> None:
+        rows = "".join(f"<tr><td style='padding-right:24px'><b>{k}</b></td><td>{t}</td></tr>" for k, t in SHORTCUTS)
+        tell(self, "Keyboard shortcuts", "Keyboard shortcuts", f"<table cellpadding=3>{rows}</table>")
 
     def _may_discard(self) -> bool:
         if not self._dirty or not self.document or not self.document.used_layers():
@@ -538,7 +597,7 @@ class Window(Chrome):
 
     @staticmethod
     def _preview_report(reply: dict, moving: bool) -> str:
-        text = f"Done in {reply['seconds']:.0f} s{'' if reply['device'] == 'cuda' else ' on the processor'}. "
+        text = f"Done in {max(1, reply['seconds']):.0f} s{'' if reply['device'] == 'cuda' else ' on the processor'}. "
         if moving:
             text += "It repeats so you can judge how steady it looks. Press C to compare with the original."
         else:
@@ -670,6 +729,7 @@ class Window(Chrome):
         self.panel.widget().setEnabled(free)
         self.open_button.setEnabled(free)
         self.models_button.setEnabled(free)
+        self.more_button.setEnabled(free)
         self.export_button.setEnabled(free)
         self.undo_button.setEnabled(free and bool(self.document) and self.document.can_undo())
         self.redo_button.setEnabled(free and bool(self.document) and self.document.can_redo())
