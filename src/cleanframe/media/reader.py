@@ -32,28 +32,29 @@ class FrameReader:
             self._container.close()
             self._container = None
 
+    def _open(self) -> None:
+        self.close()
+        self._container = open_input(self.info.path)
+        self._container.streams[self.info.video_stream].thread_type = "AUTO"
+
     def _start(self, start: int) -> Iterator[tuple[int, av.VideoFrame]]:
         if self._container is None:
-            self._container = open_input(self.info.path)
-        container = self._container
-        stream = container.streams[self.info.video_stream]
-        stream.thread_type = "AUTO"
-        target = int(self.index.pts[start])
+            self._open()
+        first_pts, target = int(self.index.pts[0]), int(self.index.pts[start])
         # Some containers land after the target when frames are reordered, so step further back until the
-        # first decoded frame is at or before it.
+        # first decoded frame is at or before it. The last resort is reading from the beginning.
         for back in (0, 2, 10, None):
+            stream = self._container.streams[self.info.video_stream]
             if back is None:
-                container.close()
-                self._container = container = open_input(self.info.path)
-                stream = container.streams[self.info.video_stream]
-                stream.thread_type = "AUTO"
+                self._open()
+                stream = self._container.streams[self.info.video_stream]
             else:
-                offset = max(int(self.index.pts[0]), target - int(back / float(self.index.time_base)))
+                offset = max(first_pts, target - int(back / float(self.index.time_base)))
                 try:
-                    container.seek(offset, stream=stream, backward=True, any_frame=False)
+                    self._container.seek(offset, stream=stream, backward=True, any_frame=False)
                 except av.FFmpegError:
                     continue
-            frames = self._decode(container, stream)
+            frames = self._decode(self._container, stream)
             first = next(frames, None)
             if first is not None and (first[0] <= start or back is None):
                 return self._skip_to(first, frames, start)
