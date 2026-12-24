@@ -5,16 +5,15 @@ import av
 import numpy as np
 import pytest
 
-from cleanframe.backends import create
 from cleanframe.errors import CleanFrameError, MediaError
 from cleanframe.evaluation import synth
 from cleanframe.media import FrameReader, YuvCodec, planar_format, probe
 from cleanframe.media.color import planes, to_display_rgb, to_planar
 from cleanframe.media.writer import supports
+from cleanframe.pipeline import export as exporter
 from cleanframe.pipeline.composite import Compositor
 from cleanframe.pipeline.export import export
-from cleanframe.pipeline.plan import MaskTimeline
-from cleanframe.pipeline.reconstruct import reconstruct
+from cleanframe.pipeline.reconstruct import Engines, Job
 from cleanframe.project import ExportSettings
 
 
@@ -22,9 +21,14 @@ def quiet(stage, fraction):
     pass
 
 
+def repair(project, info, index):
+    job = Job(project, info, index, Engines(), quiet)
+    job.run([(0, len(index))])
+    return job.found.pieces
+
+
 def run(project, info, index, target, report=quiet):
-    store = reconstruct(project, info, index, create(project.process.backend), "cpu", 0, len(index), report)
-    compositor = Compositor(MaskTimeline(project.document, project.refine), store)
+    compositor = Compositor(repair(project, info, index), strict=True)
     return export(info, index, compositor, target, project.export, report)
 
 
@@ -70,17 +74,16 @@ def test_colour_round_trip_and_display_agree(fmt, matrix, full, rng):
 
 def test_only_masked_samples_change_before_encoding(clip, make_project):
     project, info, index = make_project(clip, start=10, stop=30)
-    store = reconstruct(project, info, index, create("opencv"), "cpu", 0, len(index), quiet)
-    timeline = MaskTimeline(project.document, project.refine)
-    compositor = Compositor(timeline, store)
-    from cleanframe.pipeline.plan import Rect
-
+    pieces = repair(project, info, index)
+    compositor = Compositor(pieces, strict=True)
+    allowed = np.zeros((info.height, info.width), bool)
+    x, y, w, h = 100, 180, 220, 40  # The paint, 2 pixels of expansion, 2 of feather, and rounding.
+    allowed[y - 5 : y + h + 5, x - 5 : x + w + 5] = True
     with FrameReader(info, index) as reader:
         for i, frame in reader.frames(0, len(index)):
             before = [p.copy() for p in planes(frame)]
-            after = planes(compositor.apply(frame, i))
-            touched = timeline.removal(i, Rect(0, 0, info.width, info.height))
-            assert np.array_equal(before[0][~touched], after[0][~touched])
+            after = planes(compositor.apply(frame, i).frame)
+            assert np.array_equal(before[0][~allowed], after[0][~allowed])
             changed = any(not np.array_equal(a, b) for a, b in zip(before, after, strict=True))
             assert changed == (10 <= i < 30), i
 
@@ -91,7 +94,47 @@ def test_export_keeps_frames_timing_and_exact_audio(clip, make_project, tmp_path
     new, new_index = probe(result.path)
     assert len(new_index) == len(index) and new.codec == "h264"
     assert audio_packets(clip) == audio_packets(result.path)
-    assert not list(tmp_path.glob("*.partial*"))
+    assert not list(tmp_path.glob("*exporting*"))
+
+
+def test_export_never_touches_other_files_and_leaves_none_behind(clip, make_project, tmp_path, monkeypatch):
+    project, info, index = make_project(clip)
+    mine = [tmp_path / n for n in ("out.partial.mp4", "out.exporting-abc.mp4", "out.part")]
+    for path in mine:
+        path.write_bytes(b"mine")
+    target = tmp_path / "out.mp4"
+    target.write_bytes(b"an earlier export")
+    real = exporter.VideoWriter.write
+
+    def fail(self, frame):
+        raise RuntimeError("stopped half way")
+
+    monkeypatch.setattr(exporter.VideoWriter, "write", fail)
+    with pytest.raises(RuntimeError):
+        run(project, info, index, target)
+    assert target.read_bytes() == b"an earlier export"
+    monkeypatch.setattr(exporter.VideoWriter, "write", real)
+    run(project, info, index, target)
+    assert all(path.read_bytes() == b"mine" for path in mine)
+    assert sorted(p.name for p in tmp_path.glob("out*")) == sorted([target.name, *(p.name for p in mine)])
+
+
+@pytest.mark.parametrize("lost", [1, 10**6])
+def test_lost_sound_is_noticed(clip, make_project, tmp_path, monkeypatch, lost):
+    project, info, index = make_project(clip)
+    real, dropped = exporter._packets, []
+
+    def fewer(container):
+        counts = real(container)
+        audio = next(s.index for s in container.streams if s.type == "audio")
+        counts[audio] = max(0, counts[audio] - lost)
+        dropped.append(audio)
+        return counts
+
+    monkeypatch.setattr(exporter, "_packets", fewer)
+    with pytest.raises(MediaError, match="final check"):
+        run(project, info, index, tmp_path / "out.mp4")
+    assert dropped and not (tmp_path / "out.mp4").exists()
 
 
 def test_variable_frame_rate_is_kept(tmp_path, make_project):

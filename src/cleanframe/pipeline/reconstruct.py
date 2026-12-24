@@ -322,7 +322,7 @@ class Job:
         for window in windows:
             check_space(store.folder, per_frame * (window.stop - window.start))
             self.event(area=piece.area.id, busy=list(piece.span(window)))
-            for i in [i for i in crops if i < window.start]:
+            for i in [i for i in crops if not window.start <= i < window.stop]:
                 del crops[i]
             n = window.stop - window.start
             result, scale = self._first or self._infer_window(
@@ -349,6 +349,9 @@ class Job:
         a slightly shorter length is faster and better than splitting every run in two."""
         while True:
             self._strict = True
+            # The longest one decides; a scene cut may have made the first very short.
+            windows.sort(key=lambda w: (w.start - w.stop, w.start))
+            windows[1:] = sorted(windows[1:])
             try:
                 self._first = self._infer_window(engine, piece, windows[0], {}, piece.sizing["scale"], lambda f: None)
                 return windows

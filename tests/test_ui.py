@@ -505,3 +505,27 @@ def test_scrubbing_through_finished_frames_stays_quick(app, win):
         win.seek(i)
         until(app, lambda i=i: win.viewport.shown.index == i and win.viewport.shown.cleaned is not None, 5)
     assert time.monotonic() - began < 10
+
+
+def test_damage_is_reported_and_repaired(app, win):
+    paint_caption(app, win)
+    preview(app, win)
+    win._stop_playing()
+    area = win.found.areas[win.document.layer.id]
+    folder = store.Library().video(win.info.fingerprint) / area.recipes[0]
+    victim = sorted(folder.glob("*.run"))[2]
+    data = bytearray(victim.read_bytes())
+    data[-20] ^= 255
+    victim.write_bytes(data)
+    win._check_results()
+    settle(app, win)
+    for i in range(50):
+        win.seek(i)
+        until(app, lambda i=i: win.viewport.shown.index == i, 5)
+        app.processEvents()
+        if "damaged" in win.status.text():
+            break
+    until(app, lambda: word(win, 0) == "Damaged")
+    preview(app, win)
+    assert word(win, 0) == "Rendered"
+    assert win.timeline.level(20) == results.FULL

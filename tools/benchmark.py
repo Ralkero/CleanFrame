@@ -173,7 +173,8 @@ def resolution(bench: Bench, sizes: list[str], frames: int, engines: list[str]) 
                     job = Job(project, info, index, engines_, quiet)
                     job.run([(0, len(index))])
                 piece = job.found.pieces[0]
-                bench.record(kind="resolution", size=size, engine=name, run=run, device=engines_.device(engines_.get(name)),
+                bench.record(kind="resolution", size=size, engine=name, run=run,
+                             device=engines_.device(engines_.get(name)),
                              frames=len(index), crop=[piece.region.rect.w, piece.region.rect.h],
                              window=piece.sizing["window"], scale=piece.sizing["scale"],
                              stages={k: round(v, 2) for k, v in job.summary.seconds.items()},

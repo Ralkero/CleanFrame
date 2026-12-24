@@ -21,9 +21,26 @@ On Windows set `PYTHONUTF8=1` if you print file names.
 |---|---|
 | `test_media.py` | Exact seeking, colour, timing, tracks, HDR tags, rotation, damaged files |
 | `test_pipeline.py` | Paint, blending, planning, scene cuts, resume, running out of memory, projects |
+| `test_incremental.py` | Reuse of finished results. An engine that records its calls proves what was really run |
 | `test_worker.py` | The process protocol, cancelling queued jobs |
-| `test_ui.py` | The app driven by mouse events: paint, preview, undo, export, crash recovery |
+| `test_ui.py` | The app driven by mouse events: areas, previews, undo, export, storage, recovery of unsaved work |
 | `test_gpu.py` | Each engine on the GPU, and that ProPainter is steadier than LaMa |
+
+## Changing what is stored
+
+- **Raise `ALGORITHM`** in `pipeline/resolve.py` when the same inputs would give different pixels. Existing results then
+  stay on disk but are no longer used; Storage lists them as earlier versions.
+- **Raise `FORMAT`** in `pipeline/store.py` when the files themselves change. Files of an unknown format are ignored,
+  never deleted.
+- A new setting that affects pixels must reach `recipe_key` or the region digest. One that does not must stay out of it.
+- **Projects** have their own `FORMAT` in `project.py`. Add a step to `migrate`, and keep `save` making its copy
+  "(before update)", because older versions cannot open newer files.
+- Tests must not touch real results: `conftest.py` redirects `CLEANFRAME_RESULTS`, `CLEANFRAME_TEMP` and
+  `CLEANFRAME_CACHE`. `CLEANFRAME_HOME` moves everything, including models.
+
+**Version 0.1:** its projects open and are updated on saving. Its cached results are not used, because their runs were
+counted from the start of each preview and would show seams next to new ones. They are not deleted either; Storage shows
+their size.
 
 ## Benchmarks
 
@@ -48,4 +65,5 @@ On Windows set `PYTHONUTF8=1` if you print file names.
 - **Dilated convolutions** on `gfx1201` fall back to a slow general path. See `DilatedConv` in `sttn_net.py`.
 - **ProPainter's version check** cannot read `2.15.0+rocm10.2.0`, so the version is masked while it is imported.
 - **AMD's Linux PyTorch needs `triton`, the Windows one does not**; `override-dependencies` handles it.
-- Raise `ALGORITHM` in `pipeline/reconstruct.py` when a change alters results, or old caches will be reused.
+- **A preview must never depend on where it starts.** Anything that decides pixels has to come from the recipe or the
+  fixed grid of runs, see ARCHITECTURE.md. `test_11` compares pieces with one uninterrupted run, bit for bit.

@@ -5,9 +5,10 @@
  ┌──────────────────────────────┐   JSON      ┌───────────────────────────────┐
  │ ui/window  ui/panel          │  lines on   │ worker                        │
  │ ui/viewport  ui/timeline     │◄──stdio────►│  pipeline/reconstruct ─► backends/*
+ │ ui/results ─► Resolution     │             │  Resolution                   │
  │ ui/player ──► Compositor     │             │  pipeline/export ─► Compositor│
  └──────────────┬───────────────┘             └───────────────┬───────────────┘
-                └──────── ResultStore: filled crops on disk ◄─┘
+                └───── results folder: finished runs, by area ◄┘
 ```
 
 ## Decisions
@@ -15,9 +16,10 @@
 **Two processes.** Model loading and GPU calls can block for a minute. A separate process keeps the window responsive,
 survives a driver crash, and returns all GPU memory when it ends. `ui/engine.py` restarts it if it dies.
 
-**Reconstruct and export are separate steps.** An engine writes filled crops to a `ResultStore`. The preview, the
-export and any re-export read from it. Its folder name is a hash of everything that affects pixels, so an interrupted
-job resumes, undoing a change brings its result back, and results that no longer match are never shown.
+**Reconstruct and export are separate steps.** An engine writes finished pixels to disk. The preview, the export and any
+re-export read from there. "What is finished?" is always answered by comparing the project with what is on disk
+(`pipeline/resolve.py`), in the window and in the worker alike, so there is no separate "preview is valid" state that
+could be wrong.
 
 **Only touched samples change.** `Compositor` works in the video's own YUV planes. Everything outside the blend area is
 copied, never converted, and 10-bit and HDR samples stay as they are. The re-encode afterwards is the only other change.
@@ -28,16 +30,83 @@ solid over the paint and fades out inside the removal mask, so it never reaches 
 **Timing comes from the file.** `media/probe.py` indexes every packet's timestamp. All positions are frame numbers, and
 the exporter writes the source's own timestamps, so variable frame rate survives.
 
+## Finished results
+
+**Areas are separate.** Each removal area is reconstructed on its own, from the original video. Its results are filed
+under what decides their pixels, the *recipe*: video fingerprint, engine and weights, crop, pixels to invent, requested
+window length and `ALGORITHM`. Names, order, times of other areas, visibility, locks, export settings, the memory limit
+and the device are not in it, so changing those reuses everything. Undo is instant because the older recipe is still
+on disk.
+
+**Runs do not depend on the preview.** Temporal engines work on overlapping runs of frames. The runs lie on a fixed grid
+counted from the first frame of the video, are cut at scene changes, and are the same whichever part is asked for. A
+frame is finished when every run that covers it exists. Overlaps are blended when shown, not when saved. So a preview of
+0 to 10 s and one of 5 to 15 s share what they have in common, and an export joins them without a seam. The price is
+that overlapping frames are computed and stored twice, and that a preview renders a little past both its ends.
+
+**Run length is chosen once per recipe**, on its first run, by trying it. It is saved in `recipe.json`; changing it later
+would move the grid. If memory is short later, a run is processed in two halves instead. Clearing the results of an area
+lets it be chosen again.
+
+**Areas that meet.** Whatever other areas cover inside a crop is masked too, so an engine never copies one watermark into
+the hole of another. For an area that already has results:
+
+| The other area is | Effect |
+|---|---|
+| elsewhere, or active at another time | none |
+| inside the same crop, but apart | none; the finished result stays |
+| touching or overlapping (within 4 px at 1080p, 8 px at 4K) | the runs where both are active are made again |
+
+Older runs stay on disk and return if the other area is moved or switched off. A **locked** area always keeps its
+results; the other one is then blended over it.
+
+Rejected: using a finished area as the *input* for the next one. Repairs of repairs lose quality with each step, the
+order of areas would matter, and changing the first would invalidate all later ones.
+
+### On disk
+
+```
+results/
+  <video fingerprint>/
+    scenes.npy                       how much each frame differs from the one before
+    <recipe>/
+      recipe.json                    run length, overlap, working scale, crop, settings
+      <start>-<stop>-<first>-<last>-<others>-<bytes>.run
+  projects/
+    <project id>.json                recipes that a project has used, per area
+    <project id>.place               where its file was saved
+```
+
+A `.run` file holds a header with checksums, then one zlib block per frame with only the pixels inside the hole. It is
+written under another name, flushed, then renamed. The size in its name reveals a file that was cut short without
+opening it; the checksums reveal anything else when it is read, and before an export every run is read in full. Damaged
+files are set aside and only those runs are made again.
+
+The fingerprint is a SHA-256 over all compressed video packets and their order. It costs no decoding, survives moving,
+renaming and remuxing with the same packets, and differs if any picture differs.
+
+**Nothing here is deleted automatically.** Deleting happens only through Storage or the Clear commands, and keeps
+whatever another project has used. `temp/` holds what may go at any time: quick single-frame checks and unfinished files.
+
+**Exports are strict.** Before encoding, every active area must be finished on every frame, otherwise the export stops.
+A file that turns out to be damaged half way stops it too. The viewer instead shows what is there and says "Partly
+cleaned".
+
 ## Pipeline
 
-1. `masks/`: painted layers, each with a frame range, become a `MaskTimeline`.
-2. `pipeline/scenes.py`: hard cuts are found, because an engine must not borrow across them.
-3. `pipeline/plan.py`: crops around the paint (rounded to 64 px so GPU tuning is reused) and overlapping frame windows.
-   Up to 10 clean frames before and after the paint are included, since they may show the real background.
-4. `pipeline/reconstruct.py`: runs windows, crossfades overlaps, saves each finished frame. If memory runs out it halves
-   the window, then lowers the resolution, and reports it.
-5. `pipeline/export.py`: blends, encodes to a temporary file, copies the other tracks, checks the result (frame count,
-   timing, tracks), then renames it into place. It refuses to write over the source.
+1. `masks/`: painted areas, each with a frame range, a lock and optionally its own settings.
+2. `pipeline/shape.py`: paint plus settings becomes one or more crops with a hole and a soft edge.
+3. `pipeline/resolve.py`: matches those with the results on disk: what is finished, damaged, or affected by a neighbour.
+4. `pipeline/scenes.py`: hard cuts near the requested frames, because an engine must not borrow across them.
+5. `pipeline/plan.py`: crops (rounded to 64 px so GPU tuning is reused) and the grid of runs.
+6. `pipeline/reconstruct.py`: `Job` renders the missing runs, grouped so that each model is loaded once, starting with
+   the one already loaded.
+7. `pipeline/composite.py`: blends every area's pixels into the original frame.
+8. `pipeline/export.py`: encodes to a temporary file, copies the other tracks, checks the result (frame count, timing,
+   every audio packet), then renames it into place. It refuses to write over the source.
+
+In the window, `ui/results.py` does step 3 on its own thread after every change. `ui/session.py` keeps a recovery copy
+of unsaved work.
 
 ## Adding an engine
 
@@ -60,10 +129,10 @@ version number and a `migrate` step.
 | Path | Role |
 |---|---|
 | `media/` | Probing, exact seeking, colour conversion, encoders |
-| `masks/` | Paint, undo, grow and feather |
+| `masks/` | Areas: paint, times, settings, locks, undo |
 | `backends/` | The engines behind one interface |
 | `models/` | Pinned downloads, checksums, licences |
-| `pipeline/` | Planning, reconstruction, blending, export |
+| `pipeline/` | Planning, finished results, reconstruction, blending, export |
 | `evaluation/` | Test footage and metrics |
 | `ui/` | The desktop app: `chrome.py` is layout, `window.py` behaviour |
 | `worker.py` | The inference process |

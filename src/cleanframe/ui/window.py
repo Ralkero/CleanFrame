@@ -1134,6 +1134,7 @@ class Window(Chrome):
 
     def _end_job(self) -> None:
         self.job, self.active_job = "", {}
+        self.results.bad.clear()  # The job repaired damaged files, and a repaired one can have the same name.
         self.progress_bar.hide()
         self._show_states()
         self._show_coverage()

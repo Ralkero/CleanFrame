@@ -366,7 +366,7 @@ def clear_temporary(library: Library | None, older_than: float = 0, *, dry: bool
     lost = list(library.leftovers()) if library else []
     for path in [*(p for p, _ in files(paths.temp_dir())), *lost]:
         with contextlib.suppress(OSError):
-            if path.stat().st_mtime <= limit:
+            if not older_than or path.stat().st_mtime <= limit:  # A new file can seem to be from the future.
                 freed += path.stat().st_size if dry else delete(path)
     if dry:
         return freed

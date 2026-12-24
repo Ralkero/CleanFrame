@@ -78,7 +78,7 @@ class AreaRow(QWidget):
     def show_layer(self, layer) -> None:
         self.on.setChecked(layer.enabled)
         self.on.setAccessibleName(f"Remove {layer.name}")
-        self.name.setText(self.name.fontMetrics().elidedText(layer.name, Qt.TextElideMode.ElideRight, 118))
+        self.name.setText(self.name.fontMetrics().elidedText(layer.name, Qt.TextElideMode.ElideRight, 98))
         self.full = layer.name
         self.eye.setChecked(layer.visible)
         self.eye.setIcon(theme.icon("eye" if layer.visible else "eye_off"))

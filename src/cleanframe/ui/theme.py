@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import QByteArray, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtSvg import QSvgRenderer
@@ -20,6 +22,7 @@ MASK_OTHER = (255, 176, 64)
 GOOD = "#4fc38a"
 WARN = "#f0b44c"
 
+TICK = (Path(__file__).parent / "check.svg").as_posix()
 STYLE = f"""
 * {{ font-size: 13px; color: {TEXT}; }}
 QMainWindow, QDialog, QMessageBox {{ background: {BACK}; }}
@@ -52,7 +55,7 @@ QComboBox QAbstractItemView {{ background: {RAISED}; border: 1px solid {LINE}; s
 QListWidget {{ background: {BACK}; border: 1px solid {LINE}; border-radius: 6px; outline: 0; }}
 QListWidget::item {{ padding: 0; }}
 QCheckBox::indicator {{ width: 15px; height: 15px; border: 1px solid {MUTED}; border-radius: 3px; background: {BACK}; }}
-QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
+QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; image: url("{TICK}"); }}
 QMenu {{ background: {RAISED}; border: 1px solid {LINE}; padding: 4px; }}
 QMenu::item {{ padding: 6px 18px; }}
 QMenu::item:selected {{ background: #24405f; }}

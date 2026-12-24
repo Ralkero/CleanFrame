@@ -103,6 +103,7 @@ class Results(QThread):
             except OSError as exc:
                 log.warning("Results could not be read", exc_info=True)
                 answer = Found(error=f"Finished results could not be read.\n\n{exc}")
+            self.found.emit(answer)
             if autosave:
                 try:
                     project._write(autosave)
@@ -110,7 +111,6 @@ class Results(QThread):
                     log.warning("The recovery copy could not be written", exc_info=True)
             with self._wake:
                 self.busy = self._question is not None
-            self.found.emit(answer)
 
     def _look(self, project: Project) -> Found:
         total = project.document.n_frames

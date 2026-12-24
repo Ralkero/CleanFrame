@@ -73,6 +73,8 @@ class StorageDialog(QDialog):
         for n, (key, text) in enumerate(self.ROWS):
             grid.addWidget(label(text), n, 0)
             self.values[key] = label("…")
+            self.values[key].setMinimumWidth(90)
+            self.values[key].setAlignment(Qt.AlignmentFlag.AlignRight)
             grid.addWidget(self.values[key], n, 1, Qt.AlignmentFlag.AlignRight)
         grid.setColumnStretch(0, 1)
         box.addLayout(grid)
