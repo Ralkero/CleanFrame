@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
 from fractions import Fraction
 from pathlib import Path
 
@@ -129,3 +130,50 @@ def write_video(path: Path, frames: np.ndarray, *, fps: int = 30, pts: list[int]
 def read_rgb(path: Path) -> np.ndarray:
     with av.open(str(path)) as c:
         return np.stack([f.to_ndarray(format="rgb24") for f in c.decode(video=0)])
+
+
+def animation(n: int, height: int, width: int, *, seed: int = 0, cut: int | None = None) -> Iterator[np.ndarray]:
+    """Drawn-animation footage, one frame at a time: flat colours, ink outlines, and hair strands a few pixels wide
+    that sway over a slowly panning background. From frame ``cut`` on it is a different shot."""
+    unit = height / 1080
+    for shot, (first, last) in enumerate(((0, cut or n), (cut or n, n))):
+        if first == last:
+            continue
+        rng = np.random.default_rng(seed + 100 * shot)
+        wide = width + int(6 * unit * (last - first)) + 8
+        top, bottom = rng.uniform(90, 240, 3), rng.uniform(60, 200, 3)
+        ramp = np.linspace(0, 1, height, dtype=np.float32)[:, None, None]
+        scene = np.rint(np.repeat(top * (1 - ramp) + bottom * ramp, wide, 1)).astype(np.uint8)
+        ink = (32, 26, 38)
+        for _ in range(wide // max(1, int(90 * unit))):
+            x, y, r = int(rng.integers(wide)), int(rng.integers(height)), int(rng.uniform(30, 130) * unit)
+            colour = rng.uniform(70, 250, 3).tolist()
+            for fill, thick in ((colour, -1), (ink, max(1, round(3 * unit)))):
+                cv2.ellipse(scene, (x, y), (r, int(r * 0.6)), 0, 0, 360, fill, thick, cv2.LINE_AA)
+        roots = np.sort(rng.uniform(0, width, 60))
+        lengths, phases = rng.uniform(0.5, 1.0, 60) * height, rng.uniform(0, 6.28, 60)
+        t = np.linspace(0, 1, 40)
+        for i in range(last - first):
+            x = int(i * 5 * unit)
+            frame = scene[:, x : x + width].copy()
+            for root, length, phase in zip(roots, lengths, phases, strict=True):
+                sway = np.sin(i / 11 + phase) * 60 * unit * t**2 + np.sin(t * 5 + phase) * 26 * unit
+                points = np.stack([root + sway + 3 * unit * i * t, t * length], -1)
+                cv2.polylines(frame, [np.rint(points * 16).astype(np.int32)], False, ink, max(1, round(1.6 * unit)),
+                              cv2.LINE_AA, 4)
+            yield frame
+
+
+def write_frames(path: Path, frames: Iterable[np.ndarray], *, fps: int = 24, crf: int = 14) -> Path:
+    """Like ``write_video`` without audio, for footage too large to hold in memory."""
+    with av.open(str(path), "w") as out:
+        v = None
+        for i, f in enumerate(frames):
+            if v is None:
+                v = out.add_stream("libx264", rate=fps, options={"crf": str(crf), "g": "48", "preset": "fast"})
+                v.height, v.width, v.pix_fmt = *f.shape[:2], "yuv420p"
+            frame = av.VideoFrame.from_ndarray(f, format="rgb24").reformat(format="yuv420p")
+            frame.pts = i
+            out.mux(v.encode(frame))
+        out.mux(v.encode(None))
+    return path

@@ -6,6 +6,8 @@ import errno
 import logging
 import os
 import shutil
+import tempfile
+import time
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -34,6 +36,8 @@ class ExportResult:
     frames: int
     size: int
     notes: list[str] = field(default_factory=list)
+    blend_seconds: float = 0.0
+    encode_seconds: float = 0.0
 
 
 def estimate_size(info: MediaInfo, frames: int, quality: str) -> int:
@@ -51,7 +55,7 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
     ``compositor`` may be None to only drop subtitle tracks. The target appears only once it has been checked.
     """
     target = Path(target).resolve()
-    if target == Path(info.path):
+    if _same_file(target, Path(info.path)):
         raise CleanFrameError("The export would replace your original video.", "Choose a different name or folder.")
     target.parent.mkdir(parents=True, exist_ok=True)
     pix_fmt = planar_format(info.pix_fmt)
@@ -66,11 +70,21 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
         raise CleanFrameError(f"There may not be enough disk space: about {need / 1e9:.1f} GB is needed and "
                               f"{free / 1e9:.1f} GB is free.", "Free some space or export to another drive.")
 
-    partial = target.with_name(f"{target.stem}.partial{target.suffix}")
+    if compositor and (gap := compositor.first_gap()) is not None:
+        raise CleanFrameError(f"Frame {gap + 1} has not been repaired yet, so the export was not started.",
+                              "Export again to make the missing part. Everything finished so far is kept.")
+    # A new, random name, so that no existing file can be in the way or be mistaken for ours.
+    handle, name = tempfile.mkstemp(suffix=target.suffix, prefix=f"{target.stem[:60]}.exporting-", dir=target.parent)
+    os.close(handle)
+    partial = Path(name)
+    if os.name == "posix":  # Temporary files are private; an export should be like any other new file.
+        mask = os.umask(0)
+        os.umask(mask)
+        partial.chmod(0o666 & ~mask)
     try:
-        notes, written, copied = _encode(info, index, compositor, partial, enc.id, settings, report)
+        notes, written, copied, times = _encode(info, index, compositor, partial, enc.id, settings, report)
         report("Checking the result", 0.0)
-        notes += _validate(partial, index, written, copied)
+        notes += _validate(partial, info, index, written, copied)
         os.replace(partial, target)
     except OSError as exc:
         if exc.errno == errno.ENOSPC:
@@ -80,15 +94,24 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
     finally:
         partial.unlink(missing_ok=True)
     report("Checking the result", 1.0)
-    return ExportResult(str(target), enc.id, written, target.stat().st_size, notes)
+    return ExportResult(str(target), enc.id, written, target.stat().st_size, notes, *times)
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """Also true for another spelling of the path, a link, or a second name for the same file."""
+    try:
+        return a == b or os.path.samefile(a, b)
+    except OSError:
+        return False
 
 
 def _encode(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, partial: Path, encoder_id: str,
-            settings: ExportSettings, report: Report) -> tuple[list[str], int, Counter]:
+            settings: ExportSettings, report: Report) -> tuple[list[str], int, Counter, tuple[float, float]]:
     writer: VideoWriter | None = None
     waiting: list[av.Packet] = []
     copied: Counter = Counter()
     damaged = written = 0
+    blending = encoding = 0.0
     ok = False
     with open_input(info.path) as source:
         video = source.streams[info.video_stream]
@@ -102,9 +125,8 @@ def _encode(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, p
                         continue
                     if writer is None:
                         waiting.append(packet)
-                    elif packet.stream_index in writer.copied:
-                        copied[packet.stream_index] += 1
-                        writer.copy(packet)
+                    else:
+                        copied[packet.stream_index] += writer.copy(packet)
                     continue
                 try:
                     frames = packet.decode()
@@ -115,22 +137,26 @@ def _encode(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, p
                     i = index.lookup(frame.pts) if frame.pts is not None else None
                     if i is None:
                         continue
-                    done = compositor.apply(frame, i) if compositor else to_planar(frame)
+                    began = time.perf_counter()
+                    done = compositor.apply(frame, i).frame if compositor else to_planar(frame)
+                    blending += time.perf_counter() - began
                     if writer is None:
                         writer = VideoWriter(partial, source, info, done, encoder_id, settings.quality,
                                              keep_subtitles=settings.keep_subtitles)
+                        copied.update(dict.fromkeys(writer.copied, 0))
                         for p in waiting:
-                            if p.stream_index in writer.copied:
-                                copied[p.stream_index] += 1
-                                writer.copy(p)
+                            copied[p.stream_index] += writer.copy(p)
                         waiting.clear()
                     done.time_base = index.time_base
+                    began = time.perf_counter()
                     writer.write(done)
+                    encoding += time.perf_counter() - began
                     written += 1
                     if written % 4 == 0:
                         report("Exporting", min(1.0, written / len(index)))
             if writer is None:
                 raise MediaError("No frames could be read from the video.", "The file may be damaged.")
+            copied = Counter({i: copied[i] for i in writer.copied})  # In the order the tracks were added.
             ok = True
         finally:
             if writer is not None:
@@ -138,7 +164,7 @@ def _encode(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, p
     notes = writer.notes
     if damaged:
         notes.append(f"{damaged} damaged part(s) of the video could not be read and were skipped.")
-    return notes, written, copied
+    return notes, written, copied, (round(blending, 2), round(encoding, 2))
 
 
 def _packets(container: av.container.InputContainer) -> Counter:
@@ -149,7 +175,7 @@ def _packets(container: av.container.InputContainer) -> Counter:
     return counts
 
 
-def _validate(partial: Path, index: FrameIndex, written: int, copied: Counter) -> list[str]:
+def _validate(partial: Path, info: MediaInfo, index: FrameIndex, written: int, copied: Counter) -> list[str]:
     """Compare the new file with what should be in it. Raises if it is not a faithful copy."""
     _, new = probe(partial)
     problem = "The exported file did not pass its final check, so it was discarded."
@@ -167,10 +193,18 @@ def _validate(partial: Path, index: FrameIndex, written: int, copied: Counter) -
         notes.append(f"The source has {len(index)} frames but only {written} could be decoded.")
     with open_input(partial) as out:
         counts = _packets(out)
-        kinds = {s.index: s.type for s in out.streams}
-    found = sorted(n for i, n in counts.items() if kinds[i] == "audio")
-    with_sound = sum(1 for s in kinds.values() if s == "audio")
-    log.info("Validated export: %d frames, audio packets %s, copied %s", written, found, dict(copied))
-    if with_sound and not found:
-        raise MediaError(problem, "The audio track is empty.")
+        streams = [(s.index, s.type) for s in out.streams]
+    # Copied tracks come after the video, in the order they were added.
+    kinds = {t.index: t.kind for t in [*info.audio, *info.subtitles]}
+    expected = [(kinds[i], n) for i, n in copied.items()]
+    for kind, what in (("audio", "sound"), ("subtitle", "subtitles")):
+        wanted = [n for k, n in expected if k == kind]
+        found = [counts[i] for i, k in streams if k == kind]
+        # MP4 fills silences between subtitles with empty ones, so there may be more of those.
+        enough = found == wanted if kind == "audio" else (
+            len(found) == len(wanted) and all(f >= w for f, w in zip(found, wanted, strict=True)))
+        if not enough:
+            raise MediaError(problem, f"The {what} should have {wanted or 'no'} packets per track and has "
+                                      f"{found or 'none'}.")
+    log.info("Validated export: %d frames, copied tracks %s", written, expected)
     return notes

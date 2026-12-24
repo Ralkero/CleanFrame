@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 
 
@@ -39,6 +40,12 @@ class ModelSpec:
     files: tuple[RemoteFile, ...]
     source: SourceArchive | None = None
     license_note: str = ""
+
+    @property
+    def identity(self) -> str:
+        """Changes when the weights or the code that runs them do."""
+        parts = [f.sha256 for f in self.files] + ([self.source.sha256] if self.source else [])
+        return hashlib.sha256(" ".join(parts).encode()).hexdigest()[:16]
 
     @property
     def size(self) -> int:

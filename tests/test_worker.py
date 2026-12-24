@@ -21,7 +21,7 @@ def worker(tmp_path):
     def last(job):
         for line in process.stdout:
             message = json.loads(line)
-            if message["id"] == job and message["event"] != "progress":
+            if message["id"] == job and message["event"] not in ("progress", "event"):
                 return message
         raise AssertionError("the worker ended early")
 
@@ -47,11 +47,11 @@ def test_replies_while_waiting_for_input(worker):
 
 def test_queued_work_can_be_cancelled_and_the_next_job_runs(worker, saved):
     worker.send(id=1, op="hello")  # Keeps the worker busy while the next messages arrive.
-    worker.send(id=2, op="reconstruct", project=saved, start=0, stop=50)
+    worker.send(id=2, op="reconstruct", project=saved, ranges=[[0, 50]])
     worker.send(op="pause")
     worker.send(op="cancel")
     assert worker.last(2)["event"] == "cancelled"
-    worker.send(id=3, op="reconstruct", project=saved, start=0, stop=50)
+    worker.send(id=3, op="reconstruct", project=saved, ranges=[[0, 50]])
     assert worker.last(3)["event"] == "done"
 
 
@@ -59,7 +59,7 @@ def test_failures_are_explained(worker, saved, clip, tmp_path):
     worker.send(id=1, op="export", project=saved, target=str(clip), clean=True)
     reply = worker.last(1)
     assert reply["event"] == "failed" and "original" in (reply["message"] + reply["hint"]).lower()
-    worker.send(id=2, op="reconstruct", project=str(tmp_path / "missing"), start=0, stop=1)
+    worker.send(id=2, op="reconstruct", project=str(tmp_path / "missing"), ranges=[[0, 1]])
     assert worker.last(2)["event"] == "failed"
 
 

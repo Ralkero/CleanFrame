@@ -33,8 +33,8 @@ from cleanframe.media import probe  # noqa: E402
 from cleanframe.media.writer import ENCODERS, supports  # noqa: E402
 from cleanframe.pipeline.composite import Compositor  # noqa: E402
 from cleanframe.pipeline.export import export  # noqa: E402
-from cleanframe.pipeline.plan import MaskTimeline, crop_rects  # noqa: E402
-from cleanframe.pipeline.reconstruct import reconstruct  # noqa: E402
+from cleanframe.pipeline.plan import crop_rects  # noqa: E402
+from cleanframe.pipeline.reconstruct import Engines, Job  # noqa: E402
 from cleanframe.project import ExportSettings, ProcessSettings, Project  # noqa: E402
 
 ENGINES = ("opencv", "lama", "sttn", "propainter")
@@ -165,24 +165,23 @@ def resolution(bench: Bench, sizes: list[str], frames: int, engines: list[str]) 
         bench.step(f"Making the {size} test clip")
         path = make_clip(bench.out, size, frames)
         for name in engines:
-            engine = create(name)
-            device = "cuda" if "cuda" in engine.devices else "cpu"
             project, info, index = project_for(path, name)
-            started = time.perf_counter()
-            engine.load(device)
-            load = round(time.perf_counter() - started, 2)
+            engines_ = Engines()
             for run in ("first", "again"):
                 bench.step(f"{name} at {size}, {run}")
                 with Peak() as p:
-                    store = reconstruct(project, info, index, engine, device, 0, len(index), quiet)
-                meta = store.meta()
-                bench.record(kind="resolution", size=size, engine=name, run=run, device=device, load_seconds=load,
-                             frames=len(index), crop=meta["rects"][0][2:], window=meta["sizing"][0]["window"],
-                             scale=meta["sizing"][0]["scale"], fps=round(len(index) / p.seconds, 2), **p.numbers())
+                    job = Job(project, info, index, engines_, quiet)
+                    job.run([(0, len(index))])
+                piece = job.found.pieces[0]
+                bench.record(kind="resolution", size=size, engine=name, run=run, device=engines_.device(engines_.get(name)),
+                             frames=len(index), crop=[piece.region.rect.w, piece.region.rect.h],
+                             window=piece.sizing["window"], scale=piece.sizing["scale"],
+                             stages={k: round(v, 2) for k, v in job.summary.seconds.items()},
+                             fps=round(len(index) / p.seconds, 2), **p.numbers())
                 if run == "first":
-                    shutil.rmtree(store.folder)
-            engine.unload()
-        compositor = Compositor(MaskTimeline(project.document, project.refine), store)
+                    shutil.rmtree(piece.store.folder)
+            engines_.unload()
+        compositor = Compositor(job.found.pieces, strict=True)
         for encoder in ("libx264", "h264_amf"):
             bench.step(f"Export at {size} with {encoder}")
             target = bench.out / f"export_{size}_{encoder}.mp4"
@@ -245,8 +244,9 @@ def main() -> None:
     parser.add_argument("--frames", type=int, default=90)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    os.environ["CLEANFRAME_CACHE"] = str(args.out / "cache")
-    shutil.rmtree(args.out / "cache", ignore_errors=True)  # Start clean.
+    os.environ["CLEANFRAME_RESULTS"] = str(args.out / "results")  # Never the user's own results.
+    os.environ["CLEANFRAME_TEMP"] = str(args.out / "temp")
+    shutil.rmtree(args.out / "results", ignore_errors=True)  # Start clean.
     parts, sizes, engines = args.only.split(","), args.sizes.split(","), args.engines.split(",")
     steps = (len(args.footage) * 4 * ("quality" in parts)
              + len(sizes) * (3 + 2 * len(engines)) * ("resolution" in parts)

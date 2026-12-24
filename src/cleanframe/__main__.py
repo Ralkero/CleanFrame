@@ -68,14 +68,14 @@ def _clean(args: argparse.Namespace) -> int:
                           ProcessSettings(backend=args.engine, device=args.device),
                           ExportSettings(encoder=args.encoder, quality=args.quality))
         path = Path(args.output).with_suffix(".cleanframe")
-        project.save(path)
+        project.save(path)  # Open it in the app to change something: finished work is reused.
         worker = Worker(lambda m: None)
 
         def report(stage: str, fraction: float) -> None:
             print(f"\r{stage}: {fraction:4.0%}   ", end="", flush=True)
 
         result = worker.do_export({"project": str(path), "target": args.output}, report)
-        print(f"\nSaved {result['path']} ({result['frames']} frames, {result['encoder']}, {result['device']})")
+        print(f"\nSaved {result['path']} ({result['frames']} frames, {result['encoder']})")
         for note in result["notes"]:
             print("Note:", note)
     except CleanFrameError as exc:

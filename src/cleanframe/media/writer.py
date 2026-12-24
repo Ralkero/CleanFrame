@@ -298,11 +298,14 @@ class VideoWriter:
         for packet in self.video.encode(frame):
             self.container.mux(packet)
 
-    def copy(self, packet: av.Packet) -> None:
+    def copy(self, packet: av.Packet) -> int:
+        """Returns how many packets were written: 1, or 0 for a track that is not kept."""
         out = self.copied.get(packet.stream_index)
-        if out is not None and packet.dts is not None:
-            packet.stream = out
-            self.container.mux(packet)
+        if out is None or packet.dts is None:
+            return 0
+        packet.stream = out
+        self.container.mux(packet)
+        return 1
 
     def close(self, *, flush: bool = True) -> None:
         try:

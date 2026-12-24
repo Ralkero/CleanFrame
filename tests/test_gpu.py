@@ -63,19 +63,20 @@ def test_memory_limit_is_enforced_and_survivable(clip, make_project):
     if not installed("propainter"):
         pytest.skip("propainter is not installed")
     from cleanframe.hardware import memory_budget
-    from cleanframe.pipeline.reconstruct import reconstruct
+    from cleanframe.pipeline.reconstruct import Engines, Job
 
     total = torch.cuda.get_device_properties(0).total_memory
     assert memory_budget("cuda") < total - (1 << 30), "room must be left for the desktop"
     project, info, index = make_project(clip, backend="propainter")
-    project.process.vram_limit_gb = 2.0
-    engine = create("propainter")
+    project.process.vram_limit_gb, project.process.device = 2.0, "cuda"
+    engines = Engines()
     torch.cuda.empty_cache()
     torch.cuda.reset_peak_memory_stats()
     try:
-        store = reconstruct(project, info, index, engine, "cuda", 0, 50, lambda *a: None)
-        assert store.meta()["complete"]
+        job = Job(project, info, index, engines, lambda *a: None)
+        job.run([(0, 50)])
+        assert job.found.pieces[0].ready.all()
         assert torch.cuda.max_memory_reserved() <= 2 << 30
     finally:
-        engine.unload()
+        engines.unload()
         memory_budget("cuda")

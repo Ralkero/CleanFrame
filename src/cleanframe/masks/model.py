@@ -8,12 +8,17 @@ detected-text masks are meant to be added as further ``MaskLayer`` kinds without
 from __future__ import annotations
 
 import hashlib
+import itertools
 import uuid
 import zlib
 from dataclasses import dataclass, field, replace
 
 import cv2
 import numpy as np
+
+from .refine import AreaSettings
+
+_stamps = itertools.count(1)
 
 
 @dataclass
@@ -23,7 +28,10 @@ class MaskLayer:
     name: str = "Area 1"
     start: int = 0
     stop: int = 0
-    enabled: bool = True
+    enabled: bool = True  # Off: left alone in previews and exports.
+    visible: bool = True  # Off: hidden in the viewer only.
+    locked: bool = False  # Mask, times and settings cannot be changed, and finished results are kept.
+    settings: AreaSettings | None = None  # None follows the project's defaults.
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     kind = "abstract"
 
@@ -46,7 +54,11 @@ class StaticMask(MaskLayer):
     """The same painted bitmap for the whole range."""
 
     bitmap: np.ndarray = None  # uint8, 0 or 255
+    stamp: int = field(default_factory=lambda: next(_stamps))  # Changes whenever the bitmap does.
     kind = "static"
+
+    def touch(self) -> None:
+        self.stamp = next(_stamps)
 
     def mask_at(self, i: int) -> np.ndarray | None:
         return self.bitmap > 127 if self.active(i) else None
@@ -63,6 +75,7 @@ class _Snapshot:
     layers: tuple[MaskLayer, ...]
     bitmaps: tuple[bytes, ...]
     current: int
+    defaults: AreaSettings
 
 
 class MaskDocument:
@@ -74,6 +87,8 @@ class MaskDocument:
         self.width, self.height, self.n_frames = width, height, n_frames
         self.layers: list[StaticMask] = []
         self.current = 0
+        self.defaults = AreaSettings()  # For areas without settings of their own.
+        self._packed: dict[int, bytes] = {}  # Compressed bitmaps by stamp, so unchanged areas are packed once.
         self._undo: list[_Snapshot] = []
         self._redo: list[_Snapshot] = []
         self.add_layer(record=False)
@@ -94,10 +109,14 @@ class MaskDocument:
         self.current = len(self.layers) - 1
         return layer
 
+    def settings_of(self, layer: MaskLayer) -> AreaSettings:
+        return layer.settings or self.defaults
+
     def duplicate_layer(self) -> StaticMask:
         self.checkpoint()
         src = self.layer
-        copy = replace(src, name=f"{src.name} copy", id=uuid.uuid4().hex[:12], bitmap=src.bitmap.copy())
+        copy = replace(src, name=f"{src.name} copy", id=uuid.uuid4().hex[:12], locked=False,
+                       bitmap=src.bitmap.copy())
         self.layers.insert(self.current + 1, copy)
         self.current += 1
         return copy
@@ -129,6 +148,7 @@ class MaskDocument:
             cv2.circle(bitmap, tuple(int(v) for v in p), int(radius * (1 << shift)), value, -1, cv2.LINE_8, shift)
         if len(pts) > 1:
             cv2.polylines(bitmap, [pts.reshape(-1, 1, 2)], False, value, max(1, round(diameter)), cv2.LINE_8, shift)
+        self.layer.touch()
         pad = radius + 2
         xs, ys = [p[0] for p in points], [p[1] for p in points]
         return self._clip(min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad)
@@ -136,6 +156,7 @@ class MaskDocument:
     def polygon(self, points: list[tuple[float, float]], erase: bool = False) -> tuple:
         pts = np.rint(np.asarray(points, np.float64) * 16).astype(np.int32).reshape(-1, 1, 2)
         cv2.fillPoly(self.layer.bitmap, [pts], 0 if erase else 255, cv2.LINE_8, 4)
+        self.layer.touch()
         xs, ys = [p[0] for p in points], [p[1] for p in points]
         return self._clip(min(xs) - 1, min(ys) - 1, max(xs) + 1, max(ys) + 1)
 
@@ -146,15 +167,18 @@ class MaskDocument:
         if bitmap.shape != size[::-1]:
             bitmap = cv2.resize(bitmap, size, interpolation=cv2.INTER_LINEAR)
         self.layer.bitmap = np.where(bitmap > 127, 255, 0).astype(np.uint8)
+        self.layer.touch()
 
     def rectangle(self, x0: float, y0: float, x1: float, y1: float, erase: bool = False) -> tuple:
         x, y, w, h = self._clip(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
         self.layer.bitmap[y : y + h, x : x + w] = 0 if erase else 255
+        self.layer.touch()
         return x, y, w, h
 
     def clear(self) -> None:
         self.checkpoint()
         self.layer.bitmap[:] = 0
+        self.layer.touch()
 
     def _clip(self, x0: float, y0: float, x1: float, y1: float) -> tuple[int, int, int, int]:
         a, b = max(0, int(np.floor(x0))), max(0, int(np.floor(y0)))
@@ -163,16 +187,28 @@ class MaskDocument:
 
     # -- undo
     def _snapshot(self) -> _Snapshot:
-        layers = tuple(replace(x, bitmap=None) for x in self.layers)
-        packed = tuple(zlib.compress(np.packbits(x.bitmap > 127).tobytes(), 1) for x in self.layers)
-        return _Snapshot(layers, packed, self.current)
+        packed = {x.stamp: self._packed.get(x.stamp) or zlib.compress(np.packbits(x.bitmap > 127).tobytes(), 1)
+                  for x in self.layers}
+        self._packed = packed
+        return _Snapshot(tuple(replace(x, bitmap=None) for x in self.layers),
+                         tuple(packed[x.stamp] for x in self.layers), self.current, self.defaults)
 
     def _restore(self, snap: _Snapshot) -> None:
+        now = {x.id: x for x in self.layers}
         self.layers = []
         for layer, data in zip(snap.layers, snap.bitmaps, strict=True):
-            bits = np.unpackbits(np.frombuffer(zlib.decompress(data), np.uint8), count=self.width * self.height)
-            self.layers.append(replace(layer, bitmap=bits.reshape(self.height, self.width) * np.uint8(255)))
+            old = now.get(layer.id)
+            if old:  # Undo is for what gets removed. Names, visibility and locks stay as they are.
+                layer = replace(layer, name=old.name, visible=old.visible, locked=old.locked,
+                                settings=old.settings if old.locked else layer.settings)
+            if old and old.stamp == layer.stamp:
+                bitmap = old.bitmap
+            else:
+                bits = np.unpackbits(np.frombuffer(zlib.decompress(data), np.uint8), count=self.width * self.height)
+                bitmap = bits.reshape(self.height, self.width) * np.uint8(255)
+            self.layers.append(replace(layer, bitmap=bitmap))
         self.current = snap.current
+        self.defaults = snap.defaults
 
     def checkpoint(self) -> None:
         """Call before a change so it can be undone."""
@@ -186,15 +222,28 @@ class MaskDocument:
     def can_redo(self) -> bool:
         return bool(self._redo)
 
+    def blocked_by(self, redo: bool = False) -> StaticMask | None:
+        """The locked area that the next undo or redo would change, if any."""
+        steps = self._redo if redo else self._undo
+        if not steps:
+            return None
+        then = {x.id: x for x in steps[-1].layers}
+
+        def content(x: StaticMask) -> tuple:
+            return x.stamp, x.start, x.stop
+
+        return next((x for x in self.layers if x.locked and (x.id not in then or content(then[x.id]) != content(x))),
+                    None)
+
     def undo(self) -> bool:
-        if not self._undo:
+        if not self._undo or self.blocked_by():
             return False
         self._redo.append(self._snapshot())
         self._restore(self._undo.pop())
         return True
 
     def redo(self) -> bool:
-        if not self._redo:
+        if not self._redo or self.blocked_by(redo=True):
             return False
         self._undo.append(self._snapshot())
         self._restore(self._redo.pop())

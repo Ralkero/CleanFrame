@@ -11,12 +11,15 @@ if os.name == "nt":
 from cleanframe.evaluation import synth
 from cleanframe.masks import MaskDocument, RefineSettings
 from cleanframe.media import probe
+from cleanframe.pipeline.reconstruct import Engines, Job
 from cleanframe.project import ExportSettings, ProcessSettings, Project
 
 
 @pytest.fixture(autouse=True)
-def private_cache(tmp_path, monkeypatch):
-    monkeypatch.setenv("CLEANFRAME_CACHE", str(tmp_path / "cache"))
+def private_folders(tmp_path, monkeypatch):
+    """No test may touch the real results."""
+    for name in ("CACHE", "RESULTS", "TEMP"):
+        monkeypatch.setenv(f"CLEANFRAME_{name}", str(tmp_path / name.lower()))
 
 
 @pytest.fixture(scope="session")
@@ -49,3 +52,15 @@ def small_frames():
 @pytest.fixture
 def rng():
     return np.random.default_rng(0)
+
+
+@pytest.fixture
+def run():
+    """``run(project, info, index, engine, a, b)``: reconstruct with one engine standing in for all."""
+    def go(project, info, index, engine, *ranges, report=lambda *a: None, **options):
+        engines = engine if isinstance(engine, Engines) else Engines(lambda _id: engine)
+        job = Job(project, info, index, engines, report)
+        job.run(list(ranges) or [(0, len(index))], **options)
+        return job
+
+    return go

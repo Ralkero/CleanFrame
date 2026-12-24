@@ -5,6 +5,8 @@ window, a GPU driver crash cannot take the window down, and ending the process a
 
 Requests: ``{"id": 1, "op": "reconstruct", ...}``, plus ``cancel``, ``pause``, ``resume`` and ``shutdown``.
 Replies carry the request's id and an ``event``: ``progress``, ``done``, ``cancelled`` or ``failed``.
+A running job may also send ``event`` with a ``note`` for the user, or the frames of an area it is ``busy`` with or has
+``finished``.
 """
 
 from __future__ import annotations
@@ -35,8 +37,9 @@ class Worker:
         self.cancelled: set[int] = set()
         self.running = threading.Event()  # Cleared while paused.
         self.running.set()
-        self.backend = None
-        self.media: dict[str, tuple] = {}
+        self._engines = None
+        self._shapes = None
+        self.media: tuple | None = None  # The last video, as (info, index).
         self._last = 0.0
 
     # -- control thread
@@ -87,33 +90,42 @@ class Worker:
                 self._last = now
                 self.send({"id": job, "event": "progress", "stage": stage, "fraction": round(fraction, 4)})
 
+        report.event = lambda **data: self.send({"id": job, "event": "event", **data})
         return report
 
     def _open(self, source: dict):
+        """The video, checked against what the window opened. The full check happens once per video."""
         from .media import probe
 
-        key = f"{source['path']}|{source['mtime_ns']}|{source['size']}"
-        if key not in self.media:
+        changed = CleanFrameError("The original video has changed since it was opened.",
+                                  "Open it again. Results of the earlier version are kept and will not be mixed up.")
+        if self.media is None or self.media[0].identity() != source:
             info, index = probe(source["path"])
             if info.identity() != source:
-                raise CleanFrameError("The original video has changed since it was opened.", "Open it again.")
-            self.media = {key: (info, index)}
-        return self.media[key]
+                raise changed
+            self.media = info, index
+        elif not self.media[0].unchanged():
+            self.media = None
+            raise changed
+        return self.media
 
-    def _backend(self, backend_id: str):
-        from .backends import create
+    @property
+    def engines(self):
+        if self._engines is None:
+            from .pipeline.reconstruct import Engines
 
-        if self.backend is None or self.backend.id != backend_id:
-            if self.backend is not None:
-                self.backend.unload()
-            self.backend = create(backend_id)
-        return self.backend
+            self._engines = Engines()
+        return self._engines
 
-    @staticmethod
-    def _device(wanted: str, backend) -> str:
-        if wanted == "auto":
-            return "cuda" if "cuda" in backend.devices and not backend.unavailable_reason("cuda") else "cpu"
-        return wanted if wanted in backend.devices else "cpu"
+    def _job(self, message: dict, report):
+        from .pipeline.reconstruct import Job
+        from .pipeline.shape import ShapeCache
+        from .project import Project
+
+        project = Project.load(Path(message["project"]))
+        info, index = self._open(project.source)
+        self._shapes = self._shapes or ShapeCache()
+        return project, info, index, Job(project, info, index, self.engines, report, shapes=self._shapes)
 
     # -- operations
     def do_hello(self, message: dict, report) -> dict:
@@ -148,38 +160,96 @@ class Worker:
         return {"model": message["model"]}
 
     def do_reconstruct(self, message: dict, report) -> dict:
-        from .pipeline.reconstruct import reconstruct
-        from .project import Project
-
-        project = Project.load(Path(message["project"]))
-        info, index = self._open(project.source)
-        backend = self._backend(project.process.backend)
-        device = self._device(project.process.device, backend)
-        store = reconstruct(project, info, index, backend, device, message["start"], message["stop"], report)
-        meta = store.meta()
-        return {"store": str(store.folder), "device": device, "range": meta["range"],
-                "scale": meta.get("lowest_scale", 1.0)}
+        """Finish ``ranges``, for all areas or the ids in ``areas``. See ``Job.run`` for ``force`` and ``quick``."""
+        _, _, _, job = self._job(message, report)
+        done = job.run([tuple(r) for r in message["ranges"]], areas=message.get("areas"),
+                       force=message.get("force", False), quick=message.get("quick", False))
+        log.info("Reconstruct %s: %s", message["ranges"], {k: v for k, v in asdict(done).items() if k != "log"})
+        engine = self.engines.loaded()
+        return {"summary": asdict(done), "device": self.engines.get(engine).device if engine else ""}
 
     def do_export(self, message: dict, report) -> dict:
         from .pipeline.composite import Compositor
         from .pipeline.export import export
-        from .pipeline.plan import MaskTimeline
-        from .pipeline.store import ResultStore
-        from .project import Project
 
-        project = Project.load(Path(message["project"]))
-        info, index = self._open(project.source)
+        project, info, index, job = self._job(message, report)
         compositor, extra = None, {}
         if message.get("clean", True):
-            extra = self.do_reconstruct({**message, "start": 0, "stop": len(index)}, report)
-            timeline = MaskTimeline(project.document, project.refine)
-            compositor = Compositor(timeline, ResultStore(Path(extra["store"])))
-        result = export(info, index, compositor, Path(message["target"]), project.export, report)
-        return {**extra, **asdict(result)}
+            done = job.run([(0, len(index))])
+            compositor = Compositor(job.found.pieces, strict=True)
+            extra = {"summary": asdict(done)}
+            log.info("Export needed %s", {k: v for k, v in asdict(done).items() if k != "log"})
+        return {**extra, **asdict(export(info, index, compositor, Path(message["target"]), project.export, report))}
+
+    def do_clear(self, message: dict, report) -> dict:
+        """Delete results the user chose. With ``dry`` only say how much would be freed.
+
+        ``areas`` are ids, or absent for all. With ``range`` only the runs that touch those frames go, otherwise every
+        version these areas ever had. ``unused`` deletes only versions no current area uses. What another area or
+        project also uses is always kept.
+        """
+        from .pipeline.store import delete
+
+        _, info, _, job = self._job(message, report)
+        found, library, dry = job.found, job.library, message.get("dry", False)
+        chosen, video = message.get("areas"), info.fingerprint
+        others = {p.recipe for p in found.pieces if chosen is not None and p.area.id not in chosen}
+        mine = [p for p in found.pieces if chosen is None or p.area.id in chosen]
+        if message.get("range"):
+            start, stop = message["range"]
+            freed, kept = 0, []
+            for piece in mine:
+                if piece.recipe in others:
+                    kept.append("another area with the same paint and settings")
+                elif users := library.users(video, piece.recipe, apart_from=job.project.id):
+                    kept += users
+                else:
+                    for store in (piece.store, piece.drafts):
+                        for entry in store.entries()[0]:
+                            if entry.first < stop and start < entry.last:
+                                freed += entry.size if dry else delete(entry.path)
+            return {"freed": freed, "kept": sorted(set(kept))}
+        used = library.recipes_of(job.project.id)
+        if message.get("unused"):
+            recipes = {r for rs in used.values() for r in rs} - found.recipes()
+        else:
+            recipes = {r for a, rs in used.items() if chosen is None or a in chosen for r in rs}
+            recipes |= {p.recipe for p in mine}
+        freed, kept = library.remove_recipes(video, sorted(recipes - others), job.project.id, dry=dry)
+        if recipes & others:
+            kept.append("another area with the same paint and settings")
+        if not dry:
+            for piece in mine:
+                for entry in piece.drafts.entries()[0]:
+                    delete(entry.path)
+        return {"freed": freed, "kept": kept}
+
+    def do_clear_temporary(self, message: dict, report) -> dict:
+        """Delete temporary files, or with ``old`` the results that version 0.1 left behind."""
+        import shutil
+
+        from .pipeline.store import Library, clear_temporary, files
+
+        dry = message.get("dry", False)
+        if not message.get("old"):
+            return {"freed": clear_temporary(Library(), dry=dry)}
+        folder = paths.old_cache_dir()
+        freed = sum(size for _, size in files(folder)) if folder.is_dir() else 0
+        if not dry and folder.is_dir():
+            for item in folder.iterdir():
+                if item.is_dir():
+                    shutil.rmtree(item, ignore_errors=True)
+        return {"freed": freed}
+
+    def do_move_results(self, message: dict, report) -> dict:
+        from .pipeline.store import move_library
+
+        move_library(paths.results_dir(), Path(message["folder"]), report)
+        return {}
 
     def do_unload(self, message: dict, report) -> None:
-        if self.backend is not None:
-            self.backend.unload()
+        if self._engines is not None:
+            self._engines.unload()
 
 
 def main() -> None:
@@ -205,11 +275,14 @@ def main() -> None:
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     try:
-        from .pipeline.store import prune
+        from .pipeline.store import Library, clear_temporary
 
-        prune(paths.cache_dir())
-    except OSError:
-        log.warning("Old results could not be cleaned up", exc_info=True)
+        clear_temporary(None, older_than=86400)
+        for path in Library().leftovers():  # Unfinished files of a worker that was stopped.
+            if path.suffix == ".part" and path.stat().st_mtime < time.time() - 86400:
+                path.unlink(missing_ok=True)
+    except (OSError, CleanFrameError):
+        log.warning("Temporary files could not be cleaned up", exc_info=True)
 
     worker = Worker(send)
     thread = threading.Thread(target=worker.run, name="jobs", daemon=True)

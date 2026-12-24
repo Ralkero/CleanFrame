@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import asdict, dataclass, field
 from fractions import Fraction
 from pathlib import Path
@@ -104,6 +105,7 @@ class MediaInfo:
     chapters: int = 0
     interlaced: bool = False
     warnings: list[str] = field(default_factory=list)
+    fingerprint: str = ""  # Of the compressed pictures themselves, so a renamed or remuxed file keeps it.
 
     @property
     def hdr(self) -> str:
@@ -116,7 +118,16 @@ class MediaInfo:
         return (self.height, w) if self.rotation % 180 else (w, self.height)
 
     def identity(self) -> dict:
-        return {"path": self.path, "size": self.size_bytes, "mtime_ns": self.mtime_ns}
+        return {"path": self.path, "size": self.size_bytes, "mtime_ns": self.mtime_ns,
+                "fingerprint": self.fingerprint}
+
+    def unchanged(self) -> bool:
+        """Is the file on disk still the one that was probed? Cheap enough to ask before every job."""
+        try:
+            stat = Path(self.path).stat()
+        except OSError:
+            return False
+        return (stat.st_size, stat.st_mtime_ns) == (self.size_bytes, self.mtime_ns)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -204,7 +215,8 @@ def probe(path: str | Path) -> tuple[MediaInfo, FrameIndex]:
         side = {str(getattr(d.type, "name", d.type)) for d in first.side_data}
         time_base = stream.time_base
 
-    index = _index_frames(path, info.video_stream, time_base)
+    index, info.fingerprint = _index_frames(path, info.video_stream, time_base,
+                                            f"{info.codec} {info.width}x{info.height}")
     if len(index) == 0:
         raise MediaError(f"“{path.name}” contains no readable frames.", "The file may be incomplete.")
 
@@ -227,7 +239,9 @@ def probe(path: str | Path) -> tuple[MediaInfo, FrameIndex]:
     return info, index
 
 
-def _index_frames(path: Path, stream_index: int, time_base: Fraction) -> FrameIndex:
+def _index_frames(path: Path, stream_index: int, time_base: Fraction, kind: str) -> tuple[FrameIndex, str]:
+    """Frame times, and a hash of every compressed picture. The file is read for the first, so the second is free."""
+    digest = hashlib.sha256(kind.encode())
     with open_input(path) as container:
         stream = container.streams[stream_index]
         pts, durations, complete = [], [], True
@@ -235,22 +249,23 @@ def _index_frames(path: Path, stream_index: int, time_base: Fraction) -> FrameIn
             for packet in container.demux(stream):
                 if packet.size == 0:
                     continue
+                digest.update(packet)
                 if packet.pts is None:
                     complete = False
-                    break
-                if packet.is_discard:
-                    continue
-                pts.append(packet.pts)
-                durations.append(packet.duration or 0)
+                elif not packet.is_discard:
+                    pts.append(packet.pts)
+                    durations.append(packet.duration or 0)
         except av.FFmpegError:
             pass  # A truncated file still has the frames read so far.
-        if complete and len(set(pts)) == len(pts):
-            order = np.argsort(np.asarray(pts, dtype=np.int64), kind="stable")
-            return FrameIndex(np.asarray(pts, np.int64)[order], time_base, np.asarray(durations, np.int64)[order])
+    if complete and len(set(pts)) == len(pts):
+        order = np.argsort(np.asarray(pts, dtype=np.int64), kind="stable")
+        index = FrameIndex(np.asarray(pts, np.int64)[order], time_base, np.asarray(durations, np.int64)[order])
+        digest.update(order.astype("<i8").tobytes())
+        return index, digest.hexdigest()[:32]
 
     # Some AVI and raw streams have no presentation times until they are decoded.
     with open_input(path) as container:
         stream = container.streams[stream_index]
         stream.thread_type = "AUTO"
         pts = [f.pts for f in container.decode(stream) if f.pts is not None]
-    return FrameIndex(np.asarray(sorted(set(pts)), np.int64), time_base)
+    return FrameIndex(np.asarray(sorted(set(pts)), np.int64), time_base), digest.hexdigest()[:32]

@@ -1,50 +1,38 @@
-"""Running an engine over a stretch of video, within a memory budget, resumably."""
+"""Running engines over the runs of frames that have no usable result yet, within a memory budget."""
 
 from __future__ import annotations
 
 import gc
-import hashlib
-import json
 import logging
-import shutil
+import time
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 import cv2
 import numpy as np
 
 from .. import paths
-from ..backends import Backend, Sizing
+from ..backends import Backend, Sizing, create
+from ..backends.registry import BACKENDS
 from ..errors import CleanFrameError, OutOfMemory
 from ..hardware import memory_budget
 from ..media import FrameIndex, FrameReader, MediaInfo, YuvCodec
 from ..media.color import planes, to_planar
 from ..project import Project
-from .composite import Compositor
-from .plan import MaskTimeline, Rect, Region, Segment, Window, build_plan, crop_rects, crossfade_weight
-from .scenes import THUMB, difference, find_cuts
-from .store import ResultStore
+from .plan import Rect, Window, reach
+from .resolve import Piece, Resolution, runs_of
+from .scenes import THUMB, difference
+from .shape import ShapeCache
+from .store import Library, check_space, set_aside
 
 log = logging.getLogger(__name__)
 
-ALGORITHM = 3  # Raise when results would change, so old caches are not reused.
-SCENE_MARGIN = 20
+STILL_RUN = 8  # Frames per file for engines that do not look at neighbours.
+QUICK_LEAD = 10  # Context on each side of a single-frame check.
 Report = Callable[[str, float], None]
-"""Called with a stage name and 0..1. May raise ``Cancelled`` or block while paused."""
-
-
-def store_for(project: Project, start: int, stop: int) -> ResultStore:
-    """The cache folder for exactly this work. Any change that affects pixels gives a different one."""
-    p = project.process
-    key = {
-        "algorithm": ALGORITHM, "source": project.source, "range": [start, stop],
-        "layers": [[x.fingerprint(), x.start, x.stop] for x in project.document.used_layers()],
-        "refine": [project.refine.expand, project.refine.feather],
-        "backend": p.backend, "context": p.context, "window": p.window,
-    }
-    digest = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:20]
-    return ResultStore(paths.cache_dir() / digest)
+"""Called with a stage name and 0..1. May raise ``Cancelled`` or block while paused. If it has an ``event`` method, that
+is told about finished runs and messages for the user."""
 
 
 def work_range(project: Project, start: int, stop: int) -> tuple[int, int]:
@@ -61,99 +49,461 @@ def work_range(project: Project, start: int, stop: int) -> tuple[int, int]:
     return a, b
 
 
-def detect_cuts(reader: FrameReader, start: int, stop: int, report: Report) -> list[int]:
-    previous, scores = None, np.zeros(stop - start)
-    for i, frame in reader.frames(start, stop):
+@dataclass
+class Summary:
+    """What a job did. Every number is counted, not derived from what should have happened."""
+
+    areas_ready: int = 0  # Areas that needed nothing.
+    areas_worked: int = 0
+    frames_reused: int = 0  # Repaired frames, counted per area, that were already finished.
+    frames_rendered: int = 0
+    runs_reused: int = 0
+    runs_rendered: int = 0
+    calls: int = 0  # Times an engine was started on a run of frames.
+    failed_calls: int = 0  # Of those, how many ran out of memory.
+    frames_inferred: int = 0  # Frames given to engines, context included.
+    repaired_files: int = 0  # Damaged results that were made again.
+    scale: float = 1.0
+    seconds: dict = field(default_factory=lambda: dict.fromkeys(
+        ("lookup", "verify", "scan", "load_model", "decode", "inference", "save"), 0.0))
+    log: list = field(default_factory=list)  # One entry per run rendered: area, start, stop.
+    message: str = ""
+
+
+class Engines:
+    """The engines in use. At most one is loaded, and it stays loaded between jobs."""
+
+    def __init__(self, make: Callable[[str], Backend] = create) -> None:
+        self.make = make
+        self.wanted = "auto"
+        self._all: dict[str, Backend] = {}
+
+    def get(self, backend_id: str) -> Backend:
+        if backend_id not in self._all:
+            self._all[backend_id] = self.make(backend_id)
+        return self._all[backend_id]
+
+    def device(self, engine: Backend) -> str:
+        if self.wanted == "auto":
+            return "cuda" if "cuda" in engine.devices and not engine.unavailable_reason("cuda") else "cpu"
+        return self.wanted if self.wanted in engine.devices else "cpu"
+
+    def loaded(self) -> str:
+        return next((k for k, e in self._all.items() if e.device), "")
+
+    def load(self, engine: Backend, device: str) -> None:
+        for other in self._all.values():
+            if other is not engine and other.device:
+                other.unload()
+        engine.load(device)
+
+    def unload(self) -> None:
+        for engine in self._all.values():
+            engine.unload()
+
+
+class _TooLong(Exception):
+    """The chosen run length does not fit in memory after all."""
+
+
+class _Clock:
+    def __init__(self, seconds: dict, name: str) -> None:
+        self.seconds, self.name = seconds, name
+
+    def __enter__(self) -> None:
+        self.began = time.perf_counter()
+
+    def __exit__(self, *_exc) -> None:
+        self.seconds[self.name] += time.perf_counter() - self.began
+
+
+class Job:
+    """One request: some ranges of frames, for all areas or some of them."""
+
+    def __init__(self, project: Project, info: MediaInfo, index: FrameIndex, engines: Engines, report: Report, *,
+                 library: Library | None = None, shapes: ShapeCache | None = None) -> None:
+        self.project, self.info, self.index, self.report = project, info, index, report
+        self.engines = engines
+        engines.wanted = project.process.device
+        self.library = library or Library()
+        self.summary = Summary()
+        self.event = getattr(report, "event", lambda **_kw: None)
+        self._first: tuple | None = None  # A result that was made while settling the run length.
+        self._strict = False
+        self.limits: dict[tuple, int] = {}  # Longest run that fits in memory, by engine, size and scale.
+        with self._timed("lookup"):
+            self.found = Resolution(project.document, project.defaults(), len(index), info.fingerprint, self.library,
+                                    shapes or ShapeCache(), project_id=project.id)
+
+    def _timed(self, name: str) -> _Clock:
+        return _Clock(self.summary.seconds, name)
+
+    def run(self, ranges: list[tuple[int, int]], *, areas: list[str] | None = None, force: bool = False,
+            quick: bool = False) -> Summary:
+        """Make sure every range is finished. ``force`` repeats finished runs, and ``quick`` makes a disposable
+        check of single frames from little context."""
+        if self.found.empty:
+            raise CleanFrameError(f"“{self.found.empty[0]}” is so thin that nothing is left of it after shrinking.",
+                                  "Raise “Expand area” for it, or switch the area off.")
+        pieces = [p for p in self.found.active() if areas is None or p.area.id in areas]
+        self.ranges = ranges = [r for r in ranges if any(p.area.start < r[1] and r[0] < p.area.stop for p in pieces)]
+        if not pieces or not ranges:
+            work_range(self.project, 0, 0)  # Explains what is missing.
+        s = self.summary
+        with FrameReader(self.info, self.index) as self.reader:
+            if quick:
+                return self._quick(pieces, ranges)
+            before = {id(p): p.ready.copy() for p in pieces}
+            todo = self._plan(pieces, ranges, force)
+            wanted = np.zeros(len(self.index), bool)
+            for a, b in ranges:
+                wanted[a:b] = True
+            self._describe(pieces, todo, wanted, force)
+            self._note_use(pieces)
+            total = sum(w.stop - w.start for _, ws in todo for w in ws)
+            done = 0
+            # One engine at a time, beginning with the one that is loaded.
+            order = sorted(todo, key=lambda t: (t[0].settings.backend != self.engines.loaded(), t[0].settings.backend))
+            for piece, windows in order:
+                if not windows:
+                    continue
+                name = piece.area.name
+                size = sum(w.stop - w.start for w in windows)
+                self._run_piece(piece, windows, name, lambda f, d=done, n=size, name=name: self.report(
+                    f"Rendering {name}", (d + f * n) / total))
+                done += size
+            with self._timed("lookup"):
+                self.found.look_up()
+            for p in pieces:
+                here = wanted & p.ready
+                old = before[id(p)] & here if not force else np.zeros_like(here)
+                s.frames_reused += int(np.count_nonzero(old))
+                s.frames_rendered += int(np.count_nonzero(here & ~old))
+            s.scale = min((self._scale(p, wanted) for p in pieces), default=1.0)
+        self.report("Rendering", 1.0)
+        return s
+
+    # -- deciding
+    def _plan(self, pieces: list[Piece], ranges: list[tuple[int, int]], force: bool) -> list[tuple[Piece, list]]:
+        for piece in pieces:
+            if piece.sizing is None:
+                piece.sizing = self._sizing(piece)
+        self._scan([p for p in pieces if p.temporal], ranges)
+        with self._timed("lookup"):
+            self.found.look_up(pieces)
+        todo = []
+        for piece in pieces:
+            if piece.runs and piece.store.recipe() is None:
+                self._save_recipe(piece)  # Its description was lost, but the runs turned out to fit.
+            windows = sorted({w for a, b in ranges for w in piece.windows(a, b, self.found.cuts)})
+            have = [w for w in windows if w in piece.runs]
+            with self._timed("verify"):
+                for n, w in enumerate(have):
+                    self.report("Checking finished work", n / len(have))
+                    if not force and not piece.store.verify(piece.runs[w], piece.count):
+                        piece.damaged.append(piece.runs[w].path)
+            if piece.damaged:
+                self.summary.repaired_files += len(piece.damaged)
+                for path in piece.damaged:
+                    set_aside(path)
+                piece.look_up(self.found.cuts)
+            missing = [w for w in windows if force or w not in piece.runs]
+            self.summary.runs_reused += len(windows) - len(missing)
+            self.summary.runs_rendered += len(missing)
+            todo.append((piece, missing))
+        return todo
+
+    def _sizing(self, piece: Piece) -> dict:
+        """How long the runs are and at what resolution. Decided once per recipe and then kept, so a different
+        amount of free memory later neither invalidates results nor changes how the rest looks."""
+        kind = BACKENDS[piece.settings.backend]
+        if not kind.temporal:
+            return asdict(Sizing(window=STILL_RUN))
+        engine = self.engines.get(piece.settings.backend)
+        device = self.engines.device(engine)
+        r = piece.region.rect
+        s = engine.sizing(r.h, r.w, memory_budget(device, self.project.process.vram_limit_gb))
+        ram = memory_budget("cpu", None, self.project.process.ram_limit_gb)
+        fits = max(8, ram // (r.w * r.h * 3 * 4))  # Input, output and blending buffers per frame.
+        window = max(8, min(piece.settings.window or s.window, fits))
+        return asdict(replace(s, window=window, overlap=min(s.overlap, window // 3)))
+
+    def _scan(self, pieces: list[Piece], ranges: list[tuple[int, int]]) -> None:
+        """Find the scene cuts that matter for these ranges, looking only at frames not examined before."""
+        if not pieces:
+            return
+        scenes, far = self.found.scenes, max(reach(p.sizing["window"]) for p in pieces)
+        todo = [gap for a, b in ranges for gap in scenes.unknown(max(0, a - far), min(len(self.index), b + far))]
+        total, done = sum(b - a for a, b in todo), 0
+        with self._timed("scan"):
+            for a, b in todo:
+                for lo in range(a, b, 2000):
+                    hi = min(b, lo + 2000)
+                    n = hi - lo
+                    scores = scene_scores(self.reader, lo, hi, lambda f, d=done, n=n: self.report(
+                        "Looking for scene changes", (d + f * n) / total))
+                    scenes.record(lo, scores)
+                    done += n
+            self.found.cuts = scenes.cuts()
+
+    def _describe(self, pieces: list[Piece], todo: list[tuple[Piece, list]], wanted: np.ndarray, force: bool) -> None:
+        """Say in plain words what will be reused and what has to be made."""
+        s = self.summary
+        by_area: dict[str, list] = {}
+        for piece, windows in todo:
+            need = wanted[piece.area.start : piece.area.stop].sum()
+            have = need if not windows else 0 if force else (wanted & piece.ready).sum()
+            row = by_area.setdefault(piece.area.id, [piece.area.name, 0, 0, 0])
+            row[1] += len(windows)
+            row[2] += int(have)
+            row[3] += int(need)
+        ready = [r for r in by_area.values() if not r[1]]
+        work = [r for r in by_area.values() if r[1]]
+        s.areas_ready, s.areas_worked = len(ready), len(work)
+        have, need = sum(r[2] for r in by_area.values()), sum(r[3] for r in by_area.values())
+
+        def areas(n: int) -> str:
+            return f"{n} area{'s' * (n != 1)}"
+
+        if not work:
+            text = "Preview loaded from saved results." if len(ready) == 1 else "All selected areas are ready."
+        elif force:
+            text = f"Rendering {areas(len(work))} again, as you asked."
+        elif ready:
+            text = f"{areas(len(ready)).capitalize()} already rendered. Processing {areas(len(work))}."
+        elif have:
+            text = f"{have} frames reused. Rendering {need - have} more."
+        else:
+            text = f"Rendering {areas(len(work))}."
+        if work and ready and have > sum(r[3] for r in ready):
+            text += f" {have / need:.0%} of the work was already done."
+        blocked = [f"“{p.area.name}” touches {' and '.join(f'“{n}”' for n in p.blocked)}, so that part of it has to be "
+                   "made again with both removed." for p, windows in todo if windows and p.blocked]
+        if s.repaired_files:
+            blocked.append(f"{s.repaired_files} damaged result file{'s' * (s.repaired_files != 1)} will be made again.")
+        s.message = " ".join([text, *dict.fromkeys(blocked)])
+        self.event(note=s.message)
+
+    def _note_use(self, pieces: list[Piece]) -> None:
+        states = [a for a in self.found.areas() if any(p.area.id == a.id for p in pieces)]
+        self.library.note_use(self.project.id, self.info.fingerprint, Path(self.info.path).name, {
+            a.id: {"name": a.name, "recipes": a.recipes, "look": a.looks} for a in states})
+
+    @staticmethod
+    def _scale(piece: Piece, wanted: np.ndarray) -> float:
+        heads = [piece.store.head(e) for w, e in piece.runs.items() if wanted[w.start : w.stop].any()]
+        return min((h.get("scale", 1.0) for h in heads), default=1.0)
+
+    # -- running
+    def _load(self, piece: Piece) -> tuple[Backend, str]:
+        engine = self.engines.get(piece.settings.backend)
+        device = self.engines.device(engine)
+        if engine.device != device:
+            self.report("Loading the model", 0.0)
+            with self._timed("load_model"):
+                self.engines.load(engine, device)
+        return engine, device
+
+    def _run_piece(self, piece: Piece, windows: list[Window], name: str, report: Callable[[float], None]) -> None:
+        engine, device = self._load(piece)
+        r = piece.region.rect
+        # Measured again for every job, because the memory limit is enforced and may have changed.
+        engine.sizing(r.h, r.w, memory_budget(device, self.project.process.vram_limit_gb))
+        if device == "cuda" and _first_use(engine, r):
+            self.report("Tuning the graphics card for this picture size (first time only)", 0.0)
+        store = piece.store
+        if store.recipe() is None:
+            if piece.temporal:
+                windows = self._fit(engine, piece, windows)
+            self._save_recipe(piece)
+        per_frame = piece.count * 3
+        crops: dict[int, np.ndarray] = {}
+        total, done = sum(w.stop - w.start for w in windows), 0
+        for window in windows:
+            check_space(store.folder, per_frame * (window.stop - window.start))
+            self.event(area=piece.area.id, busy=list(piece.span(window)))
+            for i in [i for i in crops if i < window.start]:
+                del crops[i]
+            n = window.stop - window.start
+            result, scale = self._first or self._infer_window(
+                engine, piece, window, crops, piece.sizing["scale"], lambda f, d=done, n=n: report((d + f * n) / total))
+            self._first = None
+            with self._timed("save"):
+                first, last = piece.span(window)
+                pixels = [piece.region.extract(result[i - window.start]) for i in range(first, last)]
+                tag, near = piece.surroundings(window)
+                store.write(window, first, pixels, tag, {"near": near, "scale": scale, "device": device,
+                                                         "area": name})
+            self.summary.log.append([piece.area.id, window.start, window.stop])
+            done += n
+            self.event(area=piece.area.id, finished=[first, last])
+
+    @staticmethod
+    def _save_recipe(piece: Piece) -> None:
+        r = piece.region.rect
+        piece.store.save_recipe({"sizing": piece.sizing, "engine": piece.settings.backend, "crop": [r.x, r.y, r.w, r.h],
+                                 "settings": asdict(piece.settings)})
+
+    def _fit(self, engine: Backend, piece: Piece, windows: list[Window]) -> list[Window]:
+        """Settle the run length of a new recipe by trying it. The estimate of what fits is sometimes too high, and
+        a slightly shorter length is faster and better than splitting every run in two."""
+        while True:
+            self._strict = True
+            try:
+                self._first = self._infer_window(engine, piece, windows[0], {}, piece.sizing["scale"], lambda f: None)
+                return windows
+            except _TooLong:
+                s = piece.sizing
+                if s["window"] >= 32:
+                    window = max(24, s["window"] * 4 // 5)
+                    piece.sizing = {**s, "window": window, "overlap": min(s["overlap"], window // 3)}
+                elif s["scale"] > 0.35:
+                    piece.sizing = {**s, "scale": round(s["scale"] - 0.05, 2)}
+                else:
+                    self._strict = False
+                    return windows
+                gc.collect()
+                engine.free_cache()
+            finally:
+                self._strict = False
+            found = {w for a, b in self.ranges for w in piece.windows(a, b, self.found.cuts)}
+            self.summary.runs_rendered += len(found) - len(windows)
+            windows = sorted(found)
+
+    def _infer_window(self, engine: Backend, piece: Piece, window: Window, crops: dict[int, np.ndarray], scale: float,
+                      tick: Callable[[float], None]) -> tuple[np.ndarray, float]:
+        with self._timed("decode"):
+            self._read(piece.region.rect, window, crops)
+        frames = np.stack([crops[i] for i in range(window.start, window.stop)])
+        masks = np.zeros(frames.shape[:3], bool)
+        a, b = piece.span(window)
+        if a < b:
+            masks[a - window.start : b - window.start] = piece.region.hole
+        for n in piece.neighbours:
+            if part := n.part(window):
+                masks[part[0] - window.start : part[1] - window.start] |= n.hole
+        self.lowest = scale
+        return self._infer(engine, frames, masks, scale, tick), self.lowest
+
+    def _read(self, r: Rect, window: Window, crops: dict[int, np.ndarray]) -> None:
+        missing = [i for i in range(window.start, window.stop) if i not in crops]
+        if not missing:
+            return
+        for i, frame in self.reader.frames(missing[0], window.stop):
+            frame = to_planar(frame)
+            rgb = YuvCodec.for_frame(frame).crop_rgb(planes(frame), r.x, r.y, r.w, r.h)
+            crops[i] = np.rint(rgb * 255).astype(np.uint8)
+        # A damaged file can skip frames; stand in the nearest one so timing is unaffected.
+        for i in missing:
+            if i not in crops:
+                near = min(crops, key=lambda k: abs(k - i), default=None)
+                if near is None:
+                    raise CleanFrameError("This part of the video could not be decoded.", "The file may be damaged.")
+                crops[i] = crops[near]
+
+    def _infer(self, engine: Backend, frames: np.ndarray, masks: np.ndarray, scale: float, tick) -> np.ndarray:
+        n = len(frames)
+        size = engine.id, frames.shape[1:3], round(scale, 3)
+        if n <= self.limits.get(size, n):
+            try:
+                return self._scaled(engine, frames, masks, scale, tick)
+            except OutOfMemory:
+                self.summary.failed_calls += 1
+                if n < 2 * 12 and scale <= 0.3:
+                    raise
+            if self._strict:
+                raise _TooLong
+            # Remember it: trying the full length again for every run would waste most of the time on failures.
+            self.limits[size] = n - 1
+            log.warning("Out of memory with %d frames of %dx%d at %.0f%%", n, frames.shape[2], frames.shape[1],
+                        scale * 100)
+        # Retry only out here: until the except block ends, the exception keeps everything the failed attempt had on
+        # the GPU alive.
+        gc.collect()
+        engine.free_cache()
+        if n >= 2 * 12:
+            half, lap = n // 2, 4
+            a = self._infer(engine, frames[: half + lap], masks[: half + lap], scale, lambda f: tick(f / 2))
+            b = self._infer(engine, frames[half - lap :], masks[half - lap :], scale, lambda f: tick(0.5 + f / 2))
+            out = np.concatenate([a[: half - lap], b])
+            for k in range(2 * lap):
+                w = (k + 1) / (2 * lap + 1)
+                i = half - lap + k
+                out[i] = np.rint(a[i] * (1 - w) + b[k] * w).astype(np.uint8)
+            return out
+        self.lowest = min(self.lowest, scale * 0.75)
+        return self._infer(engine, frames, masks, scale * 0.75, tick)
+
+    def _scaled(self, engine: Backend, frames: np.ndarray, masks: np.ndarray, scale: float, tick) -> np.ndarray:
+        def call(pictures: np.ndarray, holes: np.ndarray) -> np.ndarray:
+            self.summary.calls += 1
+            self.summary.frames_inferred += len(pictures)
+            with self._timed("inference"):
+                return engine.inpaint(pictures, holes, tick)
+
+        if scale >= 0.999:
+            return call(frames, masks)
+        h, w = masks.shape[1:]
+        size = max(64, round(w * scale / 8) * 8), max(64, round(h * scale / 8) * 8)
+        small = np.stack([cv2.resize(f, size, interpolation=cv2.INTER_AREA) for f in frames])
+        hole = np.stack([cv2.resize(m.astype(np.float32), size, interpolation=cv2.INTER_AREA) > 0 for m in masks])
+        filled = call(small, hole)
+        out = frames.copy()
+        for k in range(len(out)):
+            large = cv2.resize(filled[k], (w, h), interpolation=cv2.INTER_CUBIC)
+            out[k][masks[k]] = large[masks[k]]
+        return out
+
+    # -- one frame, quickly
+    def _quick(self, pieces: list[Piece], ranges: list[tuple[int, int]]) -> Summary:
+        s, i = self.summary, ranges[0][0]
+        pieces = [p for p in pieces if p.active(i)]
+        todo = [p for p in pieces if not p.ready[i] and not p.has_draft(i)]
+        for n, piece in enumerate(todo):
+            engine, device = self._load(piece)
+            r = piece.region.rect
+            sizing = engine.sizing(r.h, r.w, memory_budget(device, self.project.process.vram_limit_gb))
+            lead = QUICK_LEAD if piece.temporal else 0
+            lo, hi = max(0, i - lead), min(len(self.index), i + lead + 1)
+            if lead:
+                for a, b in self.found.scenes.unknown(lo, hi):
+                    with self._timed("scan"):
+                        self.found.scenes.record(a, scene_scores(self.reader, a, b, lambda f: None))
+                cuts = self.found.scenes.cuts()
+                lo, hi = max([lo, *(c for c in cuts if c <= i)]), min([hi, *(c for c in cuts if c > i)])
+            window = Window(lo, hi)
+            result, scale = self._infer_window(engine, piece, window, {}, (piece.sizing or {}).get(
+                "scale", sizing.scale), lambda f, n=n: self.report("Checking this frame", (n + f) / len(todo)))
+            tag, near = piece.surroundings(window)
+            piece.drafts.write(window, i, [piece.region.extract(result[i - lo])], tag,
+                               {"near": near, "scale": scale, "device": device, "area": piece.area.name})
+            s.scale = min(s.scale, scale)
+            s.log.append([piece.area.id, lo, hi])
+        s.frames_rendered, s.frames_reused = len(todo), len(pieces) - len(todo)
+        s.message = "" if todo else "This frame was already finished."
+        self.report("Checking this frame", 1.0)
+        return s
+
+
+def scene_scores(reader: FrameReader, start: int, stop: int, report: Callable[[float], None]) -> np.ndarray:
+    """How different each frame of ``start..stop`` is from the one before it."""
+    previous, scores = None, np.zeros(stop - start, np.float32)
+    first = max(0, start - 1)
+    for i, frame in reader.frames(first, stop):
         small = frame.reformat(width=THUMB[0], height=THUMB[1], format="rgb24", interpolation="AREA").to_ndarray()
         thumb = cv2.cvtColor(small, cv2.COLOR_RGB2HSV).astype(np.int16)
-        if previous is not None:
+        if previous is not None and i >= start:
             scores[i - start] = difference(previous, thumb)
         previous = thumb
         if i % 16 == 0:
-            report("Looking for scene changes", (i - start) / (stop - start))
-    return [start + c for c in find_cuts(scores)]
+            report((i - first) / (stop - first))
+    return scores
 
 
-def reconstruct(project: Project, info: MediaInfo, index: FrameIndex, backend: Backend, device: str,
-                start: int, stop: int, report: Report) -> ResultStore:
-    """Fill ``start..stop`` and return the store holding the results. Finished work is never repeated."""
-    start, stop = work_range(project, start, stop)
-    store = store_for(project, start, stop)
-    timeline = MaskTimeline(project.document, project.refine)
-    settings = project.process
-
-    with FrameReader(info, index) as reader:
-        meta = store.meta()
-        if meta and meta.get("complete"):
-            report("Reconstructing", 1.0)
-            return store
-        if not meta:
-            lo, hi = max(0, start - SCENE_MARGIN), min(len(index), stop + SCENE_MARGIN)
-            cuts = detect_cuts(reader, lo, hi, report) if backend.temporal else []
-            report("Loading the model", 0.0)
-            backend.load(device)
-            meta = _decide(project, timeline, backend, device, start, stop, cuts, (lo, hi))
-            _check_disk(store.folder, meta, stop - start)
-            store.save_meta(meta)
-        else:
-            report("Loading the model", 0.0)
-            backend.load(device)
-        regions = _plan_from(meta, timeline)
-        compositor = Compositor(timeline, store)
-
-        total = sum(s.stop - s.start for r in regions for s in r.segments)
-        done = 0
-        for number, region in enumerate(regions):
-            sizing = Sizing(**meta["sizing"][number])
-            # Memory is measured again because a resumed job may start with less of it free.
-            backend.sizing(region.rect.h, region.rect.w, memory_budget(device, settings.vram_limit_gb))
-            if device == "cuda" and _first_use(backend, region.rect):
-                report("Tuning the graphics card for this picture size (first time only)", 0.0)
-            for segment in region.segments:
-                runner = _SegmentRunner(reader, backend, timeline, compositor, store, number, region, segment, sizing)
-                runner.run(lambda f, done=done, n=segment.stop - segment.start:
-                           report("Reconstructing", (done + f * n) / total))
-                done += segment.stop - segment.start
-                meta["lowest_scale"] = min(meta.get("lowest_scale", 1.0), runner.lowest)
-        store.save_meta({**meta, "complete": True})
-    report("Reconstructing", 1.0)
-    return store
-
-
-def _decide(project: Project, timeline: MaskTimeline, backend: Backend, device: str, start: int, stop: int,
-            cuts: list[int], known: tuple[int, int]) -> dict:
-    settings = project.process
-    context = settings.context * backend.context
-    rects = crop_rects(timeline.union(start, stop), context)
-    budget = memory_budget(device, settings.vram_limit_gb)
-    ram = memory_budget("cpu", None, settings.ram_limit_gb)
-    sizing = []
-    for r in rects:
-        s = backend.sizing(r.h, r.w, budget)
-        fits = max(8, ram // (r.w * r.h * 3 * 4))  # Input, output and blending buffers per frame.
-        window = min(settings.window or s.window, fits)
-        sizing.append(replace(s, window=window, overlap=min(s.overlap, window // 3)))
-    return {
-        "rects": [[r.x, r.y, r.w, r.h] for r in rects], "sizing": [vars(s) for s in sizing], "cuts": cuts,
-        "range": [start, stop], "known": list(known), "context": context, "backend": backend.id, "complete": False,
-    }
-
-
-def _plan_from(meta: dict, timeline: MaskTimeline) -> list[Region]:
-    start, stop = meta["range"]
-    regions = []
-    for n, s in enumerate(meta["sizing"]):
-        shots = [meta["known"][0], *meta["cuts"]]  # Never reach beyond the part checked for cuts.
-        plan = build_plan(timeline, start, stop, shots, window=s["window"], overlap=s["overlap"], lead=s["lead"],
-                          context=meta["context"], limit=meta["known"][1])
-        regions.append(plan[n])
-    return regions
-
-
-def _first_use(backend: Backend, rect: Rect) -> bool:
+def _first_use(engine: Backend, rect: Rect) -> bool:
     """Is this the first time this engine meets a crop of this size on this computer?"""
     seen = paths.home() / "gpu-kernels" / "sizes.txt"
-    key = f"{backend.id} {rect.w}x{rect.h}"
+    key = f"{engine.id} {rect.w}x{rect.h}"
     if seen.exists() and key in seen.read_text(encoding="utf-8").splitlines():
         return False
     seen.parent.mkdir(parents=True, exist_ok=True)
@@ -162,122 +512,4 @@ def _first_use(backend: Backend, rect: Rect) -> bool:
     return True
 
 
-def _check_disk(folder: Path, meta: dict, frames: int) -> None:
-    need = sum(w * h * 3 for _, _, w, h in meta["rects"]) * frames // 3 + (100 << 20)
-    folder.mkdir(parents=True, exist_ok=True)
-    free = shutil.disk_usage(folder).free
-    if free < need:
-        raise CleanFrameError(
-            f"There may not be enough disk space: about {need / 1e9:.1f} GB is needed and {free / 1e9:.1f} GB is free.",
-            f"Free some space, or shorten the removal range. Temporary results are kept in {folder.parent}.")
-
-
-class _SegmentRunner:
-    """One segment of one region: read crops, run windows, crossfade where they overlap, and save."""
-
-    def __init__(self, reader: FrameReader, backend: Backend, timeline: MaskTimeline, compositor: Compositor,
-                 store: ResultStore, number: int, region: Region, segment: Segment, sizing: Sizing) -> None:
-        self.reader, self.backend, self.timeline = reader, backend, timeline
-        self.compositor, self.store, self.number = compositor, store, number
-        self.rect, self.segment, self.sizing = region.rect, segment, sizing
-        self.crops: dict[int, np.ndarray] = {}
-        self.pending: dict[int, tuple[np.ndarray, float]] = {}
-        self.lowest = sizing.scale  # The lowest resolution really used, after any shortage of memory.
-
-    def run(self, report: Callable[[float], None]) -> None:
-        seg, windows = self.segment, self.segment.windows
-        saved = {i for i in range(seg.start, seg.stop) if self.store.has(self.number, i)}
-        first_missing = next((i for i in range(seg.start, seg.stop) if i not in saved), None)
-        if first_missing is None:
-            return
-        for n, window in enumerate(windows):
-            if window.stop <= first_missing:
-                continue  # Any window that touches a missing frame is needed, to rebuild its crossfade.
-            self._load(window)
-            frames = np.stack([self.crops[i] for i in range(window.start, window.stop)])
-            masks = np.stack([self.timeline.removal(i, self.rect) for i in range(window.start, window.stop)])
-            result = self._infer(frames, masks, self.sizing.scale,
-                                 lambda f, n=n: report((n + f) / len(windows)))
-            self._accumulate(windows, n, result)
-            following = windows[n + 1] if n + 1 < len(windows) else None
-            self._save(following.start if following else seg.stop, saved)
-            for i in [i for i in self.crops if following and i < following.start]:
-                del self.crops[i]
-        self.crops.clear()
-
-    def _load(self, window: Window) -> None:
-        missing = [i for i in range(window.start, window.stop) if i not in self.crops]
-        if not missing:
-            return
-        r = self.rect
-        for i, frame in self.reader.frames(missing[0], window.stop):
-            frame = to_planar(frame)
-            rgb = YuvCodec.for_frame(frame).crop_rgb(planes(frame), r.x, r.y, r.w, r.h)
-            self.crops[i] = np.rint(rgb * 255).astype(np.uint8)
-        # A damaged file can skip frames; stand in the nearest one so timing is unaffected.
-        for i in missing:
-            if i not in self.crops:
-                near = min(self.crops, key=lambda k: abs(k - i), default=None)
-                if near is None:
-                    raise CleanFrameError("This part of the video could not be decoded.", "The file may be damaged.")
-                self.crops[i] = self.crops[near]
-
-    def _infer(self, frames: np.ndarray, masks: np.ndarray, scale: float, tick) -> np.ndarray:
-        n = len(frames)
-        try:
-            return self._scaled(frames, masks, scale, tick)
-        except OutOfMemory:
-            if n < 2 * 12 and scale <= 0.3:
-                raise
-        # Retry only out here: until the except block ends, the exception keeps everything the failed attempt had on
-        # the GPU alive.
-        gc.collect()
-        self.backend.free_cache()
-        if n >= 2 * 12:
-            log.warning("Out of memory with %d frames; trying two shorter runs", n)
-            half, lap = n // 2, 4
-            a = self._infer(frames[: half + lap], masks[: half + lap], scale, lambda f: tick(f / 2))
-            b = self._infer(frames[half - lap :], masks[half - lap :], scale, lambda f: tick(0.5 + f / 2))
-            out = np.concatenate([a[: half - lap], b])
-            for k in range(2 * lap):
-                w = (k + 1) / (2 * lap + 1)
-                i = half - lap + k
-                out[i] = np.rint(a[i] * (1 - w) + b[k] * w).astype(np.uint8)
-            return out
-        log.warning("Out of memory with %d frames; working at lower resolution", n)
-        self.lowest = min(self.lowest, scale * 0.75)
-        return self._infer(frames, masks, scale * 0.75, tick)
-
-    def _scaled(self, frames: np.ndarray, masks: np.ndarray, scale: float, tick) -> np.ndarray:
-        if scale >= 0.999:
-            return self.backend.inpaint(frames, masks, tick)
-        h, w = masks.shape[1:]
-        size = max(64, round(w * scale / 8) * 8), max(64, round(h * scale / 8) * 8)
-        small = np.stack([cv2.resize(f, size, interpolation=cv2.INTER_AREA) for f in frames])
-        hole = np.stack([cv2.resize(m.astype(np.float32), size, interpolation=cv2.INTER_AREA) > 0 for m in masks])
-        filled = self.backend.inpaint(small, hole, tick)
-        out = frames.copy()
-        for k in range(len(out)):
-            large = cv2.resize(filled[k], (w, h), interpolation=cv2.INTER_CUBIC)
-            out[k][masks[k]] = large[masks[k]]
-        return out
-
-    def _accumulate(self, windows: list[Window], n: int, result: np.ndarray) -> None:
-        window = windows[n]
-        before = windows[n - 1] if n else None
-        after = windows[n + 1] if n + 1 < len(windows) else None
-        for i in range(max(window.start, self.segment.start), min(window.stop, self.segment.stop)):
-            pixels = self.compositor.extract(self.number, i, result[i - window.start]).astype(np.float32)
-            weight = crossfade_weight(window, i, before, after)
-            total, share = self.pending.get(i, (0.0, 0.0))
-            self.pending[i] = total + pixels * weight, share + weight
-
-    def _save(self, before: int, saved: set[int]) -> None:
-        """Write frames no later window will touch."""
-        ready = sorted(i for i in self.pending if i < before)
-        fresh = [i for i in ready if i not in saved]
-        if fresh:
-            pixels = [np.rint(self.pending[i][0] / self.pending[i][1]).astype(np.uint8) for i in fresh]
-            self.store.write(self.number, fresh, pixels)
-        for i in ready:
-            del self.pending[i]
+__all__ = ["Engines", "Job", "Summary", "runs_of", "scene_scores", "work_range"]

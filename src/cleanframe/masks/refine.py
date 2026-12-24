@@ -27,6 +27,21 @@ class RefineSettings:
         return cls(expand=max(2, round(height / 270)), feather=max(1, round(height / 360)))
 
 
+@dataclass(frozen=True)
+class AreaSettings:
+    """Everything the user can choose about how one area is repaired."""
+
+    backend: str = "propainter"
+    expand: int = 4
+    feather: int = 3
+    context: float = 1.0
+    window: int = 0  # 0 lets CleanFrame decide.
+
+    @property
+    def refine(self) -> RefineSettings:
+        return RefineSettings(self.expand, self.feather)
+
+
 def _grow(mask: np.ndarray, px: int) -> np.ndarray:
     if px == 0:
         return mask

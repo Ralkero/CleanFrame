@@ -7,7 +7,10 @@ the inference process.
 from __future__ import annotations
 
 import json
+import shutil
+import uuid
 import zipfile
+import zlib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -16,9 +19,9 @@ import numpy as np
 
 from . import __version__
 from .errors import CleanFrameError
-from .masks import MaskDocument, RefineSettings, StaticMask
+from .masks import AreaSettings, MaskDocument, RefineSettings, StaticMask
 
-FORMAT = 1
+FORMAT = 2  # 1: version 0.1. 2: identity, settings per area, visibility, locks and the list of previews.
 
 
 @dataclass
@@ -46,18 +49,40 @@ class Project:
     refine: RefineSettings = field(default_factory=RefineSettings)
     process: ProcessSettings = field(default_factory=ProcessSettings)
     export: ExportSettings = field(default_factory=ExportSettings)
+    id: str = field(default_factory=lambda: uuid.uuid4().hex)  # Stays the same when the file is moved or renamed.
+    previews: list[tuple[int, int]] = field(default_factory=list)
+    opened_format: int = FORMAT
+
+    def defaults(self) -> AreaSettings:
+        p, r = self.process, self.refine
+        return AreaSettings(p.backend, r.expand, r.feather, p.context, p.window)
+
+    def settings_of(self, layer: StaticMask) -> AreaSettings:
+        return layer.settings or self.defaults()
 
     def save(self, path: Path) -> None:
+        if self.opened_format < FORMAT and path.exists():
+            # The older app cannot open the new format, so leave it a copy it can.
+            keep = path.with_name(f"{path.stem} (before update){path.suffix}")
+            if not keep.exists():
+                shutil.copy2(path, keep)
+        self._write(path)
+        self.opened_format = FORMAT
+
+    def _write(self, path: Path) -> None:
         doc = self.document
         data = {
             "format": FORMAT,
+            "id": self.id,
             "app_version": __version__,
             "source": self.source,
             "width": doc.width, "height": doc.height, "frames": doc.n_frames,
             "refine": asdict(self.refine), "process": asdict(self.process), "export": asdict(self.export),
-            "current": doc.current,
+            "current": doc.current, "previews": [list(r) for r in self.previews],
             "layers": [{"id": x.id, "kind": x.kind, "name": x.name, "start": x.start, "stop": x.stop,
-                        "enabled": x.enabled, "mask": f"masks/{x.id}.png"} for x in doc.layers],
+                        "enabled": x.enabled, "visible": x.visible, "locked": x.locked,
+                        "settings": asdict(x.settings) if x.settings else None,
+                        "mask": f"masks/{x.id}.png"} for x in doc.layers],
         }
         partial = path.with_name(path.name + ".part")
         with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as z:
@@ -70,7 +95,9 @@ class Project:
     def load(cls, path: Path) -> Project:
         try:
             with zipfile.ZipFile(path) as z:
-                data = migrate(json.loads(z.read("project.json")))
+                raw = json.loads(z.read("project.json"))
+                opened = raw.get("format", 0)
+                data = migrate(raw)
                 doc = MaskDocument(data["width"], data["height"], data["frames"])
                 doc.layers = []
                 for x in data["layers"]:
@@ -81,13 +108,21 @@ class Project:
                     if bitmap is None or bitmap.shape != (doc.height, doc.width):
                         raise ValueError("mask does not match the video size")
                     doc.layers.append(StaticMask(name=x["name"], start=x["start"], stop=x["stop"],
-                                                 enabled=x["enabled"], id=x["id"], bitmap=bitmap))
-                doc.current = min(data.get("current", 0), len(doc.layers) - 1)
-        except (OSError, KeyError, ValueError, TypeError, zipfile.BadZipFile) as exc:
+                                                 enabled=x["enabled"], id=x["id"], bitmap=bitmap,
+                                                 visible=x["visible"], locked=x["locked"],
+                                                 settings=_known(AreaSettings, x["settings"]) if x["settings"]
+                                                 else None))
+                if not doc.layers:
+                    doc.add_layer(record=False)
+                doc.current = min(max(0, data.get("current", 0)), len(doc.layers) - 1)
+        except (OSError, KeyError, ValueError, TypeError, zipfile.BadZipFile, zlib.error) as exc:
             raise CleanFrameError(f"“{Path(path).name}” is not a readable CleanFrame project.",
                                   f"Details: {exc}") from exc
-        return cls(data["source"], (doc.width, doc.height), doc, _known(RefineSettings, data["refine"]),
-                   _known(ProcessSettings, data["process"]), _known(ExportSettings, data["export"]))
+        project = cls(data["source"], (doc.width, doc.height), doc, _known(RefineSettings, data["refine"]),
+                      _known(ProcessSettings, data["process"]), _known(ExportSettings, data["export"]), data["id"],
+                      [tuple(r) for r in data["previews"]], opened)
+        doc.defaults = project.defaults()
+        return project
 
 
 def _known(kind, values: dict):
@@ -96,7 +131,11 @@ def _known(kind, values: dict):
 
 
 def migrate(data: dict) -> dict:
-    """Bring an older project up to the current format. Each future format adds one step here."""
-    if data.get("format", 0) > FORMAT:
+    """Bring an older project up to the current format. Each format adds one step here."""
+    version = data.get("format", 0)
+    if version > FORMAT:
         raise CleanFrameError("This project was made by a newer version of CleanFrame.", "Update CleanFrame first.")
+    if version < 2:
+        data = {**data, "id": uuid.uuid4().hex, "previews": [],
+                "layers": [{**x, "visible": True, "locked": False, "settings": None} for x in data["layers"]]}
     return data
