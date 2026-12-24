@@ -51,6 +51,13 @@ class Compositor:
         """True when every region that needs work on this frame has a result."""
         return all(self.area(r, i) is None or self.store.has(r, i) for r in range(len(self.rects)))
 
+    def touched(self, i: int) -> list[Rect]:
+        return [area[0] for r in range(len(self.rects)) if (area := self.area(r, i))]
+
+    def has_result(self, i: int) -> bool:
+        """True when this frame differs from the original and everything for it is ready."""
+        return bool(self.touched(i)) and self.ready(i)
+
     def apply(self, frame: av.VideoFrame, i: int) -> av.VideoFrame:
         """Return the frame with results blended in. Samples outside the blend area are bit-identical."""
         work = []

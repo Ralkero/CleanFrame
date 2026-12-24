@@ -93,7 +93,7 @@ def _encode(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, p
     with open_input(info.path) as source:
         video = source.streams[info.video_stream]
         video.thread_type = "AUTO"
-        wanted = {t.index for t in info.audio} | ({t.index for t in info.subtitles} if settings.keep_subtitles else set())
+        wanted = {t.index for t in [*info.audio, *(info.subtitles if settings.keep_subtitles else [])]}
         streams = [video] + [s for s in source.streams if s.index in wanted]
         try:
             for packet in source.demux(streams):

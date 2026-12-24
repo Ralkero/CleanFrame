@@ -27,7 +27,7 @@ PRESETS = [
     Preset("fast", "Fast", "Quick basic fill without AI. Fine for small marks on plain backgrounds.", "opencv"),
     Preset("still", "Balanced", "AI fill, one frame at a time. Sharp, but moving video may shimmer.", "lama"),
     Preset("steady", "Steady", "AI that compares nearby frames. Stable, but softer.", "sttn"),
-    Preset("best", "High quality", "AI that follows motion and restores the real background when it can.", "propainter"),
+    Preset("best", "High quality", "AI that follows motion and restores the real background if it can.", "propainter"),
 ]
 
 

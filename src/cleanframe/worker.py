@@ -13,7 +13,6 @@ import json
 import logging
 import os
 import queue
-import sys
 import threading
 import time
 import traceback
@@ -32,7 +31,8 @@ class Worker:
     def __init__(self, send) -> None:
         self.send = send
         self.jobs: queue.Queue = queue.Queue()
-        self.cancelled = threading.Event()
+        self.pending: set[int] = set()  # Jobs received and not finished.
+        self.cancelled: set[int] = set()
         self.running = threading.Event()  # Cleared while paused.
         self.running.set()
         self.backend = None
@@ -43,20 +43,20 @@ class Worker:
     def receive(self, message: dict) -> None:
         op = message["op"]
         if op == "cancel":
-            self.cancelled.set()
+            self.cancelled.update(self.pending)  # Also jobs still waiting for their turn.
             self.running.set()
         elif op == "pause":
             self.running.clear()
         elif op == "resume":
             self.running.set()
         else:
+            if op not in ("hello", "shutdown"):
+                self.pending.add(message["id"])
             self.jobs.put(message)
 
     # -- job thread
     def run(self) -> None:
         while (message := self.jobs.get())["op"] != "shutdown":
-            self.cancelled.clear()
-            self.running.set()
             job = message["id"]
             started = time.monotonic()
             try:
@@ -72,11 +72,15 @@ class Worker:
                 self.send({"id": job, "event": "failed", "message": "Something unexpected went wrong.",
                            "hint": f"{type(exc).__name__}: {exc}\n\nDetails are in {paths.logs_dir()}.",
                            "trace": traceback.format_exc()})
+            self.pending.discard(job)
+            self.cancelled.discard(job)
+            if not self.pending:
+                self.running.set()  # A pause that came too late must not hold up the next job.
 
     def _reporter(self, job: int):
         def report(stage: str, fraction: float) -> None:
             self.running.wait()
-            if self.cancelled.is_set():
+            if job in self.cancelled:
                 raise Cancelled
             now = time.monotonic()
             if now - self._last > 0.08 or fraction in (0.0, 1.0):
@@ -157,7 +161,6 @@ class Worker:
                 "scale": min(s["scale"] for s in meta["sizing"])}
 
     def do_export(self, message: dict, report) -> dict:
-        from .masks import RefineSettings  # noqa: F401 - part of the project file
         from .pipeline.composite import Compositor
         from .pipeline.export import export
         from .pipeline.plan import MaskTimeline
@@ -184,6 +187,12 @@ def main() -> None:
     # Libraries print to stdout, which would corrupt the protocol. Keep the real one and send prints to stderr.
     channel = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
     os.dup2(2, 1)
+    # On Windows, a library that looks at standard input while it is being read waits until the next message arrives.
+    # numpy's libraries do that as they load, so read from a private copy and leave nothing on the real one.
+    requests = os.fdopen(os.dup(0), encoding="utf-8")
+    nothing = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(nothing, 0)
+    os.close(nothing)
     lock = threading.Lock()
 
     def send(message: dict) -> None:
@@ -192,12 +201,13 @@ def main() -> None:
             channel.flush()
 
     handler = RotatingFileHandler(paths.logs_dir() / "worker.log", maxBytes=1 << 20, backupCount=2, encoding="utf-8")
-    logging.basicConfig(level=logging.INFO, handlers=[handler], format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(level=logging.INFO, handlers=[handler],
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     worker = Worker(send)
     thread = threading.Thread(target=worker.run, name="jobs", daemon=True)
     thread.start()
-    for line in sys.stdin:
+    for line in requests:
         if line.strip():
             worker.receive(json.loads(line))
     # The window closed or died: stop at once rather than keep the GPU busy for nobody.
