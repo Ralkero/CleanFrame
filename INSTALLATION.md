@@ -8,6 +8,7 @@ installed system-wide, and no system driver or Python is changed.
 | Windows | `%USERPROFILE%\.cleanframe` |
 | Linux | `~/.local/share/cleanframe` |
 
+Temporary results are kept so jobs can resume. They are removed after 14 days, or sooner if they exceed 20 GB.
 Set `CLEANFRAME_HOME` to move it, or `CLEANFRAME_CACHE` to move only the temporary results.
 
 ## Requirements

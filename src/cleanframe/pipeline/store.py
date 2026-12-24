@@ -8,6 +8,7 @@ Only pixels under the mask are kept, so size follows the area removed, not the v
 from __future__ import annotations
 
 import json
+import shutil
 import struct
 import time
 import zlib
@@ -82,3 +83,17 @@ class ResultStore:
 
     def size(self) -> int:
         return sum(p.stat().st_size for p in self.folder.glob("*")) if self.folder.is_dir() else 0
+
+
+def prune(root: Path, days: float = 14, limit: int = 20 << 30) -> None:
+    """Delete results not used for ``days``, then the oldest ones until the rest fit in ``limit`` bytes."""
+    stores = []
+    for folder in root.iterdir():
+        if len(folder.name) == 20 and folder.is_dir():  # Only folders that ``store_for`` named.
+            files = [f.stat() for f in folder.rglob("*") if f.is_file()]
+            stores.append((max((f.st_mtime for f in files), default=0), sum(f.st_size for f in files), folder))
+    total = 0
+    for used, size, folder in sorted(stores, reverse=True, key=lambda s: s[0]):
+        total += size
+        if total > limit or used < time.time() - days * 86400:
+            shutil.rmtree(folder, ignore_errors=True)

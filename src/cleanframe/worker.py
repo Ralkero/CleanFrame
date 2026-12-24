@@ -204,6 +204,13 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, handlers=[handler],
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
+    try:
+        from .pipeline.store import prune
+
+        prune(paths.cache_dir())
+    except OSError:
+        log.warning("Old results could not be cleaned up", exc_info=True)
+
     worker = Worker(send)
     thread = threading.Thread(target=worker.run, name="jobs", daemon=True)
     thread.start()

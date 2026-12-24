@@ -1,3 +1,6 @@
+import os
+import time
+
 import numpy as np
 import pytest
 
@@ -10,6 +13,7 @@ from cleanframe.masks import MaskDocument, RefineSettings, blend_alpha, removal_
 from cleanframe.media import FrameReader, probe
 from cleanframe.pipeline.plan import MaskTimeline, build_plan, crop_rects, split_windows
 from cleanframe.pipeline.reconstruct import detect_cuts, reconstruct
+from cleanframe.pipeline.store import prune
 from cleanframe.project import Project
 
 
@@ -197,3 +201,18 @@ def test_project_round_trip(clip, make_project, tmp_path):
     (tmp_path / "bad.cleanframe").write_bytes(b"zip?")
     with pytest.raises(CleanFrameError, match="not a readable"):
         Project.load(tmp_path / "bad.cleanframe")
+
+
+def test_old_results_are_cleaned_up_and_other_folders_left_alone(tmp_path):
+    def make(name, age_days, size):
+        (tmp_path / name).mkdir()
+        file = tmp_path / name / "x"
+        file.write_bytes(bytes(size))
+        os.utime(file, (time.time() - age_days * 86400,) * 2)
+
+    make("a" * 20, 1, 600)
+    make("b" * 20, 2, 600)  # Over the size limit once the newer one is counted.
+    make("c" * 20, 30, 1)
+    make("holiday photos", 400, 5000)
+    prune(tmp_path, days=14, limit=1000)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a" * 20, "holiday photos"]
