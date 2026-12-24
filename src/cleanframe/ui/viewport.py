@@ -21,6 +21,7 @@ class Viewport(QWidget):
     zoomed = Signal(float)
     brush_changed = Signal(int)
     polygon_active = Signal(bool)
+    refused = Signal()  # Someone tried to paint on a locked area.
 
     def __init__(self) -> None:
         super().__init__()
@@ -37,7 +38,8 @@ class Viewport(QWidget):
         self.mask_visible = True
         self.mode = CLEANED
         self.split = 0.5
-        self.locked = False  # No painting while a job runs.
+        self.locked = False  # The current area must not be painted on.
+        self._settled: set[str] = set()  # Areas whose paint is hidden because their repair is on screen.
         self._zoom = 0.0  # 0 means fit.
         self._pan = QPointF()
         self._drag: str | None = None
@@ -63,7 +65,19 @@ class Viewport(QWidget):
 
     def set_shown(self, shown: Shown) -> None:
         self.shown = shown
+        self._settle()
         self.update()
+
+    def set_mode(self, mode: str) -> None:
+        self.mode = mode
+        self._settle()
+        self.update()
+
+    def _settle(self) -> None:
+        done = set(self.shown.done) if self.shown and self.mode != ORIGINAL else set()
+        if done != self._settled:
+            self._settled = done
+            self.refresh_mask()
 
     def refresh_mask(self, area: tuple[int, int, int, int] | None = None) -> None:
         """Redraw the coloured overlay from the mask bitmaps, only where they changed."""
@@ -75,14 +89,17 @@ class Viewport(QWidget):
             out = self._overlay[part]
             out[:] = 0
             for n, layer in enumerate(self.document.layers):
-                if layer.enabled and n != self.document.current:
+                if n != self.document.current and self._paint_shown(layer):
                     out[layer.bitmap[part] > 0] = (*theme.MASK_OTHER[::-1], 255)
-            if self.document.layer.enabled:
+            if self._paint_shown(self.document.layer):
                 out[self.document.layer.bitmap[part] > 0] = (*theme.MASK[::-1], 255)
         if area:
             self.update(self.transform().mapRect(QRectF(x, y, w, h)).toAlignedRect().adjusted(-3, -3, 3, 3))
         else:
             self.update()
+
+    def _paint_shown(self, layer) -> bool:
+        return layer.enabled and layer.visible and layer.id not in self._settled
 
     # -- geometry
     def _display_size(self) -> tuple[int, int]:
@@ -149,7 +166,7 @@ class Viewport(QWidget):
                 painter.setTransform(t)
                 painter.drawImage(frame, self.shown.original)
                 painter.setClipping(False)
-        if self.mask_visible and self._overlay_image is not None and (cleaned is None or self.mode == ORIGINAL):
+        if self.mask_visible and self._overlay_image is not None:
             painter.setOpacity(self.mask_opacity)
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             painter.drawImage(frame, self._overlay_image)
@@ -160,7 +177,7 @@ class Viewport(QWidget):
             self._draw_split(painter, on_screen)
         elif cleaned is not None:
             self._label(painter, on_screen.topLeft() + QPointF(10, 10),
-                        "Original" if self.mode == ORIGINAL else "Cleaned")
+                        "Original" if self.mode == ORIGINAL else "Partly cleaned" if self.shown.pending else "Cleaned")
         self._draw_tool(painter, t)
 
     def _draw_split(self, painter: QPainter, area: QRectF) -> None:
@@ -178,7 +195,7 @@ class Viewport(QWidget):
 
     def _label(self, painter: QPainter, at: QPointF, text: str) -> None:
         at = QPointF(max(at.x(), 10), max(at.y(), 10))
-        box = QRectF(at.x(), at.y(), 72, 24)
+        box = QRectF(at.x(), at.y(), painter.fontMetrics().horizontalAdvance(text) + 20, 24)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(0, 0, 0, 165))
         painter.drawRoundedRect(box, 5, 5)
@@ -276,12 +293,18 @@ class Viewport(QWidget):
         if self._near_split(p):
             self._drag = "split"
             return
-        if self.locked or self.document is None:
+        if self.document is None:
+            return
+        if self.locked:
+            self.refused.emit()
             return
         self._start = self.to_video(p)
         if self.tool in ("brush", "eraser"):
             self._drag = "paint"
             self.edit_started.emit()
+            if self.document.layer.id in self._settled:  # Its repair is on screen; show the paint while painting.
+                self._settled.discard(self.document.layer.id)
+                self.refresh_mask()
             self._paint([self._start])
         elif self.tool == "rect":
             self._drag = "rect"

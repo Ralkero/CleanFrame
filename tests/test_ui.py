@@ -1,5 +1,6 @@
 """The desktop app, driven the way a person would, through the real worker process."""
 
+import shutil
 import time
 from pathlib import Path
 
@@ -10,8 +11,9 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 
 from cleanframe.media import probe
+from cleanframe.pipeline import store
 from cleanframe.project import ExportSettings
-from cleanframe.ui import theme, window
+from cleanframe.ui import results, session, storage, theme, window
 from cleanframe.ui.dialogs import ExportDialog
 from cleanframe.ui.viewport import ORIGINAL
 
@@ -36,6 +38,7 @@ def messages(monkeypatch):
     """Collect message boxes instead of showing them."""
     seen = []
     monkeypatch.setattr(window, "tell", lambda parent, title, text, detail="", kind=None: seen.append((title, text)))
+    monkeypatch.setattr(window, "ask", lambda parent, title, text, *more: seen.append((title, text)) or True)
     return seen
 
 
@@ -115,7 +118,7 @@ def test_frame_preview_is_labelled_as_one_frame(app, win):
     win.seek(20)
     win.preview_frame()
     until(app, lambda: not win.job)
-    assert win.preview == (20, 21) and "one frame only" in win.panel.status.text()
+    assert not win.previews and "one frame only" in win.panel.status.text()
     assert not win.playing
 
 
@@ -146,6 +149,7 @@ def test_project_reopens_with_its_paint(app, win, tmp_path, messages):
     win._project_path = tmp_path / "work.cleanframe"
     assert win.save_project()
     before = win.document.layer.bitmap.copy()
+    win.document.layer.bitmap[:] = 0
     win.info = None
     win.open(str(tmp_path / "work.cleanframe"))
     until(app, lambda: win.info and not win._loader)
@@ -167,7 +171,7 @@ def test_worker_crash_is_reported_and_recovered(app, win, messages):
     win.engine.process.kill()
     until(app, lambda: messages)
     assert "stopped unexpectedly" in messages[0][1] and not win.job
-    win.preview_frame()
+    win.preview_clip()
     until(app, lambda: not win.job)
     assert win.preview, "a new worker should take over"
 
@@ -225,3 +229,279 @@ def test_paint_can_be_saved_and_loaded_as_a_picture(app, win, tmp_path, messages
     (tmp_path / "x.png").write_bytes(b"no")
     win.load_mask(str(tmp_path / "x.png"))
     assert messages[-1][0] == "Not a picture"
+
+
+# -- areas, saved results and everything around them
+
+
+def settle(app, win):
+    """Until results have been looked up and the picture shows them."""
+    app.processEvents()
+    until(app, lambda: not win.job and not win.results.busy)
+    for _ in range(20):
+        app.processEvents()
+        time.sleep(0.005)
+
+
+def word(win, n):
+    return win.panel.row(n).state.text().split()[-1]
+
+
+def second_area(app, win):
+    win._area_action("add_layer")
+    win.tool_buttons["rect"].click()
+    drag(app, win, (20, 20), (70, 50))
+
+
+def preview(app, win, **options):
+    win.preview_clip(**options)
+    assert win.job
+    until(app, lambda: not win.job)
+    settle(app, win)
+
+
+@pytest.fixture
+def ranges_asked(win, monkeypatch):
+    """What the window asks the worker for."""
+    asked, real = [], win.engine.request
+    monkeypatch.setattr(win.engine, "request", lambda op, **data: (asked.append((op, data)), real(op, **data)))
+    return asked
+
+
+def test_a_second_area_leaves_the_first_ready_and_everything_survives_a_restart(app, win, clip, messages, tmp_path,
+                                                                                monkeypatch):
+    win.panel.length.setValue(1)
+    paint_caption(app, win)
+    preview(app, win)
+    assert word(win, 0) == "Partly" and win.found.areas[win.document.layer.id].done == 32
+    second_area(app, win)
+    settle(app, win)
+    assert word(win, 0) == "Partly" and word(win, 1) == "rendered"  # "Not rendered"
+    assert win.viewport.shown.cleaned is not None, "the first area must stay clean on screen"
+    assert "“Area 2” is not finished" in win.panel.status.text()
+    win.panel.own.click()
+    win.panel.expand.setValue(9)
+    assert win.document.layers[0].settings is None and win.document.layers[1].settings.expand == 9
+    preview(app, win)
+    assert "finished frames were reused" in win.panel.status.text()
+    win.panel.expand.setValue(7)
+    settle(app, win)
+    assert word(win, 1) == "Modified" and word(win, 0) == "Partly" and "expansion changed" in win.panel.about.text()
+    preview(app, win)
+    win.undo()
+    settle(app, win)
+    assert word(win, 1) == "Partly", "the version before is still there"
+    win.redo()
+    win._project_path = tmp_path / "work.cleanframe"
+    assert win.save_project()
+    expected = win.previews
+    win.close()
+
+    again = window.Window()
+    again.show()
+    again.open(str(tmp_path / "work.cleanframe"))
+    until(app, lambda: again.viewport.shown)
+    settle(app, again)
+    assert again.previews == expected and (word(again, 0), word(again, 1)) == ("Partly", "Partly")
+    until(app, lambda: again.viewport.shown.cleaned is not None)
+    again.panel.length.setValue(1)
+    preview(app, again)
+    assert again.panel.status.text().startswith("All selected areas are ready.")
+    second = again.document.layers[1]
+    again._select_area(1)
+    again.clear("area")
+    until(app, lambda: messages and not again.job)
+    until(app, lambda: not again.job)
+    settle(app, again)
+    assert messages[-1][0] == "Clear results?" and "cannot be undone" in messages[-1][1]
+    assert not again.found.areas[second.id].done and word(again, 0) == "Partly"
+    assert again.viewport.shown.done == [again.document.layers[0].id]
+    again._dirty = False
+    again.close()
+
+
+def test_changing_the_defaults_does_not_undo_finished_areas(app, win):
+    win.panel.length.setValue(1)
+    paint_caption(app, win)
+    preview(app, win)
+    before = win.document.defaults
+    second_area(app, win)
+    settle(app, win)
+    win.panel.expand.setValue(11)
+    settle(app, win)
+    first, second = win.document.layers
+    assert first.settings == before and second.settings is None and win.document.defaults.expand == 11
+    assert "keeps its settings" in win.status.text() and win.found.areas[first.id].done
+    win._share_settings()
+    settle(app, win)
+    assert first.settings is None and not win.found.areas[first.id].done and word(win, 0) == "Modified"
+    win.undo()
+    settle(app, win)
+    assert win.found.areas[first.id].done
+
+
+def test_a_locked_area_cannot_change(app, win):
+    paint_caption(app, win)
+    before = win.document.layer.bitmap.copy()
+    win._lock_area(0, True)
+    drag(app, win, (10, 10), (60, 60))
+    assert "locked" in win.status.text()
+    win._clear()
+    win._delete_area()
+    win._ends_here()
+    win.undo()
+    layer = win.document.layer
+    assert np.array_equal(layer.bitmap, before) and layer.stop == 50 and layer.settings is not None
+    assert not win.panel.preset.isEnabled() and not win.panel.clear.isEnabled()
+    win._lock_area(0, False)
+    win._clear()
+    assert layer.is_empty()
+
+
+def test_switching_areas_off_and_hiding_them_is_instant(app, win, ranges_asked):
+    win.panel.length.setValue(1)
+    paint_caption(app, win)
+    preview(app, win)
+    win._stop_playing()
+    asked = len(ranges_asked)
+    row = win.panel.row(0)
+    row.on.click()
+    settle(app, win)
+    assert win.viewport.shown.cleaned is None and word(win, 0) == "Off"
+    win.panel.row(0).on.click()
+    settle(app, win)
+    assert win.viewport.shown.cleaned is not None
+    win.panel.row(0).eye.click()
+    settle(app, win)
+    assert win.viewport.shown.cleaned is None and win.document.used_layers()
+    win.panel.row(0).eye.click()
+    settle(app, win)
+    assert win.viewport.shown.cleaned is not None and len(ranges_asked) == asked
+
+
+def test_the_timeline_shows_what_is_finished(app, win):
+    win.panel.length.setValue(1)
+    paint_caption(app, win)
+    win.seek(12)
+    preview(app, win)
+    t = win.timeline
+    assert t.level(5) == results.FULL and t.level(45) == results.NOTHING
+    second_area(app, win)
+    settle(app, win)
+    assert t.level(5) == results.PART and "✓ Area 1" in win._describe_frame(5) and "○ Area 2" in win._describe_frame(5)
+    win.coverage_of.setCurrentIndex(1)
+    assert t.level(5) == results.NOTHING  # Only the second area now.
+    win._select_area(0)
+    assert t.level(5) == results.FULL
+    win.document.layers[1].enabled = False
+    win._document_changed()
+    win.coverage_of.setCurrentIndex(0)
+    settle(app, win)
+    assert t.level(5) == results.FULL
+    drawn = t._bar
+    win.seek(7)
+    t.grab()
+    assert t._bar is drawn or drawn is None, "moving the playhead must not redraw the coverage"
+
+
+def test_editing_goes_on_while_a_job_runs(app, win):
+    paint_caption(app, win)
+    until(app, lambda: win.engine.hardware)
+    win.preview_clip()
+    win.toggle_pause()
+    second_area(app, win)
+    assert len(win.document.used_layers()) == 2 and win.job
+    win.undo()
+    win.toggle_pause()
+    until(app, lambda: not win.job)
+    settle(app, win)
+    assert win.found.areas[win.document.layers[0].id].done == 50
+
+
+def test_unsaved_work_is_recovered_with_its_previews(app, win, clip, monkeypatch):
+    win.panel.length.setValue(1)
+    paint_caption(app, win)
+    preview(app, win)
+    paint = win.document.layer.bitmap.copy()
+    settle(app, win)
+    file, note = win.session.file, win.session.note
+    assert file.exists() and not session.recoverable(), "work that is open now is not offered"
+    data = {**store.read_json(note), "pid": 999999}  # As after a crash.
+    kept = file.read_bytes()
+    win._dirty = False
+    win.close()
+    file.write_bytes(kept)
+    store.write_json(note, data)
+    again = window.Window()
+    assert not again.recover_button.isHidden() and "did not close normally" in again.hero.text()
+    again.show()
+    again.open(str(session.recoverable()[0].file))
+    until(app, lambda: again.viewport.shown)
+    settle(app, again)
+    assert np.array_equal(again.document.layer.bitmap, paint) and again._dirty and again._project_path is None
+    assert word(again, 0) == "Partly"
+    again._dirty = False
+    again.close()
+
+
+def test_a_copy_gets_its_own_identity(app, win, tmp_path, monkeypatch):
+    paint_caption(app, win)
+    win._project_path = tmp_path / "a.cleanframe"
+    win.save_project()
+    preview(app, win)
+    first = win.project_id
+    monkeypatch.setattr(window.QFileDialog, "getSaveFileName", lambda *a: (str(tmp_path / "b.cleanframe"), ""))
+    win.save_project(True)
+    assert win.project_id != first and win._project_path.name == "b.cleanframe"
+    library = store.Library()
+    assert library.recipes_of(first) == library.recipes_of(win.project_id) != {}
+
+
+def test_video_that_moved_with_its_project_is_found(app, win, clip, tmp_path):
+    folder = tmp_path / "moved"
+    folder.mkdir()
+    paint_caption(app, win)
+    video = Path(shutil.copy(clip, tmp_path / "original.mp4"))
+    win._dirty = False
+    win.open(str(video))
+    until(app, lambda: win.info.path == str(video) and win.viewport.shown)
+    win._project_path = folder / "p.cleanframe"
+    win.save_project()
+    win.open(str(clip))
+    until(app, lambda: win.info.path == str(clip) and win.viewport.shown and win.viewport.shown.index == 0)
+    settle(app, win)
+    video.rename(folder / video.name)
+    win.info = None
+    win.open(str(folder / "p.cleanframe"))
+    until(app, lambda: win.info)
+    assert Path(win.info.path) == folder / video.name
+
+
+def test_storage_is_shown_and_cleared(app, win, messages):
+    paint_caption(app, win)
+    preview(app, win)
+    win.document.layer.enabled = True
+    drag(app, win, (100, 100), (160, 130))
+    preview(app, win)
+    dialog = storage.StorageDialog(win, win.project_id, win.info.fingerprint, lambda: win.found.recipes, win.clear,
+                                   win.engine, False)
+    until(app, lambda: dialog.values["total"].text() != "…")
+    assert dialog.values["unused"].text() not in ("0 KB", "…")
+    dialog.actions_[0].click()  # Earlier versions.
+    until(app, lambda: win.job)
+    until(app, lambda: not win.job and "Freed" in win.status.text())
+    until(app, lambda: dialog.values["unused"].text() == "0 KB")
+    settle(app, win)
+    assert win.found.areas[win.document.layer.id].done == 50
+    dialog.reject()
+
+
+def test_scrubbing_through_finished_frames_stays_quick(app, win):
+    paint_caption(app, win)
+    preview(app, win)
+    win._stop_playing()
+    began = time.monotonic()
+    for i in [*range(0, 50, 3), *range(49, 0, -5)]:
+        win.seek(i)
+        until(app, lambda i=i: win.viewport.shown.index == i and win.viewport.shown.cleaned is not None, 5)
+    assert time.monotonic() - began < 10

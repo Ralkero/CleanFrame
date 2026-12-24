@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
@@ -26,6 +26,8 @@ class Shown:
     index: int
     original: QImage
     cleaned: QImage | None
+    done: list[str] = field(default_factory=list)  # Areas repaired on this frame.
+    pending: list[str] = field(default_factory=list)  # Areas that still show the original here.
 
 
 def _image(rgb: np.ndarray, limit: int | None) -> QImage:
@@ -116,17 +118,19 @@ class Player(QThread):
         with self._wake:
             compositor = self._compositor
         rgb = to_display_rgb(frame)
-        cleaned = None
-        if compositor is not None and compositor.has_result(i):
-            patched = compositor.apply(frame, i)
-            codec, yuv, copy = YuvCodec.for_frame(patched), planes(patched), rgb.copy()
-            for r in compositor.touched(i):
-                area = codec.crop_rgb(yuv, r.x, r.y, r.w, r.h)
-                copy[r.slices] = np.rint(area * 255).astype(np.uint8)
-            cleaned = _image(copy, limit)
+        cleaned, done, pending = None, [], []
+        if compositor is not None:
+            result = compositor.apply(frame, i)
+            done, pending = result.done, result.pending
+            if result.changed:
+                codec, yuv, copy = YuvCodec.for_frame(result.frame), planes(result.frame), rgb.copy()
+                for r in result.changed:
+                    area = codec.crop_rgb(yuv, r.x, r.y, r.w, r.h)
+                    copy[r.slices] = np.rint(area * 255).astype(np.uint8)
+                cleaned = _image(copy, limit)
         with self._wake:
             self._pending += 1
-        self.shown.emit(Shown(i, _image(rgb, limit), cleaned))
+        self.shown.emit(Shown(i, _image(rgb, limit), cleaned, done, pending))
 
     def _play(self, reader: FrameReader, start: int, stop: int, speed: float, loop: bool) -> None:
         index = reader.index

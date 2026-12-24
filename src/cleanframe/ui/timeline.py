@@ -1,15 +1,25 @@
-"""The scrubber: playhead, removal range with draggable ends, and which part has a finished preview."""
+"""The scrubber: playhead, removal range with draggable ends, and a bar that shows which parts are finished."""
 
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import QWidget
+from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtWidgets import QToolTip, QWidget
 
 from ..media import FrameIndex
 from . import theme
+from .results import FULL, NOTHING, PART
 
 EDGE = 14
+BAR = 46  # Where the coverage bar begins.
+BUSY, FAILED = 10, 11
+LOOK = {  # Colour, height and pattern all differ, so colour alone is never needed to tell them apart.
+    NOTHING: ("#5b636f", 3, Qt.BrushStyle.SolidPattern, "not rendered"),
+    PART: (theme.WARN, 6, Qt.BrushStyle.Dense4Pattern, "partly rendered"),
+    FULL: (theme.GOOD, 9, Qt.BrushStyle.SolidPattern, "finished"),
+    BUSY: (theme.ACCENT, 9, Qt.BrushStyle.BDiagPattern, "being rendered now"),
+    FAILED: ("#ef5b5b", 9, Qt.BrushStyle.DiagCrossPattern, "failed or damaged"),
+}
 
 
 def clock(seconds: float) -> str:
@@ -26,19 +36,23 @@ class Timeline(QWidget):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setFixedHeight(56)
+        self.setFixedHeight(62)
         self.setMouseTracking(True)
         self.setAccessibleName("Timeline")
-        self.setToolTip("Click or drag to move through the video. Drag the red ends to set when removal happens.")
         self.index: FrameIndex | None = None
         self.position = 0
         self.start, self.stop = 0, 0
-        self.ready: tuple[int, int] | None = None
+        self.coverage: list[tuple[int, int, int]] = []  # Start, stop and level.
+        self.marks: list[tuple[int, int, int]] = []  # The same, drawn on top: being rendered, or failed.
+        self.previews: list[tuple[int, int]] = []
+        self.describe = lambda i: ""  # More about one frame, for the tooltip.
+        self._bar: QPixmap | None = None
         self.editable = True  # Whether the removal range can be dragged.
         self._drag = ""
 
     def open(self, index: FrameIndex) -> None:
-        self.index, self.position, self.ready = index, 0, None
+        self.index, self.position = index, 0
+        self.set_coverage([], [], [])
         self.set_range(0, len(index))
 
     def set_position(self, i: int) -> None:
@@ -49,9 +63,54 @@ class Timeline(QWidget):
         self.start, self.stop = start, stop
         self.update()
 
-    def set_ready(self, ready: tuple[int, int] | None) -> None:
-        self.ready = ready
-        self.update()
+    def set_coverage(self, coverage: list, marks: list, previews: list) -> None:
+        if (coverage, marks, previews) != (self.coverage, self.marks, self.previews) or self._bar is None:
+            self.coverage, self.marks, self.previews = list(coverage), list(marks), list(previews)
+            self._bar = None
+            self.update()
+
+    def level(self, i: int) -> int:
+        """What the bar shows at a frame. 0 where nothing is removed."""
+        return next((v for part in (self.marks, self.coverage) for a, b, v in part if a <= i < b), 0)
+
+    def _draw_bar(self) -> QPixmap:
+        """The coverage bar as a picture, made again only when it or the width changes, not on every repaint."""
+        ratio = self.devicePixelRatioF()
+        out = QPixmap(round(self.width() * ratio), round((self.height() - BAR + 6) * ratio))
+        out.setDevicePixelRatio(ratio)
+        out.fill(Qt.GlobalColor.transparent)
+        p = QPainter(out)
+        p.setPen(Qt.PenStyle.NoPen)
+        for a, b, level in [*self.coverage, *self.marks]:
+            colour, height, pattern, _ = LOOK[level]
+            x = self._x(a)
+            area = QRectF(x, 6, max(2.0, self._x(b) - x), height)
+            if pattern != Qt.BrushStyle.SolidPattern:
+                p.fillRect(area, QColor(colour).darker(260))
+            p.fillRect(area, QBrush(QColor(colour), pattern))
+        p.setPen(QPen(QColor(theme.TEXT), 1))
+        for a, b in self.previews:  # Small brackets around every preview that was asked for.
+            x, y = self._x(a), self._x(b)
+            for edge, inward in ((x, 3), (y, -3)):
+                p.drawLine(QPointF(edge, 1), QPointF(edge, 5))
+                p.drawLine(QPointF(edge, 1), QPointF(edge + inward, 1))
+        p.end()
+        return out
+
+    def resizeEvent(self, _event) -> None:
+        self._bar = None
+
+    def event(self, event) -> bool:
+        if event.type() == event.Type.ToolTip and self.index is not None:
+            i = self._frame(event.pos().x())
+            text = "Click or drag to move through the video. Drag the red ends to set when removal happens."
+            if event.pos().y() >= BAR - 6:
+                level = self.level(i)
+                text = f"{clock(self.index.time(i))}: " + (LOOK[level][3] if level else "nothing to remove here")
+                text += f"\n{more}" if (more := self.describe(i)) else ""
+            QToolTip.showText(event.globalPos(), text, self)
+            return True
+        return super().event(event)
 
     def _x(self, i: int) -> float:
         return EDGE + (self.width() - 2 * EDGE) * self.index.time(i) / max(self.index.duration, 1e-9)
@@ -73,9 +132,9 @@ class Timeline(QWidget):
         red = QColor(*theme.MASK)
         p.setBrush(QColor(red.red(), red.green(), red.blue(), 110))
         p.drawRoundedRect(QRectF(a, 26, max(3, b - a), 14), 4, 4)
-        if self.ready:
-            p.setBrush(QColor(theme.GOOD))
-            p.drawRect(QRectF(self._x(self.ready[0]), 42, max(3, self._x(self.ready[1]) - self._x(self.ready[0])), 4))
+        if self._bar is None:
+            self._bar = self._draw_bar()
+        p.drawPixmap(QPointF(0, BAR - 6), self._bar)
         p.setBrush(red)
         for x in (a, b):
             p.drawRoundedRect(QRectF(x - 4, 22, 8, 22), 3, 3)
@@ -90,7 +149,7 @@ class Timeline(QWidget):
             t += step
         x = self._x(self.position)
         p.setPen(QPen(QColor(theme.TEXT), 2))
-        p.drawLine(QPointF(x, 18), QPointF(x, 50))
+        p.drawLine(QPointF(x, 18), QPointF(x, 57))
         p.setBrush(QColor(theme.TEXT))
         p.drawPolygon(QPolygonF([QPointF(x - 5, 14), QPointF(x + 5, 14), QPointF(x, 21)]))
 
@@ -102,7 +161,7 @@ class Timeline(QWidget):
         return 7200
 
     def _handle(self, x: float, y: float) -> str:
-        if y < 20 or not self.editable:
+        if not 20 <= y < BAR - 2 or not self.editable:
             return ""
         near = [(abs(self._x(self.start) - x), "start"), (abs(self._x(self.stop) - x), "stop")]
         distance, name = min(near)

@@ -24,6 +24,7 @@ class Job:
     failed: Callable[[str, str], None]
     progress: Callable[[str, float], None] = lambda stage, fraction: None
     cancelled: Callable[[], None] = lambda: None
+    event: Callable[[dict], None] = lambda message: None  # A note, or frames of an area started or finished.
 
 
 def _python() -> str:
@@ -65,12 +66,14 @@ class Engine(QObject):
         self.hardware = reply["hardware"]
         self.ready.emit(self.hardware)
 
-    def request(self, op: str, *, done, failed, progress=None, cancelled=None, **data) -> Job:
+    def request(self, op: str, *, done, failed, progress=None, cancelled=None, event=None, **data) -> Job:
         job = Job(next(self._ids), op, done, failed)
         if progress:
             job.progress = progress
         if cancelled:
             job.cancelled = cancelled
+        if event:
+            job.event = event
         self._jobs[job.id] = job
         self._write({"id": job.id, "op": op, **data})
         return job
@@ -100,11 +103,14 @@ class Engine(QObject):
         for line in lines:
             message = json.loads(line)
             event = message["event"]
-            job = self._jobs.get(message["id"]) if event == "progress" else self._jobs.pop(message["id"], None)
+            find = self._jobs.get if event in ("progress", "event") else self._jobs.pop
+            job = find(message["id"], None)
             if job is None:
                 continue
             if event == "progress":
                 job.progress(message["stage"], message["fraction"])
+            elif event == "event":
+                job.event(message)
             elif event == "done":
                 job.done(message)
             elif event == "cancelled":

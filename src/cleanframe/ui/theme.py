@@ -50,7 +50,14 @@ QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit {{ background: {RAISED}; border: 
   border-radius: 6px; padding: 5px 8px; min-height: 18px; }}
 QComboBox QAbstractItemView {{ background: {RAISED}; border: 1px solid {LINE}; selection-background-color: #24405f; }}
 QListWidget {{ background: {BACK}; border: 1px solid {LINE}; border-radius: 6px; outline: 0; }}
-QListWidget::item {{ padding: 6px; }}
+QListWidget::item {{ padding: 0; }}
+QCheckBox::indicator {{ width: 15px; height: 15px; border: 1px solid {MUTED}; border-radius: 3px; background: {BACK}; }}
+QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
+QMenu {{ background: {RAISED}; border: 1px solid {LINE}; padding: 4px; }}
+QMenu::item {{ padding: 6px 18px; }}
+QMenu::item:selected {{ background: #24405f; }}
+QMenu::item:disabled {{ color: #69717c; }}
+QMenu::separator {{ height: 1px; background: {LINE}; margin: 4px 8px; }}
 QListWidget::item:selected {{ background: #24405f; }}
 QScrollArea {{ border: 0; background: {PANEL}; }}
 QSlider::groove:horizontal {{ height: 4px; background: {LINE}; border-radius: 2px; }}
@@ -78,6 +85,10 @@ _ICONS = {
     "back": '<path d="M16 5 8 12l8 7zM6 5v14" fill="{c}"/>',
     "forward": '<path d="m8 5 8 7-8 7zM18 5v14" fill="{c}"/>',
     "eye": '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    "eye_off": '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" opacity=".45"/><path d="M4 20 20 4"/>',
+    "lock": '<rect x="5" y="11" width="14" height="9" rx="1.500" fill="{c}"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    "unlock": '<rect x="5" y="11" width="14" height="9" rx="1.500" opacity=".6"/><path d="M8 11V7a4 4 0 0 1 7.500-2" opacity=".6"/>',  # noqa: E501
+    "more": '<circle cx="5" cy="12" r="1.500" fill="{c}"/><circle cx="12" cy="12" r="1.500" fill="{c}"/><circle cx="19" cy="12" r="1.500" fill="{c}"/>',  # noqa: E501
     "compare": '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M12 2v20"/><path d="M12 4h9v16h-9z" fill="{c}"/>',  # noqa: E501
     "fit": '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
     "plus": '<path d="M12 5v14M5 12h14"/>',

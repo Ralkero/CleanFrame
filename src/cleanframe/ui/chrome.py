@@ -74,6 +74,9 @@ class Chrome(QMainWindow):
         self.loading.setFixedWidth(240)
         self.loading.hide()
         box.addWidget(self.loading, alignment=Qt.AlignmentFlag.AlignCenter)
+        self.recover_button = button("Recover unsaved work…", "Paint and settings from a session that was not saved")
+        self.recover_button.hide()
+        box.addWidget(self.recover_button, alignment=Qt.AlignmentFlag.AlignCenter)
         box.addStretch()
         self.hardware = label("Checking your graphics card…", "muted")
         self.hardware.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -118,7 +121,7 @@ class Chrome(QMainWindow):
         row.addWidget(self.chip)
         row.addSpacing(8)
         row.addWidget(self.models_button)
-        self.more_button = button("More", "Masks as pictures, keyboard shortcuts and logs")
+        self.more_button = button("More", "Storage, recovery, masks as pictures, shortcuts and logs")
         self.more_menu = QMenu(self)
         self.more_button.setMenu(self.more_menu)
         row.addWidget(self.more_button)
@@ -230,5 +233,13 @@ class Chrome(QMainWindow):
         row.addWidget(self.time)
         row.addSpacing(16)
         row.addWidget(self.status, 1)
+        self.coverage_of = QComboBox()
+        self.coverage_of.setAccessibleName("What the coverage bar shows")
+        self.coverage_of.setToolTip("Which areas the bar under the timeline is about.\nTall green: finished. Dotted "
+                                    "yellow: some areas are missing. Thin grey: not rendered.\nStriped blue: being "
+                                    "rendered. Crossed red: failed.")
+        self.coverage_of.addItem("Coverage: all areas", "all")
+        self.coverage_of.addItem("Coverage: this area", "one")
+        row.addWidget(self.coverage_of)
         box.addLayout(row)
         return bar
