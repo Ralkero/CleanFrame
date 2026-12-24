@@ -56,7 +56,7 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
     target.parent.mkdir(parents=True, exist_ok=True)
     pix_fmt = planar_format(info.pix_fmt)
     enc = encoder(settings.encoder) if settings.encoder else default_encoder(info, pix_fmt, target.suffix.lower())
-    if not supports(enc.id, pix_fmt):
+    if not supports(enc.id, pix_fmt, (info.width, info.height)):
         raise MediaError(
             f"{enc.label} cannot write this video's {info.bit_depth}-bit format on this computer.",
             "Choose another codec. CleanFrame will not reduce the colour depth without asking.")

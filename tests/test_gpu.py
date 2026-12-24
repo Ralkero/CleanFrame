@@ -57,3 +57,25 @@ def test_temporal_engine_is_steadier_than_single_frames(scene, results):
     assert metrics.flicker(results["propainter"], truth, masks) < 0.8 * metrics.flicker(results["lama"], truth, masks)
     assert metrics.warp_error(results["propainter"], truth, masks) < 0.8 * metrics.warp_error(
         results["lama"], truth, masks)
+
+
+def test_memory_limit_is_enforced_and_survivable(clip, make_project):
+    if not installed("propainter"):
+        pytest.skip("propainter is not installed")
+    from cleanframe.hardware import memory_budget
+    from cleanframe.pipeline.reconstruct import reconstruct
+
+    total = torch.cuda.get_device_properties(0).total_memory
+    assert memory_budget("cuda") < total - (1 << 30), "room must be left for the desktop"
+    project, info, index = make_project(clip, backend="propainter")
+    project.process.vram_limit_gb = 2.0
+    engine = create("propainter")
+    torch.cuda.empty_cache()
+    torch.cuda.reset_peak_memory_stats()
+    try:
+        store = reconstruct(project, info, index, engine, "cuda", 0, 50, lambda *a: None)
+        assert store.meta()["complete"]
+        assert torch.cuda.max_memory_reserved() <= 2 << 30
+    finally:
+        engine.unload()
+        memory_budget("cuda")

@@ -159,6 +159,11 @@ def split_windows(start: int, stop: int, length: int, overlap: int) -> list[Wind
     step = length - overlap
     if step < 1:
         raise ValueError("overlap must be smaller than the window")
+    # Share the frames evenly: two windows of 56 for 90 frames, not two of 80. Multiples of 8 keep GPU tuning reusable.
+    count = -(-(total - overlap) // step)
+    even = -(-(total + (count - 1) * overlap) // count)
+    length = min(length, -(-even // 8) * 8)
+    step = length - overlap
     starts = list(range(start, stop - length, step)) + [stop - length]
     return [Window(s, s + length) for s in starts]
 

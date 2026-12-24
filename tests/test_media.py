@@ -9,7 +9,7 @@ from cleanframe.backends import create
 from cleanframe.errors import CleanFrameError, MediaError
 from cleanframe.evaluation import synth
 from cleanframe.media import FrameReader, YuvCodec, planar_format, probe
-from cleanframe.media.color import planes, to_display_rgb
+from cleanframe.media.color import planes, to_display_rgb, to_planar
 from cleanframe.media.writer import supports
 from cleanframe.pipeline.composite import Compositor
 from cleanframe.pipeline.export import export
@@ -219,3 +219,29 @@ def test_pixel_formats():
     assert planar_format("gbrp") == "yuv444p"
     assert planar_format("yuv444p12le") == "yuv444p12le"
     assert supports("libx264", "yuv420p") and not supports("libx264", "yuv444p12le")
+
+
+@pytest.mark.parametrize("encoder_id, pix_fmt", [
+    ("h264_amf", "yuv420p"), ("hevc_amf", "yuv420p"), ("hevc_amf", "yuv420p10le")])
+def test_gpu_encoders(encoder_id, pix_fmt, tmp_path, make_project):
+    if not supports(encoder_id, pix_fmt):
+        pytest.skip("this computer has no AMD video encoder for this")
+    codec = "ffv1" if "10" in pix_fmt else "libx264"
+    src = synth.write_video(tmp_path / "s.mkv", synth.moving_camera(20, 360, 640), codec=codec, pix_fmt=pix_fmt,
+                            options={} if codec == "ffv1" else {"crf": "8"}, audio=False)
+    info, index = probe(src)
+    out = export(info, index, None, tmp_path / "o.mp4", ExportSettings(encoder_id, "very_high"), quiet).path
+    new, times = probe(out)
+    assert new.bit_depth == info.bit_depth and len(times) == len(index)
+
+    def samples(path):
+        with av.open(str(path)) as c:
+            return np.stack([planes(to_planar(f))[k][:360, :640].astype(np.float32)
+                             for f in c.decode(video=0) for k in (0,)]), next(av.open(str(path)).decode(video=0))
+
+    (a, first), (b, coded) = samples(src), samples(out)
+    peak = 2**info.bit_depth - 1
+    assert 10 * np.log10(peak**2 / ((a - b) ** 2).mean()) > 40
+    for k in (1, 2):  # Swapped or shifted colour planes would show here.
+        u, v = (planes(to_planar(f))[k].astype(np.float32) for f in (first, coded))
+        assert 10 * np.log10(peak**2 / ((u - v) ** 2).mean()) > 36

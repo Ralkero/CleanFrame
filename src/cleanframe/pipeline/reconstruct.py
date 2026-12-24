@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import json
 import logging
@@ -27,7 +28,7 @@ from .store import ResultStore
 
 log = logging.getLogger(__name__)
 
-ALGORITHM = 2  # Raise when results would change, so old caches are not reused.
+ALGORITHM = 3  # Raise when results would change, so old caches are not reused.
 SCENE_MARGIN = 20
 Report = Callable[[str, float], None]
 """Called with a stage name and 0..1. May raise ``Cancelled`` or block while paused."""
@@ -113,6 +114,7 @@ def reconstruct(project: Project, info: MediaInfo, index: FrameIndex, backend: B
                 runner.run(lambda f, done=done, n=segment.stop - segment.start:
                            report("Reconstructing", (done + f * n) / total))
                 done += segment.stop - segment.start
+                meta["lowest_scale"] = min(meta.get("lowest_scale", 1.0), runner.lowest)
         store.save_meta({**meta, "complete": True})
     report("Reconstructing", 1.0)
     return store
@@ -180,6 +182,7 @@ class _SegmentRunner:
         self.rect, self.segment, self.sizing = region.rect, segment, sizing
         self.crops: dict[int, np.ndarray] = {}
         self.pending: dict[int, tuple[np.ndarray, float]] = {}
+        self.lowest = sizing.scale  # The lowest resolution really used, after any shortage of memory.
 
     def run(self, report: Callable[[float], None]) -> None:
         seg, windows = self.segment, self.segment.windows
@@ -220,25 +223,30 @@ class _SegmentRunner:
                 self.crops[i] = self.crops[near]
 
     def _infer(self, frames: np.ndarray, masks: np.ndarray, scale: float, tick) -> np.ndarray:
+        n = len(frames)
         try:
             return self._scaled(frames, masks, scale, tick)
         except OutOfMemory:
-            n = len(frames)
-            if n >= 2 * 12:
-                log.warning("Out of memory with %d frames; trying two shorter runs", n)
-                half, lap = n // 2, 4
-                a = self._infer(frames[: half + lap], masks[: half + lap], scale, lambda f: tick(f / 2))
-                b = self._infer(frames[half - lap :], masks[half - lap :], scale, lambda f: tick(0.5 + f / 2))
-                out = np.concatenate([a[: half - lap], b])
-                for k in range(2 * lap):
-                    w = (k + 1) / (2 * lap + 1)
-                    i = half - lap + k
-                    out[i] = np.rint(a[i] * (1 - w) + b[k] * w).astype(np.uint8)
-                return out
-            if scale > 0.3:
-                log.warning("Out of memory with %d frames; working at lower resolution", n)
-                return self._infer(frames, masks, scale * 0.75, tick)
-            raise
+            if n < 2 * 12 and scale <= 0.3:
+                raise
+        # Retry only out here: until the except block ends, the exception keeps everything the failed attempt had on
+        # the GPU alive.
+        gc.collect()
+        self.backend.free_cache()
+        if n >= 2 * 12:
+            log.warning("Out of memory with %d frames; trying two shorter runs", n)
+            half, lap = n // 2, 4
+            a = self._infer(frames[: half + lap], masks[: half + lap], scale, lambda f: tick(f / 2))
+            b = self._infer(frames[half - lap :], masks[half - lap :], scale, lambda f: tick(0.5 + f / 2))
+            out = np.concatenate([a[: half - lap], b])
+            for k in range(2 * lap):
+                w = (k + 1) / (2 * lap + 1)
+                i = half - lap + k
+                out[i] = np.rint(a[i] * (1 - w) + b[k] * w).astype(np.uint8)
+            return out
+        log.warning("Out of memory with %d frames; working at lower resolution", n)
+        self.lowest = min(self.lowest, scale * 0.75)
+        return self._infer(frames, masks, scale * 0.75, tick)
 
     def _scaled(self, frames: np.ndarray, masks: np.ndarray, scale: float, tick) -> np.ndarray:
         if scale >= 0.999:

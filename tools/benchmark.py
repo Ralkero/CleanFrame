@@ -159,12 +159,12 @@ def project_for(path: Path, engine: str, device: str = "auto"):
                    ProcessSettings(backend=engine, device=device), ExportSettings()), info, index
 
 
-def resolution(bench: Bench, sizes: list[str], frames: int) -> None:
+def resolution(bench: Bench, sizes: list[str], frames: int, engines: list[str]) -> None:
     """The whole pipeline on a caption one line high, as the app runs it."""
     for size in sizes:
         bench.step(f"Making the {size} test clip")
         path = make_clip(bench.out, size, frames)
-        for name in ENGINES:
+        for name in engines:
             engine = create(name)
             device = "cuda" if "cuda" in engine.devices else "cpu"
             project, info, index = project_for(path, name)
@@ -241,18 +241,21 @@ def main() -> None:
     parser.add_argument("--footage", type=Path, nargs="*", default=[])
     parser.add_argument("--only", default="quality,resolution,encoders,cpu")
     parser.add_argument("--sizes", default=",".join(SIZES))
+    parser.add_argument("--engines", default=",".join(ENGINES))
     parser.add_argument("--frames", type=int, default=90)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     os.environ["CLEANFRAME_CACHE"] = str(args.out / "cache")
-    parts, sizes = args.only.split(","), args.sizes.split(",")
-    steps = (len(args.footage) * 4 * ("quality" in parts) + len(sizes) * 11 * ("resolution" in parts)
+    shutil.rmtree(args.out / "cache", ignore_errors=True)  # Start clean.
+    parts, sizes, engines = args.only.split(","), args.sizes.split(","), args.engines.split(",")
+    steps = (len(args.footage) * 4 * ("quality" in parts)
+             + len(sizes) * (3 + 2 * len(engines)) * ("resolution" in parts)
              + 12 * ("encoders" in parts) + 3 * ("cpu" in parts))
     bench = Bench(args.out, steps)
     if "quality" in parts:
         quality(bench, args.footage)
     if "resolution" in parts:
-        resolution(bench, sizes, args.frames)
+        resolution(bench, sizes, args.frames, engines)
     if "encoders" in parts:
         encoders(bench)
     if "cpu" in parts:

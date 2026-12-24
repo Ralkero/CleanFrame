@@ -41,6 +41,12 @@ class TorchBackend(Backend):
             torch.cuda.empty_cache()
         super().unload()
 
+    def free_cache(self) -> None:
+        if self.device == "cuda":
+            import torch
+
+            torch.cuda.empty_cache()
+
     @contextlib.contextmanager
     def running(self):
         """No gradients, and device out-of-memory reported as ``OutOfMemory`` after freeing what it held."""

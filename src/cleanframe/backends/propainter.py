@@ -22,10 +22,10 @@ REFERENCE_EVERY = 10
 NEIGHBOURS = 5
 RAFT_STEPS = 20
 MIN_WINDOW = 24
-# Peak memory model; see BENCHMARKS.md for the measurements behind it.
-BYTES_PER_PIXEL_FRAME = 200
-BYTES_PER_PIXEL = 9000
-BYTES_FIXED = 700_000_000
+# Peak memory in bytes, fitted to measurements: FIXED + pixels * (BASE + frames * FRAME + pixels * SQUARE).
+# The square comes from attention, which compares every place with a summary of the whole picture.
+FIXED, BASE, FRAME, SQUARE = 120e6, 4500, 130, 0.0037
+SLACK = 1.3  # PyTorch's memory pool loses some to fragmentation.
 
 
 class ProPainterBackend(TorchBackend):
@@ -61,13 +61,13 @@ class ProPainterBackend(TorchBackend):
         self.net = (raft.eval(), flow.eval().to(device, dtype), painter.eval().to(device, dtype))
 
     def estimate_memory(self, frames: int, height: int, width: int) -> int:
-        return BYTES_FIXED + height * width * (BYTES_PER_PIXEL + frames * BYTES_PER_PIXEL_FRAME)
+        pixels = height * width
+        return int(SLACK * (FIXED + pixels * (BASE + frames * FRAME + pixels * SQUARE)))
 
     def sizing(self, height: int, width: int, budget: int) -> Sizing:
-        room = max(budget - BYTES_FIXED, 1)
-
         def frames_at(scale: float) -> int:
-            return int((room / (height * width * scale * scale) - BYTES_PER_PIXEL) / BYTES_PER_PIXEL_FRAME)
+            pixels = height * width * scale * scale
+            return int(((budget / SLACK - FIXED) / pixels - BASE - pixels * SQUARE) / FRAME)
 
         scale = 1.0
         while frames_at(scale) < MIN_WINDOW and scale > 0.2:
@@ -88,7 +88,9 @@ class ProPainterBackend(TorchBackend):
             holes = F.pad(torch.from_numpy(masks).to(self.device)[:, None].float(), pad, mode="replicate")[None]
             ph, pw = images.shape[-2:]
 
-            clip = 12 if pw * ph <= 640 * 480 else 8 if pw * ph <= 1280 * 720 else 4
+            # Matching compares every place with every other, so its memory grows with the square of the picture size.
+            # Four pairs at 640,000 pixels was the fastest measured; larger batches only take more memory.
+            clip = int(np.clip(4 * (640_000 / (pw * ph)) ** 2, 1, 12))
             forward, backward = [], []
             for f in range(0, t - 1, clip):
                 a, b = raft(images[:, f : min(t, f + clip + 1)], iters=RAFT_STEPS)

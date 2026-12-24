@@ -139,7 +139,7 @@ class Worker:
     def do_encoders(self, message: dict, report) -> dict:
         from .media.writer import ENCODERS, supports
 
-        return {"encoders": [e.id for e in ENCODERS if supports(e.id, message["pix_fmt"])]}
+        return {"encoders": [e.id for e in ENCODERS if supports(e.id, message["pix_fmt"], tuple(message["size"]))]}
 
     def do_install_model(self, message: dict, report) -> dict:
         from .models import install
@@ -158,7 +158,7 @@ class Worker:
         store = reconstruct(project, info, index, backend, device, message["start"], message["stop"], report)
         meta = store.meta()
         return {"store": str(store.folder), "device": device, "range": meta["range"],
-                "scale": min(s["scale"] for s in meta["sizing"])}
+                "scale": meta.get("lowest_scale", 1.0)}
 
     def do_export(self, message: dict, report) -> dict:
         from .pipeline.composite import Compositor

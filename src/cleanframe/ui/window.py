@@ -622,7 +622,8 @@ class Window(Chrome):
             self._status("")
             self._failed(message, hint)
 
-        self.engine.request("encoders", pix_fmt=planar_format(self.info.pix_fmt), failed=failed,
+        self.engine.request("encoders", pix_fmt=planar_format(self.info.pix_fmt),
+                            size=[self.info.width, self.info.height], failed=failed,
                             done=lambda r: self._export_dialog(r["encoders"], painted))
 
     def _export_dialog(self, encoders: list[str], painted: bool) -> None:

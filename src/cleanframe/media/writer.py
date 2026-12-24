@@ -10,8 +10,10 @@ from functools import lru_cache
 from pathlib import Path
 
 import av
+import numpy as np
 
 from ..errors import MediaError
+from .color import planes
 from .probe import MediaInfo
 
 log = logging.getLogger(__name__)
@@ -27,6 +29,10 @@ class Encoder:
     containers: tuple[str, ...]
     quality: dict[str, dict[str, str]]
     hardware: bool = False
+
+    def format_for(self, pix_fmt: str) -> str:
+        """AMD's encoder takes 10-bit video only in this packed layout. The samples are the same."""
+        return "p010le" if self.id == "hevc_amf" and pix_fmt == "yuv420p10le" else pix_fmt
 
 
 QUALITIES = ("smaller", "high", "very_high", "lossless")
@@ -86,18 +92,24 @@ def encoder(encoder_id: str) -> Encoder:
 
 
 @lru_cache(maxsize=64)
-def supports(encoder_id: str, pix_fmt: str) -> bool:
-    """True when this encoder really opens on this machine for this pixel format, tested by encoding."""
+def supports(encoder_id: str, pix_fmt: str, size: tuple[int, int] = (1280, 720)) -> bool:
+    """True when this encoder really works on this machine for this kind of video, tested by encoding.
+
+    ``size`` matters for hardware encoders, which have a smallest and largest picture.
+    """
     try:
+        e = encoder(encoder_id)
+        pix_fmt = e.format_for(pix_fmt)
+        width, height = size if e.hardware else (320, 240)
         codec = av.Codec(encoder_id, "w")
         if codec.video_formats and pix_fmt not in {f.name for f in codec.video_formats}:
             return False
         ctx = av.CodecContext.create(codec, "w")
-        ctx.width, ctx.height, ctx.pix_fmt = 320, 240, pix_fmt
+        ctx.width, ctx.height, ctx.pix_fmt = width, height, pix_fmt
         ctx.time_base, ctx.framerate = Fraction(1, 25), Fraction(25)
         packets = []
         for i in range(3):
-            frame = av.VideoFrame(320, 240, pix_fmt)
+            frame = av.VideoFrame(width, height, pix_fmt)
             for p in frame.planes:
                 p.update(bytes(p.buffer_size))
             frame.pts, frame.time_base = i, Fraction(1, 25)
@@ -183,6 +195,19 @@ def hdr10_params(frame: av.VideoFrame) -> str:
     return ":".join(out)
 
 
+def to_p010(frame: av.VideoFrame) -> av.VideoFrame:
+    """The same 10-bit samples in the layout GPU encoders want: high bits first, colour planes interleaved."""
+    y, u, v = planes(frame)
+    out = av.VideoFrame(frame.width, frame.height, "p010le")
+    luma, chroma = (np.frombuffer(p, np.uint16).reshape(p.height, -1) for p in out.planes)
+    luma[:, : y.shape[1]] = y << 6
+    chroma[:, 0 : 2 * u.shape[1] : 2] = u << 6
+    chroma[:, 1 : 2 * v.shape[1] : 2] = v << 6
+    out.pts, out.time_base = frame.pts, frame.time_base
+    out.colorspace, out.color_range = frame.colorspace, frame.color_range
+    return out
+
+
 class VideoWriter:
     """Writes the new video track and copies the rest from the source container."""
 
@@ -212,13 +237,17 @@ class VideoWriter:
             if info.color_trc == 16 and (hdr := hdr10_params(first)):
                 extra.append(hdr)
             options["x265-params"] = ":".join(filter(None, [options.get("x265-params", ""), *extra]))
+        elif info.color_trc == 16 and hdr10_params(first):
+            self.notes.append("The video stays HDR, but this encoder drops its brightness hints (HDR10 metadata), so "
+                              "some screens may show it slightly differently. “H.265 / HEVC” keeps them.")
         if enc.id == "libsvtav1":
             options.setdefault("svtav1-params", "tune=0")
 
         rate = src.average_rate or src.guessed_rate or Fraction(25)
         out = self.container.add_stream(enc.id, rate=Fraction(rate), options=options)
         ctx = out.codec_context
-        ctx.width, ctx.height, ctx.pix_fmt = info.width, info.height, first.format.name.replace("yuvj", "yuv")
+        self.pix_fmt = enc.format_for(first.format.name.replace("yuvj", "yuv"))
+        ctx.width, ctx.height, ctx.pix_fmt = info.width, info.height, self.pix_fmt
         ctx.time_base = out.time_base = src.time_base
         ctx.sample_aspect_ratio = Fraction(*info.sar)
         ctx.colorspace, ctx.color_range = info.colorspace, info.color_range or (2 if "yuvj" in info.pix_fmt else 0)
@@ -263,6 +292,8 @@ class VideoWriter:
                              f"Try another format or codec.\n\nDetails: {exc}") from exc
 
     def write(self, frame: av.VideoFrame) -> None:
+        if self.pix_fmt == "p010le" and frame.format.name != "p010le":
+            frame = to_p010(frame)
         frame.pict_type = 0  # Let the encoder choose; otherwise it copies the source's frame types.
         for packet in self.video.encode(frame):
             self.container.mux(packet)

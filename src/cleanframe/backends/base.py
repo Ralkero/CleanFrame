@@ -63,6 +63,9 @@ class Backend(ABC):
     def unload(self) -> None:
         self.device = None
 
+    def free_cache(self) -> None:  # noqa: B027 - optional hook
+        """Return unused memory to the device, before trying again with less."""
+
     @abstractmethod
     def sizing(self, height: int, width: int, budget: int) -> Sizing:
         """Choose window length and scale for a crop, given memory in bytes."""
