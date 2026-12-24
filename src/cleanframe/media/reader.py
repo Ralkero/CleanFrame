@@ -1,0 +1,111 @@
+"""Frame-accurate streaming decode."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import av
+
+from ..errors import MediaError
+from .probe import FrameIndex, MediaInfo, open_input
+
+
+class FrameReader:
+    """Decodes frames by index. Keeps one decoder open and only seeks when it has to."""
+
+    def __init__(self, info: MediaInfo, index: FrameIndex) -> None:
+        self.info = info
+        self.index = index
+        self._container = None
+        self._iter: Iterator[tuple[int, av.VideoFrame]] | None = None
+        self._next = -1  # Index the open iterator will produce next.
+
+    def __enter__(self) -> FrameReader:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        self._iter = None
+        if self._container is not None:
+            self._container.close()
+            self._container = None
+
+    def _start(self, start: int) -> Iterator[tuple[int, av.VideoFrame]]:
+        if self._container is None:
+            self._container = open_input(self.info.path)
+        container = self._container
+        stream = container.streams[self.info.video_stream]
+        stream.thread_type = "AUTO"
+        target = int(self.index.pts[start])
+        # Some containers land after the target when frames are reordered, so step further back until the
+        # first decoded frame is at or before it.
+        for back in (0, 2, 10, None):
+            if back is None:
+                container.close()
+                self._container = container = open_input(self.info.path)
+                stream = container.streams[self.info.video_stream]
+                stream.thread_type = "AUTO"
+            else:
+                offset = max(int(self.index.pts[0]), target - int(back / float(self.index.time_base)))
+                try:
+                    container.seek(offset, stream=stream, backward=True, any_frame=False)
+                except av.FFmpegError:
+                    continue
+            frames = self._decode(container, stream)
+            first = next(frames, None)
+            if first is not None and (first[0] <= start or back is None):
+                return self._skip_to(first, frames, start)
+        return iter(())
+
+    def _decode(self, container: av.container.InputContainer, stream: av.VideoStream) -> Iterator:
+        try:
+            for frame in container.decode(stream):
+                if frame.pts is None:
+                    continue
+                i = self.index.lookup(frame.pts)
+                if i is not None:
+                    yield i, frame
+        except av.FFmpegError as exc:
+            raise MediaError(
+                "Part of the video could not be decoded.",
+                f"The file looks damaged. Try selecting a time range that avoids the damaged part.\n\n{exc}",
+            ) from exc
+
+    @staticmethod
+    def _skip_to(first: tuple, frames: Iterator, start: int) -> Iterator[tuple[int, av.VideoFrame]]:
+        if first[0] >= start:
+            yield first
+        for item in frames:
+            if item[0] >= start:
+                yield item
+
+    def frames(self, start: int = 0, stop: int | None = None) -> Iterator[tuple[int, av.VideoFrame]]:
+        """Yield ``(index, frame)`` for ``start <= index < stop``, in display order."""
+        stop = len(self.index) if stop is None else min(stop, len(self.index))
+        if start >= stop:
+            return
+        # A short jump forward is cheaper to decode through than to seek.
+        if self._iter is None or not (self._next <= start <= self._next + 24):
+            self._iter = self._start(start)
+        for i, frame in self._iter:
+            self._next = i + 1
+            if i < start:
+                continue
+            if i >= stop:
+                self._iter = None  # This frame is consumed, so the next request must seek again.
+                return
+            yield i, frame
+            if i + 1 >= stop:
+                return
+        self._iter = None
+
+    def frame(self, i: int) -> av.VideoFrame:
+        for j, frame in self.frames(i, i + 1):
+            if j == i:
+                return frame
+        # A damaged file can be missing a frame; show the nearest one after it instead of failing.
+        for _, frame in self.frames(i, min(i + 30, len(self.index))):
+            return frame
+        raise MediaError(f"Frame {i} could not be decoded.", "The file may be damaged at this point.")

@@ -1,0 +1,54 @@
+[project]
+name = "cleanframe"
+version = "0.1.0"
+description = "Local, AMD-friendly AI video inpainting: paint over something, get it removed."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+dependencies = [
+    "numpy>=2.0,<3",
+    "opencv-python-headless>=4.10,<5",
+    "av>=14,<18",
+    "PySide6-Essentials>=6.8,<7",
+    "psutil>=6",
+]
+
+[project.optional-dependencies]
+# AMD ROCm build of PyTorch, for RDNA4 (RX 9070 / 9070 XT). Same wheels index serves Windows and Linux.
+rocm = [
+    "torch[device-gfx1201]==2.15.0+rocm10.2.0",
+    "torchvision[device-gfx1201]==0.29.2+rocm10.2.0",
+    # Imported by the optional ProPainter engine.
+    "einops>=0.8",
+    "scipy>=1.14",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8", "scikit-image>=0.24"]
+
+[project.scripts]
+cleanframe = "cleanframe.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cleanframe"]
+
+# This index only carries torch and rocm packages, so everything else still resolves from PyPI.
+[[tool.uv.index]]
+name = "amd-rocm"
+url = "https://stable.repo.amd.com/rocm/whl-next/"
+
+[tool.uv]
+# AMD's Linux torch wheel depends on triton, its Windows wheel does not; uv assumes both are the same.
+override-dependencies = ["triton==3.9.0+git0a6e13e6.rocm10.2.0 ; sys_platform == 'linux'"]
+environments = ["sys_platform == 'win32'", "sys_platform == 'linux'"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["gpu: needs a GPU and installed model weights", "slow: takes more than a few seconds"]
+
+[tool.ruff]
+line-length = 110
