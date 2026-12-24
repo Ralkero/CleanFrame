@@ -9,7 +9,18 @@ AMD graphics cards as the first-class target. There is no account, no upload and
 4. Preview a clip. It repeats, so you can judge how steady it looks.
 5. Export. Audio, timing, chapters and other tracks are carried over.
 
-Start it with `CleanFrame.cmd` on Windows or `./cleanframe.sh` on Linux. See [INSTALLATION.md](INSTALLATION.md).
+## Install on Windows 11
+
+You need an RX 9070 or 9070 XT for full speed, and about 6 GB of disk space.
+
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), which fetches Python and the rest.
+2. Download the source code (zip) from the [latest release](https://github.com/Ralkero/CleanFrame/releases/latest) and
+   unpack it where it may stay.
+3. Double-click `CleanFrame.cmd`. The first start downloads several GB; later starts take seconds.
+4. In the app, open **Models** and install the ones you want.
+
+There is a `cleanframe.sh` for Linux, but **it has not been tested there yet**. [INSTALLATION.md](INSTALLATION.md) has
+the details, including other graphics cards.
 
 ## Quality settings
 

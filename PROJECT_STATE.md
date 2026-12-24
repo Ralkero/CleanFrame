@@ -2,7 +2,8 @@
 
 For whoever picks this up next, person or AI. Read this, then ARCHITECTURE.md and KNOWN_ISSUES.md.
 
-**As of 24 December 2026: Phases 0 and 1 are done.** Version 0.1.0, on branch `main`, never pushed anywhere.
+**As of 24 December 2026: Phases 0 and 1 are done.** Version 0.1.0, on branch `main`, published at
+<https://github.com/Ralkero/CleanFrame>.
 
 ## Goal
 
