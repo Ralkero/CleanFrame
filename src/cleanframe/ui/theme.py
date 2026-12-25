@@ -147,7 +147,9 @@ def icon(name: str) -> QIcon:
     return result
 
 
-def apply(app: QApplication) -> None:
+def apply(app: QApplication, colours: dict[str, str] | None = None) -> None:
+    """``colours`` replaces some of these, so that the dialogs fit the new window too."""
+    swap = colours or {}
     app.setStyle("Fusion")
     palette = QPalette()
     for role, colour in ((QPalette.ColorRole.Window, BACK), (QPalette.ColorRole.Base, RAISED),
@@ -155,6 +157,9 @@ def apply(app: QApplication) -> None:
                          (QPalette.ColorRole.Button, RAISED), (QPalette.ColorRole.ButtonText, TEXT),
                          (QPalette.ColorRole.Highlight, ACCENT), (QPalette.ColorRole.PlaceholderText, MUTED),
                          (QPalette.ColorRole.Link, LINK)):
-        palette.setColor(role, QColor(colour))
+        palette.setColor(role, QColor(swap.get(colour, colour)))
     app.setPalette(palette)
-    app.setStyleSheet(STYLE)
+    style = STYLE
+    for old, new in swap.items():
+        style = style.replace(old, new)
+    app.setStyleSheet(style)

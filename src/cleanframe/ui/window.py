@@ -9,7 +9,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PySide6.QtCore import QEvent, QSettings, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QEvent, QSettings, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
@@ -18,11 +18,11 @@ from ..backends.registry import BACKENDS
 from ..components import runtimes
 from ..desk import changes, opening, previews
 from ..desk.engine import Engine
-from ..desk.opening import PICTURE_FILTER, PROJECT_FILTER, VIDEO_FILTER, Opened, VideoMissing, usable
+from ..desk.loading import Loader
+from ..desk.opening import PICTURE_FILTER, PROJECT_FILTER, VIDEO_FILTER, Opened, usable
 from ..desk.results import Found, Results
 from ..desk.session import Session, recoverable
 from ..desk.words import area_state, clock
-from ..errors import CleanFrameError
 from ..masks import MaskDocument
 from ..media import FrameIndex, MediaInfo, planar_format
 from ..project import ProcessSettings, Project
@@ -52,28 +52,6 @@ SHORTCUTS = (
 )
 
 
-class Loader(QThread):
-    """Reads a video's details without blocking the window."""
-
-    loaded = Signal(object)
-    failed = Signal(str)
-    missing = Signal(str)  # The project's video is not where it was.
-
-    def __init__(self, path: str, video: str = "") -> None:
-        super().__init__()
-        self.path, self.video = path, video
-
-    def run(self) -> None:
-        try:
-            self.loaded.emit(opening.open_file(self.path, self.video))
-        except VideoMissing as exc:
-            self.missing.emit(str(exc))
-        except CleanFrameError as exc:
-            self.failed.emit(exc.full_text())
-        except Exception as exc:
-            self.failed.emit(f"This file could not be opened.\n\nDetails: {type(exc).__name__}: {exc}")
-
-
 class Window(Chrome):
     def __init__(self) -> None:
         super().__init__()
@@ -95,6 +73,7 @@ class Window(Chrome):
         self._report = ""  # What the last preview did, until something changes.
         self._play_after = 0  # Start playing when this question about results has been answered.
         self.job = ""
+        self.restart: list[str] | None = None  # What to start once this window is gone.
         self._releases: list | None = None
         self._update_check: Check | None = None
         self._compare_after: int | None = None  # The view to return to when Q is released.
@@ -158,6 +137,7 @@ class Window(Chrome):
                              ("AI components…", lambda: self.show_models()),
                              ("Check for updates…", lambda: self.show_updates()),
                              ("Open the logs folder", lambda: reveal(str(paths.logs_dir() / "app.log"))),
+                             ("Try the new window…", self.switch),
                              ("About CleanFrame…", lambda: self.show_about())):
             entry = self.more_menu.addAction(text, action) if text else self.more_menu.addSeparator()
             if text in ("Save project as…", "Save paint as a picture…", "Use a picture as paint…"):
@@ -1103,6 +1083,23 @@ class Window(Chrome):
     def _components_changed(self) -> None:
         self._enable()
         self.setup_button.setVisible(runtimes.managed() and not runtimes.ready())
+
+    def switch(self) -> None:
+        """Close this window and open the new one, now and from now on."""
+        if self.job:
+            return self._status("Wait for the current job to finish, or cancel it, before switching.")
+        if not ask(self, "Try the new window?", "CleanFrame opens the new window now and when you start it again. "
+                   "Projects and finished results work in both, and its menu brings you back here.\n\nProjects "
+                   "with protected areas, markers or a loop range cannot be opened by CleanFrame 0.3.0 and older.",
+                   "Switch"):
+            return None
+        if not self._may_discard():
+            return None
+        self._dirty = False
+        self.settings.setValue("interface", "new")
+        self.restart = ["--new", *([str(self._project_path or self.info.path)] if self.info else [])]
+        self.close()
+        return None
 
     def show_about(self) -> None:
         AboutDialog(self, self.engine, self.show_updates).exec()

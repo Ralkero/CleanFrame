@@ -45,8 +45,10 @@ def ask(parent: QWidget, title: str, text: str, yes: str, no: str = "Cancel") ->
 
 class ExportDialog(QDialog):
     def __init__(self, parent: QWidget, info: MediaInfo, index: FrameIndex, encoders: list[str],
-                 can_clean: bool, folder: str = "") -> None:
+                 can_clean: bool, folder: str = "", extra: str = "") -> None:
+        """``extra`` is something else to know before starting."""
         super().__init__(parent)
+        self.extra = extra
         self.setWindowTitle("Export video")
         self.setMinimumWidth(520)
         self.info, self.index, self.encoders = info, index, encoders
@@ -144,7 +146,7 @@ class ExportDialog(QDialog):
             lines.append("Audio is copied without any loss.")
         for t in lost:
             lines.append(f"⚠ This format cannot hold the {t.kind} track “{t.label()}”. Choose MKV to keep it.")
-        self.note.setText("\n".join(lines))
+        self.note.setText("\n".join([*lines, self.extra] if self.extra else lines))
 
     def _accept(self) -> None:
         target = Path(self.path.text())

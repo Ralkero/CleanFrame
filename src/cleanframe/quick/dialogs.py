@@ -1,0 +1,224 @@
+"""Dialogs that both windows share, shown over the new one, and questions to the user."""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from pathlib import Path
+
+import numpy as np
+from PySide6.QtCore import QRect, Qt
+from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
+
+from ..backends.registry import BACKENDS
+from ..components import runtimes
+from ..desk.opening import PICTURE_FILTER, PROJECT_FILTER, VIDEO_FILTER
+from ..desk.session import recoverable
+from ..media import planar_format
+
+PNG = "PNG picture (*.png)"
+
+
+class Dialogs:
+    def __init__(self, studio) -> None:
+        self.s = studio
+        self.window = None  # The QQuickWindow.
+
+    # -- showing them
+    def run(self, dialog: QDialog) -> int:
+        """In front of the window and centred on it, although it is no widget."""
+        dialog.setWindowModality(Qt.WindowModality.ApplicationModal)
+        dialog.winId()
+        if self.window is not None and dialog.windowHandle():
+            dialog.windowHandle().setTransientParent(self.window)
+            if not isinstance(dialog, QFileDialog):
+                dialog.adjustSize() if isinstance(dialog, QMessageBox) else None
+                place = QRect(dialog.pos(), dialog.size())
+                place.moveCenter(self.window.geometry().center())
+                dialog.move(place.topLeft())
+        return dialog.exec()
+
+    @contextmanager
+    def quiet(self):
+        """Nothing new starts while a dialog is open that may change the engine."""
+        q = self.s.work.queue
+        before = q.held
+        q.held = before or "A dialog is open."
+        try:
+            yield
+        finally:
+            q.held = before
+            q.next()
+
+    def tell(self, title: str, text: str, detail: str = "", kind=QMessageBox.Icon.Warning) -> None:
+        box = QMessageBox(kind, title, text, QMessageBox.StandardButton.Ok)
+        box.setInformativeText(detail)
+        self.run(box)
+
+    def ask(self, title: str, text: str, yes: str, no: str = "Cancel", detail: str = "") -> bool:
+        box = QMessageBox(QMessageBox.Icon.Question, title, text, QMessageBox.StandardButton.NoButton)
+        box.setInformativeText(detail)
+        accept = box.addButton(yes, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(no, QMessageBox.ButtonRole.RejectRole)
+        self.run(box)
+        return box.clickedButton() is accept
+
+    def save_first(self) -> str:
+        """``save``, ``drop`` or ``cancel``."""
+        box = QMessageBox(QMessageBox.Icon.Question, "Save your work?", "Your paint and settings are not saved.",
+                          QMessageBox.StandardButton.NoButton)
+        box.setInformativeText("Finished previews are kept either way.")
+        save = box.addButton("Save", QMessageBox.ButtonRole.AcceptRole)
+        drop = box.addButton("Don't save", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        self.run(box)
+        return "save" if box.clickedButton() is save else "drop" if box.clickedButton() is drop else "cancel"
+
+    def pick(self, title: str, start: str, filters: str, save: bool = False) -> str:
+        """The system's own dialog. Returns an empty text if nothing was chosen."""
+        dialog = QFileDialog(None, title, "", filters)
+        dialog.setFileMode(QFileDialog.FileMode.AnyFile if save else QFileDialog.FileMode.ExistingFile)
+        if save:
+            dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+            dialog.setDefaultSuffix(filters.split("*.")[-1].rstrip(")"))
+        path = Path(start) if start else None
+        if path and path.is_dir():
+            dialog.setDirectory(str(path))
+        elif path:
+            dialog.setDirectory(str(path.parent))
+            dialog.selectFile(path.name)
+        return dialog.selectedFiles()[0] if self.run(dialog) and dialog.selectedFiles() else ""
+
+    # -- files
+    def choose(self) -> None:
+        if name := self.pick("Open video or project", self.s.store.value("folder", ""), VIDEO_FILTER):
+            self.s.open(name)
+
+    def project_name(self) -> str:
+        s = self.s
+        start = s.project_path or Path(s.info.path).with_suffix(".cleanframe")
+        return self.pick("Save project", str(start), PROJECT_FILTER, save=True)
+
+    def find_video(self, project: str, was: str) -> None:
+        if self.ask("Where is the video?", f"The video of this project is no longer at:\n{was}", "Find it…") and (
+                name := self.pick(f"Find {Path(was).name}", str(Path(project).parent), VIDEO_FILTER)):
+            self.s.open(project, name)
+
+    def recover(self) -> None:
+        from ..ui.storage import RecoverDialog
+
+        if not recoverable():
+            return self.s.say("There is no unsaved work to recover.")
+        dialog = RecoverDialog(None)
+        if self.run(dialog) and dialog.chosen:
+            self.s.open(str(dialog.chosen.file))
+        self.s.told.emit()
+
+    def save_mask(self) -> None:
+        import cv2
+
+        layer, source = self.s.edit.document.layer, Path(self.s.info.path)
+        name = self.pick("Save paint as a picture", str(source.with_name(f"{source.stem} - {layer.name}.png")), PNG,
+                         save=True)
+        if name:
+            try:
+                Path(name).write_bytes(cv2.imencode(".png", layer.bitmap)[1].tobytes())
+                self.s.say("Saved. White marks what is removed.", kind="done")
+            except OSError as exc:
+                self.s.problem("Not saved", f"The picture could not be saved.\n\n{exc}")
+
+    def load_mask(self) -> None:
+        from .editor import picture_to_bitmap
+
+        name = self.pick("Use a picture as paint: white is removed", self.s.store.value("folder", ""), PICTURE_FILTER)
+        if not name:
+            return
+        try:
+            bitmap = picture_to_bitmap(np.fromfile(name, np.uint8))
+        except OSError:
+            bitmap = None
+        if bitmap is None:
+            return self.s.problem("Not a picture", "This file could not be read as a picture.")
+        self.s.edit.document.replace_bitmap(bitmap)
+        self.s.edit.edited()
+        if not bitmap.any():
+            self.s.say("That picture is all black, so nothing is painted.", kind="warn")
+
+    # -- export
+    def export(self) -> None:
+        s = self.s
+        painted = bool(s.edit.document.used_layers())
+        if not painted and not s.info.subtitles:
+            return s.say("There is nothing to export yet. Paint over what should disappear first.",
+                         action="tool.brush", button="Take the brush")
+        if s.encoders is None:
+            s.say("Checking which formats this computer can write…")
+            return s.look_for_encoders(self.export)
+        self._export(painted)
+
+    def _export(self, painted: bool) -> None:
+        from ..ui.dialogs import ExportDialog
+
+        s, extra = self.s, ""
+        now = s.work.coverage
+        if painted and now["need"] > now["have"]:
+            extra = (f"{now['need'] - now['have']:,} frames are not finished yet. They are made first, as part of the "
+                     "export. Finished ones are reused.")
+        s.play.halt()
+        dialog = ExportDialog(None, s.info, s.index, s.encoders, painted, s.store.value("export_folder", ""), extra)
+        with self.quiet():
+            if not self.run(dialog):
+                return
+            target, settings, clean = dialog.result_settings()
+        if clean and not s.work.ready_for(s.edit.document.used_layers()):
+            return
+        s.store.setValue("export_folder", str(Path(target).parent))
+        s.work.export(target, settings, clean)
+
+    # -- the app
+    def _busy(self) -> bool:
+        return self.s.work.queue.running() is not None
+
+    def components(self) -> None:
+        from ..ui.components import ComponentsDialog
+
+        s = self.s
+        if runtimes.managed() and not runtimes.ready() and not self._busy():
+            return self.setup()
+        with self.quiet():
+            model = BACKENDS[s.edit.settings().backend].model_id or ""
+            self.run(ComponentsDialog(None, s.engine, model, busy=self._busy()))
+        s.components_changed()
+
+    def setup(self) -> None:
+        from ..ui.setup import SetupDialog
+
+        s = self.s
+        with self.quiet():
+            dialog = SetupDialog(None, s.engine, s.store)
+            self.run(dialog)
+        if dialog.restart_needed:
+            self.tell("Start CleanFrame again", "CleanFrame closes now.", "When you start it again, it uses the shared "
+                      "components, results and settings.", QMessageBox.Icon.Information)
+            self.window.close()
+        s.components_changed()
+
+    def storage(self) -> None:
+        from ..ui.storage import StorageDialog
+
+        s = self.s
+        self.run(StorageDialog(None, s.project_id, s.info.fingerprint if s.info else "",
+                               lambda: s.work.found.recipes, s.work.clear, s.engine, self._busy()))
+        s.work.check()
+
+    def about(self) -> None:
+        from ..ui.about import AboutDialog
+
+        self.run(AboutDialog(None, self.s.engine, self.updates))
+
+    def updates(self, releases: list | None = None) -> None:
+        from ..ui.updates import UpdateDialog
+
+        self.run(UpdateDialog(None, self.s.store, releases or self.s.releases))
+
+
+__all__ = ["Dialogs", "planar_format"]

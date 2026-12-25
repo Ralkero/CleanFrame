@@ -27,6 +27,7 @@ class Job:
     progress: Callable[[str, float], None] = lambda stage, fraction: None
     cancelled: Callable[[], None] = lambda: None
     event: Callable[[dict], None] = lambda message: None  # A note, or frames of an area started or finished.
+    status: Callable[[dict], None] = lambda message: None  # All that a progress message knows. See worker.py.
 
 
 def worker_command() -> tuple[str, list[str]]:
@@ -96,7 +97,7 @@ class Engine(QObject):
                 job.failed("The processing engine could not be started.", text)
 
     def busy(self) -> bool:
-        return any(j.op != "hello" for j in self._jobs.values())
+        return any(j.op not in ("hello", "encoders") for j in self._jobs.values())
 
     def stop(self) -> None:
         """End the worker, so that its files can be replaced. ``start`` begins a new one."""
@@ -118,7 +119,8 @@ class Engine(QObject):
         self.hardware = reply["hardware"]
         self.ready.emit(self.hardware)
 
-    def request(self, op: str, *, done, failed, progress=None, cancelled=None, event=None, **data) -> Job:
+    def request(self, op: str, *, done, failed, progress=None, cancelled=None, event=None, status=None,
+                **data) -> Job:
         job = Job(next(self._ids), op, done, failed)
         if progress:
             job.progress = progress
@@ -126,6 +128,8 @@ class Engine(QObject):
             job.cancelled = cancelled
         if event:
             job.event = event
+        if status:
+            job.status = status
         if self.process.state() == QProcess.ProcessState.NotRunning:
             QTimer.singleShot(0, lambda: failed("The processing engine is not running.",
                                                 "Open AI components to check or repair it, or restart CleanFrame."))
@@ -138,7 +142,7 @@ class Engine(QObject):
         """``cancel``, ``pause`` or ``resume`` the running job."""
         self._write({"op": op})
         if op == "cancel":
-            running = [j for j in self._jobs.values() if j.op != "hello"]
+            running = [j for j in self._jobs.values() if j.op not in ("hello", "encoders")]
             # One GPU call can take a while. If it takes too long, end the process: finished work is on disk.
             QTimer.singleShot(12000, lambda: self._force_stop(running))
 
@@ -165,6 +169,7 @@ class Engine(QObject):
             if job is None:
                 continue
             if event == "progress":
+                job.status(message)
                 job.progress(message["stage"], message["fraction"])
             elif event == "event":
                 job.event(message)

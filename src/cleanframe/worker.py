@@ -6,7 +6,8 @@ window, a GPU driver crash cannot take the window down, and ending the process a
 Requests: ``{"id": 1, "op": "reconstruct", ...}``, plus ``cancel``, ``pause``, ``resume`` and ``shutdown``.
 Replies carry the request's id and an ``event``: ``progress``, ``done``, ``cancelled`` or ``failed``.
 A running job may also send ``event`` with a ``note`` for the user, or the frames of an area it is ``busy`` with or has
-``finished``.
+``finished``. ``progress`` has the ``stage`` and its ``fraction``, and where it is known: ``overall`` for the whole job,
+``area``, ``engine``, ``frames`` as done and total, the ``size`` and ``scale`` of the work, and the card's ``memory``.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import json
 import logging
 import os
 import queue
+import sys
 import threading
 import time
 import traceback
@@ -30,6 +32,18 @@ from .hardware import describe, prepare_gpu_environment
 log = logging.getLogger("cleanframe.worker")
 
 
+def gpu_memory() -> dict | None:
+    """In bytes, or None without a graphics card in use. ``own`` is what this process holds."""
+    torch = sys.modules.get("torch")
+    if torch is None or not torch.cuda.is_available():
+        return None
+    try:
+        free, total = torch.cuda.mem_get_info()
+        return {"own": torch.cuda.memory_reserved(), "used": total - free, "total": total}
+    except RuntimeError:
+        return None
+
+
 class Worker:
     def __init__(self, send) -> None:
         self.send = send
@@ -42,6 +56,7 @@ class Worker:
         self._shapes = None
         self.media: tuple | None = None  # The last video, as (info, index).
         self._last = 0.0
+        self._measured = 0.0  # When the memory was looked at.
 
     # -- control thread
     def receive(self, message: dict) -> None:
@@ -53,6 +68,8 @@ class Worker:
             self.running.clear()
         elif op == "resume":
             self.running.set()
+        elif op == "encoders":  # Quick, needs no graphics memory, and must not wait behind long work.
+            threading.Thread(target=self._do, args=(message,), daemon=True).start()
         else:
             if op not in ("hello", "shutdown"):
                 self.pending.add(message["id"])
@@ -62,26 +79,31 @@ class Worker:
     def run(self) -> None:
         while (message := self.jobs.get())["op"] != "shutdown":
             job = message["id"]
-            started = time.monotonic()
-            try:
-                result = getattr(self, "do_" + message["op"])(message, self._reporter(job)) or {}
-                self.send({"id": job, "event": "done", "seconds": round(time.monotonic() - started, 2), **result})
-            except Cancelled:
-                self.send({"id": job, "event": "cancelled"})
-            except CleanFrameError as exc:
-                log.warning("Job %s: %s", message["op"], exc)
-                self.send({"id": job, "event": "failed", "message": str(exc), "hint": exc.hint})
-            except Exception as exc:  # The window must hear about every failure.
-                log.exception("Job %s failed", message["op"])
-                self.send({"id": job, "event": "failed", "message": "Something unexpected went wrong.",
-                           "hint": f"{type(exc).__name__}: {exc}\n\nDetails are in {paths.logs_dir()}.",
-                           "trace": traceback.format_exc()})
+            self._do(message)
             self.pending.discard(job)
             self.cancelled.discard(job)
             if not self.pending:
                 self.running.set()  # A pause that came too late must not hold up the next job.
 
+    def _do(self, message: dict) -> None:
+        job, started = message["id"], time.monotonic()
+        try:
+            result = getattr(self, "do_" + message["op"])(message, self._reporter(job)) or {}
+            self.send({"id": job, "event": "done", "seconds": round(time.monotonic() - started, 2), **result})
+        except Cancelled:
+            self.send({"id": job, "event": "cancelled"})
+        except CleanFrameError as exc:
+            log.warning("Job %s: %s", message["op"], exc)
+            self.send({"id": job, "event": "failed", "message": str(exc), "hint": exc.hint})
+        except Exception as exc:  # The window must hear about every failure.
+            log.exception("Job %s failed", message["op"])
+            self.send({"id": job, "event": "failed", "message": "Something unexpected went wrong.",
+                       "hint": f"{type(exc).__name__}: {exc}\n\nDetails are in {paths.logs_dir()}.",
+                       "trace": traceback.format_exc()})
+
     def _reporter(self, job: int):
+        about: dict = {}
+
         def report(stage: str, fraction: float) -> None:
             self.running.wait()
             if job in self.cancelled:
@@ -89,8 +111,12 @@ class Worker:
             now = time.monotonic()
             if now - self._last > 0.08 or fraction in (0.0, 1.0):
                 self._last = now
-                self.send({"id": job, "event": "progress", "stage": stage, "fraction": round(fraction, 4)})
+                if now - self._measured > 1:
+                    self._measured = now
+                    about["memory"] = gpu_memory()
+                self.send({"id": job, "event": "progress", "stage": stage, "fraction": round(fraction, 4), **about})
 
+        report.status = about.update
         report.event = lambda **data: self.send({"id": job, "event": "event", **data})
         return report
 
@@ -118,12 +144,12 @@ class Worker:
             self._engines = Engines()
         return self._engines
 
-    def _job(self, message: dict, report):
+    def _job(self, message: dict, report, project=None):
         from .pipeline.reconstruct import Job
         from .pipeline.shape import ShapeCache
         from .project import Project
 
-        project = Project.load(Path(message["project"]))
+        project = project or Project.load(Path(message["project"]))
         info, index = self._open(project.source)
         self._shapes = self._shapes or ShapeCache()
         return project, info, index, Job(project, info, index, self.engines, report, shapes=self._shapes)
@@ -181,16 +207,26 @@ class Worker:
 
     def do_export(self, message: dict, report) -> dict:
         from .pipeline.composite import Compositor
+        from .pipeline.course import Course
         from .pipeline.export import export
+        from .project import Project
 
-        project, info, index, job = self._job(message, report)
+        project = Project.load(Path(message["project"]))
+        n = project.document.n_frames
+        report.course = course = Course(report, export=n, check=n)
+        project, info, index, job = self._job(message, report, project)
         compositor, extra = None, {}
         if message.get("clean", True):
             done = job.run([(0, len(index))])
             compositor = Compositor(job.found.pieces, strict=True)
             extra = {"summary": asdict(done)}
             log.info("Export needed %s", {k: v for k, v in asdict(done).items() if k != "log"})
-        return {**extra, **asdict(export(info, index, compositor, Path(message["target"]), project.export, report))}
+
+        def tell(stage: str, fraction: float) -> None:
+            part = "export" if stage == "Exporting" else "check"
+            course(part, stage, fraction, frames=[round(fraction * n), n] if part == "export" else None, area="")
+
+        return {**extra, **asdict(export(info, index, compositor, Path(message["target"]), project.export, tell))}
 
     def do_clear(self, message: dict, report) -> dict:
         """Delete results the user chose. With ``dry`` only say how much would be freed.

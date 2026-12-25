@@ -20,6 +20,7 @@ from ..hardware import memory_budget
 from ..media import FrameIndex, FrameReader, MediaInfo, YuvCodec
 from ..media.color import planes, to_planar
 from ..project import Project
+from .course import COST, Course, render_cost
 from .plan import Rect, Window, reach
 from .resolve import Piece, Resolution, runs_of
 from .scenes import THUMB, difference
@@ -126,6 +127,7 @@ class Job:
     def __init__(self, project: Project, info: MediaInfo, index: FrameIndex, engines: Engines, report: Report, *,
                  library: Library | None = None, shapes: ShapeCache | None = None) -> None:
         self.project, self.info, self.index, self.report = project, info, index, report
+        self.course = getattr(report, "course", None) or Course(report)
         self.engines = engines
         engines.wanted = project.process.device
         self.library = library or Library()
@@ -164,17 +166,25 @@ class Job:
             self._describe(pieces, todo, wanted, force)
             self._note_use(pieces)
             total = sum(w.stop - w.start for _, ws in todo for w in ws)
-            done = 0
+            done, cost = 0, {id(p): self._cost(p, sum(w.stop - w.start for w in ws)) for p, ws in todo}
+            spent, whole = 0.0, sum(cost.values())
+            self.course.expect("render", whole)
             # One engine at a time, beginning with the one that is loaded.
             order = sorted(todo, key=lambda t: (t[0].settings.backend != self.engines.loaded(), t[0].settings.backend))
             for piece, windows in order:
                 if not windows:
                     continue
-                name = piece.area.name
+                name, own = piece.area.name, cost[id(piece)]
                 size = sum(w.stop - w.start for w in windows)
-                self._run_piece(piece, windows, name, lambda f, d=done, n=size, name=name: self.report(
-                    f"Rendering {name}", (d + f * n) / total))
+
+                def tell(f: float, d=done, n=size, name=name, before=spent, own=own, p=piece) -> None:
+                    self.course("render", f"Rendering {name}", (before + f * own) / whole, area=name,
+                                engine=p.settings.backend, frames=[round(d + f * n), total],
+                                size=[p.region.rect.w, p.region.rect.h], scale=p.sizing["scale"])
+
+                self._run_piece(piece, windows, name, tell)
                 done += size
+                spent += own
             with self._timed("lookup"):
                 self.found.look_up()
             for p in pieces:
@@ -183,14 +193,22 @@ class Job:
                 s.frames_reused += int(np.count_nonzero(old))
                 s.frames_rendered += int(np.count_nonzero(here & ~old))
             s.scale = min((self._scale(p, wanted) for p, windows in todo if windows), default=1.0)
-        self.report("Rendering", 1.0)
+        self.course("render", "Rendering", 1.0)
         return s
 
     # -- deciding
+    @staticmethod
+    def _cost(piece: Piece, frames: int) -> float:
+        r, scale = piece.region.rect, (piece.sizing or {}).get("scale", 1.0)
+        return render_cost(piece.settings.backend, frames, r.w, r.h, scale)
+
     def _plan(self, pieces: list[Piece], ranges: list[tuple[int, int]], force: bool) -> list[tuple[Piece, list]]:
         for piece in pieces:
             if piece.sizing is None:
                 piece.sizing = self._sizing(piece)
+        # Until it is known what is missing, expect that everything has to be made that is not ready yet.
+        self.course.expect("render", sum(self._cost(p, int(np.count_nonzero(~p.ready[a:b] | force)))
+                                         for p in pieces for a, b in ranges))
         self._scan([p for p in pieces if p.temporal], ranges)
         with self._timed("lookup"):
             self.found.look_up(pieces)
@@ -202,7 +220,7 @@ class Job:
             have = [w for w in windows if w in piece.runs]
             with self._timed("verify"):
                 for n, w in enumerate(have):
-                    self.report("Checking finished work", n / len(have))
+                    self.course("verify", "Checking finished work", n / len(have))
                     if not force and not piece.store.verify(piece.runs[w], piece.count):
                         piece.damaged.append(piece.runs[w].path)
             if piece.damaged:
@@ -238,13 +256,14 @@ class Job:
         scenes, far = self.found.scenes, max(reach(p.sizing["window"]) for p in pieces)
         todo = [gap for a, b in ranges for gap in scenes.unknown(max(0, a - far), min(len(self.index), b + far))]
         total, done = sum(b - a for a, b in todo), 0
+        self.course.expect("scan", COST["scan"] * total)
         with self._timed("scan"):
             for a, b in todo:
                 for lo in range(a, b, 2000):
                     hi = min(b, lo + 2000)
                     n = hi - lo
-                    scores = scene_scores(self.reader, lo, hi, lambda f, d=done, n=n: self.report(
-                        "Looking for scene changes", (d + f * n) / total))
+                    scores = scene_scores(self.reader, lo, hi, lambda f, d=done, n=n: self.course(
+                        "scan", "Looking for scene changes", (d + f * n) / total))
                     scenes.record(lo, scores)
                     done += n
             self.found.cuts = scenes.cuts()

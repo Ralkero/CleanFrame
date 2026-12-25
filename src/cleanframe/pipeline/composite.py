@@ -22,6 +22,7 @@ class Composite:
     changed: list[Rect] = field(default_factory=list)
     done: list[str] = field(default_factory=list)  # Ids of the areas repaired on this frame.
     pending: list[str] = field(default_factory=list)  # Ids of the areas that should be, but have no result yet.
+    originals: list[tuple[Rect, list[np.ndarray]]] = field(default_factory=list)  # What the changed parts were before.
 
 
 class Compositor:
@@ -48,8 +49,10 @@ class Compositor:
         here = [p.ready[i] or p.has_draft(i) for p in self.pieces if p.active(i)]
         return any(here), all(here)
 
-    def apply(self, frame: av.VideoFrame, i: int) -> Composite:
-        """Blend the results in. Samples outside the blended pixels are bit-identical to the original."""
+    def apply(self, frame: av.VideoFrame, i: int, *, keep_originals: bool = False) -> Composite:
+        """Blend the results in. Samples outside the blended pixels are bit-identical to the original.
+
+        ``keep_originals`` is for comparing: it adds copies of the samples in and around every changed part."""
         work, missing, areas = [], set(), []
         for piece in self.pieces:
             if not piece.active(i):
@@ -77,6 +80,8 @@ class Compositor:
         frame = out.frame
         frame.make_writable()  # The decoder still uses this picture to predict later ones.
         codec, yuv = YuvCodec.for_frame(frame), planes(frame)
+        if keep_originals:
+            out.originals = [_around(yuv, region.tight, codec) for region, _ in work]
         for region, pixels in work:
             t = region.tight
             rgb = codec.crop_rgb(yuv, t.x, t.y, t.w, t.h)
@@ -84,3 +89,14 @@ class Compositor:
             codec.blend(yuv, t.x, t.y, rgb, region.alpha, region.keep)
             out.changed.append(t)
         return out
+
+
+def _around(yuv: list[np.ndarray], t: Rect, codec: YuvCodec, margin: int = 4) -> tuple[Rect, list[np.ndarray]]:
+    """Copies of the samples of a rectangle and a few pixels more, so that smoothing between them cannot reach out."""
+    h, w = yuv[0].shape
+    x, y = max(0, t.x - margin) // 2 * 2, max(0, t.y - margin) // 2 * 2
+    right, bottom = min(w, (t.x + t.w + margin + 1) // 2 * 2), min(h, (t.y + t.h + margin + 1) // 2 * 2)
+    sx, sy = codec.sub_x, codec.sub_y
+    colour = np.s_[y // sy : (bottom + sy - 1) // sy, x // sx : (right + sx - 1) // sx]
+    return Rect(x, y, right - x, bottom - y), [np.ascontiguousarray(p[part]).copy() for p, part in
+                                               zip(yuv, (np.s_[y:bottom, x:right], colour, colour), strict=True)]

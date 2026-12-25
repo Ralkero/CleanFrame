@@ -1,0 +1,301 @@
+"""Paints the timeline. One item for all of it, because hundreds of small ones made zooming slow in the prototype."""
+
+from __future__ import annotations
+
+from time import perf_counter
+
+from PySide6.QtCore import Property, QObject, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPainterPath, QPen
+from PySide6.QtQuick import QQuickPaintedItem
+
+from ..desk.results import FULL, NOTHING, PART
+from .playback import full_clock
+from .theme import C
+
+BUSY, FAILED = 8, 9
+
+
+def color(name: str, alpha: float = 1.0) -> QColor:
+    c = QColor(C.get(name, name))
+    c.setAlphaF(alpha)
+    return c
+
+
+def font(size: int = 11, weight=QFont.Weight.Normal) -> QFont:
+    f = QFont("Inter")
+    f.setPixelSize(size)
+    f.setWeight(weight)
+    f.setFeature(QFont.Tag("tnum"), 1)  # All digits equally wide, so that numbers do not jump.
+    return f
+
+
+class Canvas(QQuickPaintedItem):
+    given = Signal()
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.studio = None
+        self.took = 0.0  # Milliseconds for the last painting.
+        self.painted = 0
+        self.setOpaquePainting(True)
+        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+
+    def _set(self, studio) -> None:
+        if studio is not None and studio is not self.studio:
+            self.studio = studio
+            studio.line.canvas_changed.connect(self.update, Qt.ConnectionType.DirectConnection)
+            studio.film.made.connect(self.update)
+            self.given.emit()
+
+    source = Property(QObject, lambda s: s.studio, _set, notify=given)
+
+    def paint(self, p: QPainter) -> None:
+        begun = perf_counter()
+        w, h = self.width(), self.height()
+        p.fillRect(QRectF(0, 0, w, h), color("back"))
+        s = self.studio
+        if s is None or s.info is None:
+            return
+        line, lanes = s.line, s.line.lanes()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        self._ruler(p, line, lanes, w)
+        self._film(p, s, line, lanes, w)
+        self._cover(p, s, line, lanes, w)
+        self._tracks(p, s, line, lanes, w)
+        self._flags(p, s, line, lanes, w, h)
+        self.took = 1000 * (perf_counter() - begun)
+        self.painted += 1
+
+    # -- parts
+    def _ruler(self, p: QPainter, line, lanes, w: float) -> None:
+        from .timeline import ruler
+
+        p.fillRect(QRectF(0, 0, w, lanes.film), color("panel"))
+        p.setFont(font(10 if lanes.ruler < 20 else 11))
+        base = lanes.ruler
+        for x, large, label in ruler(line.view, line.times):
+            if not -80 < x < w + 4:
+                continue
+            p.setPen(QPen(color("control_line" if large else "line"), 1))
+            p.drawLine(QPointF(x, base - (8 if large else 4)), QPointF(x, base))
+            if label:
+                p.setPen(color("text2"))
+                p.drawText(QRectF(x + 4, 0, 120, base - 2), Qt.AlignmentFlag.AlignVCenter, label)
+        p.setPen(QPen(color("line"), 1))
+        p.drawLine(QPointF(0, base + 0.5), QPointF(w, base + 0.5))
+
+    def _film(self, p: QPainter, s, line, lanes, w: float) -> None:
+        high = lanes.film_high
+        if high < 8:
+            return
+        top = lanes.film
+        end = line.view.at(line.view.duration)
+        p.fillRect(QRectF(0, top, w, high), color("viewport"))
+        line._tiles = line.tiles()
+        for a, b, frame in line._tiles:
+            x, right = line.x(a), line.x(b)
+            image = s.film.picture(frame) or (None if s.film.broken(frame) else s.film.nearest(frame))
+            cell = QRectF(x, top, max(1.0, right - x), high)
+            if image is None:
+                if s.film.broken(frame):
+                    p.fillRect(cell, QBrush(color("error", 0.35), Qt.BrushStyle.BDiagPattern))
+                continue
+            wide = high * image.width() / image.height()
+            if wide <= cell.width():  # Closer than one picture for each cell: show it whole.
+                p.drawImage(QRectF(x, top, wide, high), image)
+            else:
+                part = image.width() * cell.width() / wide
+                p.drawImage(cell, image, QRectF((image.width() - part) / 2, 0, part, image.height()))
+            p.setPen(QPen(color("viewport", 0.8), 1))
+            p.drawLine(QPointF(x, top), QPointF(x, top + high))
+        if end < w:
+            p.fillRect(QRectF(end, lanes.film, w - end, lanes.bottom - lanes.film), color("back"))
+
+    def _cover(self, p: QPainter, s, line, lanes, w: float) -> None:
+        """All areas together. The states differ in height and pattern as well, not only in colour."""
+        top, high = lanes.cover, lanes.tracks - lanes.cover - 6
+        for a, b, level in s.work.found.coverage:
+            self._run(p, line, a, b, level, top, high, w)
+        for a, b, level in s.work.marks():
+            self._run(p, line, a, b, level, top, high, w)
+        p.setPen(QPen(color("text2", 0.8), 1))
+        for a, b in s.work.previews:  # Brackets around what has been previewed.
+            x, right = line.x(a), line.x(b)
+            if right > 0 and x < w:
+                y = top + high + 1.5
+                p.drawPolyline([QPointF(x + 0.5, y - 3), QPointF(x + 0.5, y), QPointF(right - 0.5, y),
+                                QPointF(right - 0.5, y - 3)])
+
+    @staticmethod
+    def _run(p: QPainter, line, a: int, b: int, level: int, top: float, high: float, w: float) -> None:
+        x, right = max(-4.0, line.x(a)), min(w + 4, line.x(b))
+        if right <= -4 or x >= w + 4:
+            return
+        r = QRectF(x, top, max(1.0, right - x), high)
+        if level == FULL:
+            p.fillRect(r, color("done"))
+        elif level == PART:
+            p.fillRect(r.adjusted(0, high * 0.45, 0, 0), color("warn"))
+        elif level == NOTHING:
+            p.fillRect(r.adjusted(0, high - 2, 0, 0), color("control_line"))
+        elif level == BUSY:
+            p.fillRect(r, color("busy", 0.4))
+            p.fillRect(r, QBrush(color("busy"), Qt.BrushStyle.BDiagPattern))
+        elif level == FAILED:
+            p.fillRect(r, color("error", 0.4))
+            p.fillRect(r, QBrush(color("error"), Qt.BrushStyle.DiagCrossPattern))
+
+    def _tracks(self, p: QPainter, s, line, lanes, w: float) -> None:
+        doc, found = s.edit.document, s.work.found
+        p.save()
+        p.setClipRect(QRectF(0, lanes.tracks, w, max(0.0, lanes.bottom - lanes.tracks)))
+        busy, waiting, failed = s.work.at_work_frames()
+        for row, (n, layer) in enumerate(line.layers()):
+            y = lanes.tracks + row * lanes.row - line.rows_up
+            if y > lanes.bottom or y + lanes.row < lanes.tracks:
+                continue
+            chosen = n == doc.current
+            if chosen:
+                p.fillRect(QRectF(0, y, w, lanes.row), color("accent", 0.09))
+            p.fillRect(QRectF(0, y + lanes.row - 1, w, 1), color("line", 0.55))
+            x, right = line.x(layer.start), line.x(layer.stop)
+            if right < 0 or x > w:
+                continue
+            tint, on = QColor(s.edit.tint(n)), layer.enabled
+            bar = QRectF(max(-6.0, x), y + 2.5, max(3.0, min(w + 6, right) - max(-6.0, x)), lanes.row - 6)
+            shape = QPainterPath()
+            shape.addRoundedRect(bar, 3, 3)
+            fill = QColor(tint)
+            fill.setAlphaF((0.30 if chosen else 0.18) if on else 0.07)
+            p.fillPath(shape, fill)
+            p.save()
+            p.setClipPath(shape, Qt.ClipOperation.IntersectClip)
+            strip = 4.0
+            state = found.areas.get(layer.id)
+            foot = bar.bottom() - strip
+            if on:
+                p.fillRect(QRectF(bar.left(), foot, bar.width(), strip), color("viewport", 0.55))
+            for a, b, level in found.by_area.get(layer.id, []) if state else []:
+                if level == FULL:
+                    p.fillRect(QRectF(line.x(a), foot, max(1.0, line.x(b) - line.x(a)), strip),
+                               color("done", 1.0 if on else 0.4))
+            for spans, name, pattern in ((waiting.get(layer.id, []), "busy", Qt.BrushStyle.Dense6Pattern),
+                                         (busy.get(layer.id, []), "busy", Qt.BrushStyle.BDiagPattern),
+                                         (failed.get(layer.id, []), "error", Qt.BrushStyle.DiagCrossPattern)):
+                for a, b in spans:
+                    r = QRectF(line.x(a), bar.top(), max(1.0, line.x(b) - line.x(a)), bar.height())
+                    p.fillRect(r, QBrush(color(name, 0.75), pattern))
+            p.restore()
+            p.setPen(QPen(tint if chosen else color(tint.name(), 0.55), 1.4 if chosen else 1,
+                          Qt.PenStyle.SolidLine if on else Qt.PenStyle.DashLine))
+            p.drawPath(shape)
+            if chosen and not layer.locked and bar.width() > 24:  # Grips at the ends that can be pulled.
+                for gx in (bar.left() + 3.5, bar.right() - 3.5):
+                    p.setPen(QPen(color("text", 0.75), 1.4))
+                    p.drawLine(QPointF(gx, bar.top() + 4), QPointF(gx, bar.bottom() - 4))
+            words = [layer.name]
+            if layer.is_empty():
+                words.append("nothing painted yet")
+            if not on:
+                words.append("off")
+            if layer.locked:
+                words.append("locked")
+            room = QRectF(bar).adjusted(9, 0, -9, -3)
+            room.setLeft(max(room.left(), 8.0))
+            if room.width() > 24:
+                p.setFont(font(11, QFont.Weight.Medium if chosen else QFont.Weight.Normal))
+                p.setPen(color("text" if on else "text3"))
+                text = p.fontMetrics().elidedText("  ·  ".join(words), Qt.TextElideMode.ElideRight, int(room.width()))
+                p.drawText(room, Qt.AlignmentFlag.AlignVCenter, text)
+        p.restore()
+
+    def _flags(self, p: QPainter, s, line, lanes, w: float, h: float) -> None:
+        top, high = lanes.ruler + 1, lanes.flags - lanes.ruler - 1
+        if s.loop:
+            a, b = line.x(s.loop[0]), line.x(s.loop[1])
+            on = s.prefs.get("loop") == "custom"
+            r = QRectF(a, top + 2, max(2.0, b - a), high - 4)
+            if r.right() > 0 and r.left() < w:
+                p.fillRect(r, color("accent", 0.35 if on else 0.14))
+                p.setPen(QPen(color("accent", 1.0 if on else 0.5), 1.5))
+                for x in (a, b):
+                    p.drawLine(QPointF(x, top + 1), QPointF(x, top + high - 1))
+                    p.setPen(QPen(color("accent", 0.35 if on else 0.15), 1))
+                    p.drawLine(QPointF(x, lanes.film), QPointF(x, lanes.tracks - 4))
+                    p.setPen(QPen(color("accent", 1.0 if on else 0.5), 1.5))
+        markers = s.edit.document.markers
+        p.setFont(font(10))
+        for k, m in enumerate(markers):
+            x = line.x(m.frame)
+            if not -120 < x < w + 6:
+                continue
+            tint = QColor(line.color_of(m))
+            thin = QColor(tint)
+            thin.setAlphaF(0.55)
+            p.setPen(QPen(thin, 1))
+            p.drawLine(QPointF(x, top + high - 2), QPointF(x, lanes.tracks - 4))
+            flag = QPainterPath(QPointF(x, top + 1))
+            for dx, dy in ((7, 0), (7, high - 6), (0, high - 2)):
+                flag.lineTo(x + dx, top + 1 + dy)
+            flag.closeSubpath()
+            p.fillPath(flag, tint)
+            after = line.x(markers[k + 1].frame) if k + 1 < len(markers) else 1e9
+            text = line.title_of(m)
+            if after - x > p.fontMetrics().horizontalAdvance(text) + 18:
+                p.setPen(color("text2"))
+                p.drawText(QRectF(x + 11, top, 200, high), Qt.AlignmentFlag.AlignVCenter, text)
+        if line.caught is not None:
+            x = line.x(line.caught)
+            p.setPen(QPen(color("warn"), 1))
+            p.drawLine(QPointF(x, 0), QPointF(x, h))
+
+
+class Still(QQuickPaintedItem):
+    """The small picture of one frame, or the closest there is until it has been made."""
+
+    changed = Signal()
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.studio, self._frame = None, -1
+        self.exact = False
+
+    def _set(self, studio) -> None:
+        if studio is not None and studio is not self.studio:
+            self.studio = studio
+            studio.film.made.connect(self.update)
+            self.changed.emit()
+
+    def _set_frame(self, frame: int) -> None:
+        if frame != self._frame:
+            self._frame = frame
+            self.changed.emit()
+            self.update()
+
+    def paint(self, p: QPainter) -> None:
+        s = self.studio
+        if s is None or s.info is None or self._frame < 0:
+            return
+        image: QImage | None = s.film.picture(self._frame)
+        self.exact = image is not None
+        image = image or s.film.nearest(self._frame)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        whole = QRectF(0, 0, self.width(), self.height())
+        p.fillRect(whole, color("viewport"))
+        if image is None:
+            return
+        scale = min(whole.width() / image.width(), whole.height() / image.height())
+        w, h = image.width() * scale, image.height() * scale
+        p.drawImage(QRectF((whole.width() - w) / 2, (whole.height() - h) / 2, w, h), image)
+        if not self.exact:
+            p.fillRect(whole, color("viewport", 0.35))
+            p.setPen(color("text2"))
+            p.setFont(font(11))
+            p.drawText(whole.adjusted(0, 0, -6, -4), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom, "…")
+
+    source = Property(QObject, lambda s: s.studio, _set, notify=changed)
+    frame = Property(int, lambda s: s._frame, _set_frame, notify=changed)
+
+
+__all__ = ["BUSY", "FAILED", "Canvas", "Still", "full_clock"]

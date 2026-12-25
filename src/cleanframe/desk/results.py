@@ -40,6 +40,14 @@ class Found:
         return [a.name for a in self.areas.values() if a.enabled
                 and not a.ready[max(start, a.start) : min(stop, a.stop)].all()]
 
+    def missing_of(self, start: int, stop: int, areas: list[str]) -> bool:
+        """Whether one of these areas is not finished between these frames, where it is active."""
+        for key in areas:
+            a = self.areas.get(key)
+            if a is None or not a.ready[max(start, a.start) : min(stop, a.stop)].all():
+                return True
+        return False
+
 
 def levels(flags: np.ndarray) -> list[tuple[int, int, int]]:
     return [(a, b, level) for level in (NOTHING, PART, FULL) for a, b in runs_of(flags == level)]

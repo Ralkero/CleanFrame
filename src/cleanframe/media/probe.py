@@ -45,6 +45,7 @@ class FrameIndex:
         if durations is not None and len(durations) and durations[-1] > 0:
             last = int(durations[-1])
         self.last_duration = max(1, last)
+        self.keys = np.zeros(0, np.int64)  # Frames that can be decoded without any other, if the file says so.
 
     def __len__(self) -> int:
         return len(self.pts)
@@ -244,7 +245,7 @@ def _index_frames(path: Path, stream_index: int, time_base: Fraction, kind: str)
     digest = hashlib.sha256(kind.encode())
     with open_input(path) as container:
         stream = container.streams[stream_index]
-        pts, durations, complete = [], [], True
+        pts, durations, keys, complete = [], [], [], True
         try:
             for packet in container.demux(stream):
                 if packet.size == 0:
@@ -255,11 +256,13 @@ def _index_frames(path: Path, stream_index: int, time_base: Fraction, kind: str)
                 elif not packet.is_discard:
                     pts.append(packet.pts)
                     durations.append(packet.duration or 0)
+                    keys.append(packet.is_keyframe)
         except av.FFmpegError:
             pass  # A truncated file still has the frames read so far.
     if complete and len(set(pts)) == len(pts):
         order = np.argsort(np.asarray(pts, dtype=np.int64), kind="stable")
         index = FrameIndex(np.asarray(pts, np.int64)[order], time_base, np.asarray(durations, np.int64)[order])
+        index.keys = np.flatnonzero(np.asarray(keys)[order])
         digest.update(order.astype("<i8").tobytes())
         return index, digest.hexdigest()[:32]
 

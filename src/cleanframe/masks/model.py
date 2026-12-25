@@ -85,6 +85,7 @@ class _Snapshot:
     bitmaps: tuple[tuple[bytes, bytes], ...]  # Paint and protection. No bytes means that nothing is protected.
     current: int
     defaults: AreaSettings
+    markers: tuple = ()
 
 
 class MaskDocument:
@@ -97,6 +98,7 @@ class MaskDocument:
         self.layers: list[StaticMask] = []
         self.current = 0
         self.defaults = AreaSettings()  # For areas without settings of their own.
+        self.markers: tuple = ()  # Notes about frames, here so that undo covers them. See ``project.Marker``.
         self._packed: dict[int, tuple[bytes, bytes]] = {}  # Compressed by stamp, so an unchanged area is packed once.
         self._undo: list[_Snapshot] = []
         self._redo: list[_Snapshot] = []
@@ -235,7 +237,7 @@ class MaskDocument:
                   for x in self.layers}
         self._packed = packed
         return _Snapshot(tuple(replace(x, bitmap=None, protect=None) for x in self.layers),
-                         tuple(packed[x.stamp] for x in self.layers), self.current, self.defaults)
+                         tuple(packed[x.stamp] for x in self.layers), self.current, self.defaults, self.markers)
 
     def _restore(self, snap: _Snapshot) -> None:
         def unpack(data: bytes) -> np.ndarray | None:
@@ -258,6 +260,7 @@ class MaskDocument:
             self.layers.append(replace(layer, bitmap=bitmap, protect=protect))
         self.current = snap.current
         self.defaults = snap.defaults
+        self.markers = snap.markers
 
     def checkpoint(self) -> None:
         """Call before a change so it can be undone."""

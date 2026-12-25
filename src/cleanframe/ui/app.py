@@ -47,19 +47,136 @@ def _run(argv: list[str]) -> int:
         if about.kind() == "installed":
             ctypes.windll.kernel32.CreateMutexW(None, False, MUTEX)  # Released when the process ends.
 
+    chosen, file = _choice(argv)
+    if chosen == "new":  # Qt reads this once, when the application object is made.
+        from ..quick.app import prepare
+
+        prepare()
+
     from PySide6.QtWidgets import QApplication
 
     from . import theme
-    from .window import Window
 
     app = QApplication(sys.argv[:1])
     app.setApplicationName("CleanFrame")
     app.setApplicationVersion(__version__)
     app.setWindowIcon(theme.app_icon())
-    theme.apply(app)
-    window = Window()
-    window.show()
-    window.started()
-    if argv:
-        window.open(argv[0])
-    return app.exec()
+    return Launcher(app, chosen == "new", "--new" in argv, file).run()
+
+
+def _settings():
+    from PySide6.QtCore import QSettings
+
+    return QSettings(str(paths.home() / "settings.ini"), QSettings.Format.IniFormat)
+
+
+def _choice(argv: list[str]) -> tuple[str, str]:
+    """Which window, and the file to open. ``--new`` and ``--legacy`` go before what the user chose in the app."""
+    files = [a for a in argv if a not in ("--new", "--legacy")]
+    chosen = "new" if "--new" in argv else "classic" if "--legacy" in argv else _settings().value("interface", "")
+    return "new" if chosen == "new" else "classic", files[0] if files else ""
+
+
+class Launcher:
+    """Opens the new or the classic window. If the new one cannot start, the classic one opens instead: once, and only
+    in this direction, so the two can never keep starting each other."""
+
+    def __init__(self, app, new: bool, asked: bool, file: str) -> None:
+        self.app, self.new, self.asked, self.file = app, new, asked, file
+        self.settings = _settings()
+        self.shell = self.window = None
+
+    def run(self) -> int:
+        if self.new and not self.asked and self.settings.value("quick/starting", "") == "yes":
+            # The last start ended before anything was on screen, so something took the whole program down.
+            self.new = self._again()
+        if self.new:
+            self._open_new()
+        else:
+            self._open_classic()
+        code = self.app.exec()
+        restart = None
+        if self.shell:
+            restart = self.shell.studio.restart
+            self.shell.close()
+        elif self.window:
+            restart = self.window.restart
+        if restart is not None:
+            _start_again(restart)
+        return code
+
+    def _again(self) -> bool:
+        from PySide6.QtWidgets import QMessageBox
+
+        from . import theme
+
+        theme.apply(self.app)
+        box = QMessageBox(QMessageBox.Icon.Warning, "CleanFrame", "The new window did not open last time.",
+                          QMessageBox.StandardButton.NoButton)
+        box.setInformativeText("The classic window has all your projects and finished results too.")
+        classic = box.addButton("Open the classic window", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Try the new one again", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is classic:
+            self.settings.setValue("interface", "classic")
+            self.settings.remove("quick/starting")
+        return box.clickedButton() is not classic
+
+    def _open_new(self) -> None:
+        from . import theme
+
+        self.settings.setValue("quick/starting", "yes")
+        self.settings.sync()
+        try:
+            from ..quick.app import colours, start
+
+            theme.apply(self.app, colours())
+            self.shell = start(self.file, lambda: self.settings.remove("quick/starting"), self._failed)
+        except Exception as exc:
+            log.exception("The new window could not start")
+            self._failed(f"{type(exc).__name__}: {exc}")
+
+    def _failed(self, text: str) -> None:
+        from PySide6.QtWidgets import QMessageBox
+
+        from . import theme
+
+        log.error("The new window could not start: %s", text)
+        self.settings.remove("quick/starting")
+        self.app.setQuitOnLastWindowClosed(False)
+        if self.shell:
+            self.shell.close()
+            self.shell = None
+        theme.apply(self.app)
+        box = QMessageBox(QMessageBox.Icon.Warning, "CleanFrame", "The new window cannot be shown on this computer.",
+                          QMessageBox.StandardButton.NoButton)
+        box.setInformativeText("The classic window opens instead. It has all your projects and finished results.\n\n"
+                               "The usual reason is the graphics driver. Updating it often helps.")
+        box.setDetailedText(text)
+        box.addButton("Open the classic window", QMessageBox.ButtonRole.AcceptRole)
+        always = box.addButton("Always use the classic window", QMessageBox.ButtonRole.ActionRole)
+        box.exec()
+        if box.clickedButton() is always:
+            self.settings.setValue("interface", "classic")
+        self._open_classic()
+        self.app.setQuitOnLastWindowClosed(True)
+
+    def _open_classic(self) -> None:
+        from . import theme
+        from .window import Window
+
+        theme.apply(self.app)
+        self.window = Window()
+        self.window.show()
+        self.window.started()
+        if self.file:
+            self.window.open(self.file)
+
+
+def _start_again(arguments: list[str]) -> None:
+    """A new process, because the two windows need different settings in Qt from the start."""
+    import subprocess
+
+    program = [sys.executable] if paths.frozen() else [sys.executable, "-m", "cleanframe"]
+    log.info("Starting again with %s", arguments[:1])
+    subprocess.Popen([*program, *arguments], close_fds=True)

@@ -131,10 +131,16 @@ class YuvCodec:
             area[on] = np.clip(np.rint(mixed), 0, peak).astype(area.dtype)
 
 
-def to_display_rgb(frame: av.VideoFrame) -> np.ndarray:
+def shrunk_rgb(frame: av.VideoFrame, width: int, height: int) -> np.ndarray:
+    """The same as ``to_display_rgb``, but small. Much faster than shrinking the whole picture afterwards."""
+    frame = to_planar(frame)
+    return to_display_rgb(frame.reformat(width=width, height=height, interpolation="AREA"), YuvCodec.for_frame(frame))
+
+
+def to_display_rgb(frame: av.VideoFrame, codec: YuvCodec | None = None) -> np.ndarray:
     """Whole frame as 8-bit RGB for the screen, using the same matrix and range as reconstruction does."""
     frame = to_planar(frame)
-    codec = YuvCodec.for_frame(frame)
+    codec = codec or YuvCodec.for_frame(frame)
     yuv = planes(frame)
     if codec.bits > 8:
         yuv = [cv2.convertScaleAbs(p, alpha=1 / (1 << (codec.bits - 8))) for p in yuv]
