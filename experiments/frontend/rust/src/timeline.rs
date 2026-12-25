@@ -63,9 +63,22 @@ impl TimeView {
         self.left = self.left.clamp(0.0, room);
     }
 
+    /// Whether the whole video is in view.
+    pub fn whole(&self, info: &Info) -> bool {
+        self.pps <= self.smallest(info) * 1.001
+    }
+
+    /// A new width. What showed the whole video goes on doing so.
+    fn fill(&mut self, info: &Info, width: f32) {
+        if self.width != width && self.whole(info) {
+            self.pps = 0.0;
+        }
+        self.width = width;
+    }
+
     /// Everything, or back to the view from before.
     pub fn fit(&mut self, info: &Info) {
-        if self.pps > self.smallest(info) * 1.001 {
+        if !self.whole(info) {
             self.before = Some((self.left, self.pps));
             (self.left, self.pps) = (0.0, 0.0);
         } else if let Some((l, p)) = self.before.take() {
@@ -193,7 +206,7 @@ impl Studio {
         let info = o.info.clone();
         let len = info.len();
         let lane = Rect::from_min_max(pos2(all.left() + HEAD, all.top()), all.max);
-        o.time.width = lane.width().max(50.0);
+        o.time.fill(&info, lane.width().max(50.0));
         o.time.settle(&info);
         if playing && self.prefs.follow && o.time.drag.is_none() {
             o.time.follow(&info, o.playhead);

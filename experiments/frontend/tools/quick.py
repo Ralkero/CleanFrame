@@ -3,6 +3,7 @@
     python tools/hidden_desktop.py <python> experiments/frontend/tools/quick.py OUT [--ai | --pictures | --sizes]
 """
 
+import ctypes
 import faulthandler
 import os
 import shutil
@@ -167,9 +168,18 @@ def test(out: Path, ai: bool) -> int:
         s.save(str(out / "test.cleanframe"))
         s.open(str(out / "test.cleanframe"))
         d.check("the saved project opens with its results", d.spin(lambda: s.found.overall is not None and (s.found.overall == 3).any(), 5))
+        s.export(str(out / "cleaned.mp4"))
+        d.check("an export runs", d.spin(lambda: bool(s.job), 3))
+        d.check("and writes a whole video", d.spin(lambda: not s.job, 90) and frames(out / "cleaned.mp4") == 480)
     s.close()
     print("problems:", d.bad)
     return d.bad
+
+
+def frames(path: Path) -> int:
+    from cleanframe.media import probe
+
+    return len(probe(path)[1]) if path.exists() else 0
 
 
 def scene(d) -> None:
@@ -264,4 +274,6 @@ if __name__ == "__main__":
     os.environ["QSG_RENDER_LOOP"] = "basic"
     code = pictures(where) if "--pictures" in sys.argv else sizes(where) if "--sizes" in sys.argv else test(where, "--ai" in sys.argv)
     sys.stdout.flush()
-    os._exit(bool(code))
+    # Qt still has threads at work here, and leaving through Python or the C library would pull their memory away.
+    # The program itself leaves in the ordinary way, see main.py.
+    ctypes.windll.kernel32.TerminateProcess(ctypes.c_void_p(-1), int(bool(code)))

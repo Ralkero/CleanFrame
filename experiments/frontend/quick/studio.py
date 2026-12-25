@@ -13,7 +13,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QThread, QTimer, QUrl, Property, Signal, Slot
+from PySide6.QtCore import Property, QAbstractListModel, QModelIndex, QObject, Qt, QThread, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QImage
 from PySide6.QtQuick import QQuickImageProvider
 

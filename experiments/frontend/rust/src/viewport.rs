@@ -647,7 +647,7 @@ impl Studio {
             theme::slider(&mut left, &mut size, 1.0..=600.0, 1.0, true, wide, "Brush size")
                 .on_hover_text("Brush size in video pixels\n[ and ], Shift + wheel, or Alt + right drag in the picture");
             let r = left.add_sized([52.0, s.control], egui::DragValue::new(&mut size).range(1.0..=600.0).suffix(" px").max_decimals(0).speed(0.3));
-            r.widget_info(|| egui::WidgetInfo::drag_value(true, size));
+            r.widget_info(|| egui::WidgetInfo { label: Some("Brush size".into()), ..egui::WidgetInfo::drag_value(true, size) });
             self.prefs.brush = size.round() as f32;
             theme::spot(left.ctx(), "brush number", r.rect);
         } else {

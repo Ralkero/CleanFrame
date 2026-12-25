@@ -3,6 +3,7 @@
     python bench_qt.py widgets|quick STEPS.json VIDEO [--ai]      (started by bench.py)
 """
 
+import ctypes
 import json
 import math
 import os
@@ -17,7 +18,7 @@ if which == "quick":
     os.environ.update(QSG_NO_VSYNC="1", QT_D3D_NO_VBLANK_THREAD="1")
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "quick"))
 
-from PySide6.QtCore import SIGNAL, SLOT, QCoreApplication, QObject, QPoint, QPointF, Qt, QEvent, Signal  # noqa: E402
+from PySide6.QtCore import SIGNAL, SLOT, QCoreApplication, QEvent, QObject, QPoint, QPointF, Qt, Signal  # noqa: E402
 from PySide6.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
 
 LEFT, NONE = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
@@ -95,6 +96,9 @@ class Widgets:
     def preview(self) -> None:
         self.win.panel.length.setValue(1.0)
         self.win.preview_clip()
+
+    def uploads(self) -> list:
+        return []  # The processor makes the picture.
 
     def cleaned(self):
         return bool(self.last and self.last.cleaned is not None and not self.last.pending)
@@ -192,6 +196,11 @@ class Quick:
 
     def preview(self) -> None:
         self.s.preview(1.0)
+
+    def uploads(self) -> list:
+        from video import Stats
+
+        return list(Stats.uploads)
 
     def cleaned(self):
         return bool(self.s.shown and self.s.shown.repaired)
@@ -325,7 +334,7 @@ def measure(v: dict) -> None:
                 at.append(d[0] - begun)
                 frames.append(d[1])
         spin(seconds=0.3)
-        return tell(measure=what, at=at, frames=frames, dropped=dropped, cleaned=ui.cleaned())
+        return tell(measure=what, at=at, frames=frames, dropped=dropped, cleaned=ui.cleaned(), uploads=ui.uploads())
     elif what == "thumbnails":
         if which == "widgets":
             return tell(measure=what, ms=None)
@@ -404,4 +413,6 @@ for step in steps:
         spin(seconds=float(step["wait"]) / 1000 if str(step["wait"]).isdigit() else 0.5)
 sys.stdout.flush()
 ui.close()
-os._exit(0)
+# Qt still has threads at work here, and leaving through Python or the C library would pull their memory away.
+# The program itself leaves in the ordinary way, see main.py.
+ctypes.windll.kernel32.TerminateProcess(ctypes.c_void_p(-1), 0)

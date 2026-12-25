@@ -475,6 +475,7 @@ fn get(s: &mut Studio, name: &str) -> Value {
             let (pane, all) = (o.view.pane(), s.ctx.content_rect());
             json!((pane.area() / all.area() * 1000.0).round() / 10.0)
         }
+        "timeline whole" => json!(o.time.whole(&o.info)),
         "window" => {
             let (r, k) = (s.ctx.content_rect(), s.ctx.pixels_per_point());
             json!(format!("{}x{}", (r.width() * k).round(), (r.height() * k).round()))

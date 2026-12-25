@@ -40,6 +40,8 @@ pub struct Slot {
     pub bits: u32,
     planes: [wgpu::Texture; 3],
     clean: Option<[wgpu::Texture; 3]>,
+    /// Whether the cleaned picture is one of its own, so not every frame needs two.
+    apart: bool,
     bind: wgpu::BindGroup,
     chroma: (usize, usize),
 }
@@ -176,7 +178,7 @@ impl Gpu {
     pub fn slot(&self, f: &Frame) -> Result<Slot, String> {
         let planes = self.planes(f)?;
         let (w, h) = f.plane_size(0);
-        Ok(Slot { w, h, bits: f.color.bits, bind: self.bind(&planes, &planes), planes, clean: None, chroma: f.plane_size(1) })
+        Ok(Slot { w, h, bits: f.color.bits, bind: self.bind(&planes, &planes), planes, clean: None, apart: false, chroma: f.plane_size(1) })
     }
 
     fn write(&self, t: &wgpu::Texture, at: (usize, usize), size: (usize, usize), data: &[u8], stride: usize) {
@@ -199,13 +201,18 @@ impl Gpu {
             let (data, stride) = f.plane(p);
             self.write(&slot.planes[p], (0, 0), f.plane_size(p), data, stride);
         }
+        // The slot may still hold what was cleaned on an earlier frame. Without patches the frame itself is the result.
         if patches.is_empty() {
+            if std::mem::take(&mut slot.apart) {
+                slot.bind = self.bind(&slot.planes, &slot.planes);
+            }
             return Ok(());
         }
         if slot.clean.is_none() {
-            let clean = self.planes(f)?;
-            slot.bind = self.bind(&slot.planes, &clean);
-            slot.clean = Some(clean);
+            slot.clean = Some(self.planes(f)?);
+        }
+        if let Some(clean) = &slot.clean && !std::mem::replace(&mut slot.apart, true) {
+            slot.bind = self.bind(&slot.planes, clean);
         }
         let clean = slot.clean.as_ref().ok_or("no textures")?;
         // The card copies the frame, which costs nothing here. Submitted first, or the patches would be copied over.

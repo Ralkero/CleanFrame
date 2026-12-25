@@ -390,7 +390,7 @@ impl Number<'_> {
                 drag = drag.custom_formatter(move |v, _| if v == 0.0 { zero.into() } else { format!("{v}") });
             }
             let r = ui.add_sized([field, sizes(ui).control], drag);
-            r.widget_info(|| WidgetInfo::drag_value(true, *value));
+            r.widget_info(|| WidgetInfo { label: Some(self.label.into()), ..WidgetInfo::drag_value(true, *value) });
             began |= r.drag_started() || r.gained_focus();
             ended |= r.drag_stopped() || r.lost_focus();
         });

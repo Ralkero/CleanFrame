@@ -6,7 +6,7 @@ Experiments of phase 1.4A. The normal app in `src/` is unchanged and stays the o
 | | Start on Windows | Made with |
 |---|---|---|
 | **CleanFrame Studio** | `Start CleanFrame Studio (Rust).cmd` | Rust, egui, wgpu, FFmpeg. AI and finished results through CleanFrame's Python code |
-| **CleanFrame Quick** | `Start CleanFrame Quick (Qt).cmd` | Python, Qt Quick, with CleanFrame's Python code inside |
+| **CleanFrame Quick** | `Start CleanFrame Quick (Qt).cmd` | Python, Qt Quick, with CleanFrame's Python code inside. The recommended way, though it can do less so far |
 
 Double-click one of the files, then open or drop a video. Both can run at the same time as the installed CleanFrame.
 
@@ -55,5 +55,6 @@ the figures. Everything happens on a desktop of its own that never appears on a 
 | `quick/` | The Qt Quick window: `studio.py` connects it to CleanFrame, `video.py` draws video, `ui/` is the interface |
 | `service/` | The small Python program that finds finished results for the Rust window |
 | `assets/` | Colours and sizes for both, Inter (OFL) and Lucide (ISC) |
+| `slint/` | A small trial with Slint: video, timeline and a measurement (`cargo run --release -- VIDEO --measure`) |
 | `scripts/` | Tests of the Rust window as lists of clicks, keys and expectations |
 | `tools/` | Setup, tests, test footage, measurements, the audit of the present window |

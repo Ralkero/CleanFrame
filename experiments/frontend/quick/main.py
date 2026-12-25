@@ -11,12 +11,13 @@ from pathlib import Path
 STARTED = time.perf_counter()
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+# Draw on the window's own thread. With a thread for drawing, Python and Qt can wait for each other for ever, and it is
+# not faster: docs/ui/FRONTEND_EVALUATION.md.
+os.environ.setdefault("QSG_RENDER_LOOP", "basic")
 
 from PySide6.QtCore import QUrl  # noqa: E402
 from PySide6.QtGui import QFontDatabase, QGuiApplication, QIcon  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType  # noqa: E402
-from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
-
 from studio import Studio  # noqa: E402
 from video import VideoItem  # noqa: E402
 

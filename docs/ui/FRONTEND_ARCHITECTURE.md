@@ -1,5 +1,33 @@
 # Architecture of a new frontend
 
+Two were built and work. The first is [recommended](FRONTEND_EVALUATION.md).
+
+## Qt Quick: one program, one helper
+
+```text
+┌──────────── CleanFrame (Python, Qt Quick) ─────────────┐
+│ window thread    QML interface, input, all drawing      │
+│ player thread    PyAV → blend finished pixels           │
+│ picture thread   PyAV → small pictures for the timeline │
+│ result thread    matching, reading finished pixels      │
+└───────┬─────────────────────────────────────────────────┘
+        │ JSON lines
+┌───────┴───────────────┐
+│ cleanframe.worker     │  unchanged: PyTorch, ROCm, export
+└───────────────────────┘
+```
+
+Everything except the interface is CleanFrame's own code, called directly: project files, masks, matching, blending,
+the connection to the worker. Nothing exists twice. Video goes to the graphics card as the decoder's YUV planes
+(`quick/video.py`), and a shader makes colours, marks, comparison and magnifier. Pictures never pass through QML.
+
+Rules for the real window: draw on one thread (`QSG_RENDER_LOOP=basic`), never call a window function from Python that waits
+for drawing, keep `studio.py` free of interface details so that it can be tested without a window.
+
+## Rust: a window, two helpers
+
+The rest of this page describes the Rust prototype.
+
 ```text
 ┌──────────────── window (Rust, egui, wgpu) ────────────────┐
 │ window thread    input, layout, drawing                    │

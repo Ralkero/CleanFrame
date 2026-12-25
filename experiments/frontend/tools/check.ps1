@@ -8,7 +8,7 @@ $env:PATH = "$root\build\p14\ffmpeg\bin;$env:PATH"
 $env:PYTHONUTF8 = '1'
 if (-not (Test-Path "$root\build\p14\media\1080p24.mp4")) { & $py "$root\experiments\frontend\tools\footage.py" --out "$root\build\p14\media" }
 Push-Location "$root\experiments\frontend\rust"
-cargo test --profile $Build --test reference
+cargo test --profile $Build --test reference --test picture
 $bad = [int]($LASTEXITCODE -ne 0)
 Pop-Location
 # Those without the AI at the same time, those that share the graphics card one after another.
@@ -31,8 +31,9 @@ if (-not $NoAI) {
 foreach ($name in $results.Keys | Sort-Object) {
     $lines = $results[$name] | ForEach-Object { "$_" }
     $wrong = @($lines | Where-Object { $_ -match '^(WRONG|GAVE UP|unknown step|Traceback)' })
-    $ended = $lines[-1] -eq 'exit 0'
-    '{0,-18} {1,3} ok  {2} wrong{3}' -f $name, @($lines | Where-Object { $_ -match '^ok ' }).Count, $wrong.Count, $(if (-not $ended) { "  $($lines[-1])" })
+    # Without its last line, something ended it halfway, and what was not checked does not count as right.
+    $ended = $lines[-1] -eq 'exit 0' -and @($lines | Where-Object { $_ -match '^(script finished|problems:)' }).Count -gt 0
+    '{0,-18} {1,3} ok  {2} wrong{3}' -f $name, @($lines | Where-Object { $_ -match '^ok ' }).Count, $wrong.Count, $(if (-not $ended) { "  NOT FINISHED, $($lines[-1])" })
     $wrong | ForEach-Object { "    $_" }
     $bad += $wrong.Count + [int](-not $ended)
 }

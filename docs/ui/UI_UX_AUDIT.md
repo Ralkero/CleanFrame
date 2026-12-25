@@ -5,7 +5,7 @@ CleanFrame 0.3.0-beta.1, December 2026. The window was driven with real mouse an
 and pixels below were measured that way unless a line says otherwise. Nobody else tested the app, so what a newcomer
 would find hard is judgement, not observation.
 
-![The present window](images/existing-1440.png)
+![The present window](images/existing-1440x900.png)
 
 ## The five problems that matter most
 
@@ -88,7 +88,7 @@ Neither can be resized, closed or remembered.
 | 16 | Finding bad frames | Only by watching. Nothing can be marked for later. |
 | 17 | Returning to finished parts | Ctrl+Left and Ctrl+Right go to previews. Undiscoverable outside the shortcut list. |
 | 18 | Changing one area again | "Preview selected area" exists as Shift+P and in a menu. |
-| 19 | Watching a long job | Stage, percentage and estimate. Not: area, position, speed, memory, history. Esc stops the job without asking. |
+| 19 | Watching a long job | Stage, percentage and estimate. The percentage comes from the engine and starts again: up to 100 % while looking for scenes, then 0 % for 25 seconds and more while the model loads and works on the first piece. A new window alone does not cure this. Not: area, position, speed, memory, history. Esc stops the job without asking. |
 | 20 | Saving and reopening | Reliable. The layout and the view are not kept. |
 | 21 | Finished results | Clear commands. Why something counts as "changed" is not explained. |
 | 22 | Export | Good dialog. Always the whole video. |

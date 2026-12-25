@@ -26,7 +26,7 @@ for name in ("models", "gpu-kernels"):  # Large, only read: a link is enough.
 
         _winapi.CreateJunction(str(source), str(OUT / "home" / name))
 
-from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtCore import QPointF, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
