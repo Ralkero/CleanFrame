@@ -199,6 +199,7 @@ def torch(version: bytes = b"1") -> dict[str, bytes]:
 def test_install_use_and_import(engine, server, monkeypatch):
     engine(torch(), SHARED)
     assert not runtimes.installed("cpu") and not runtimes.ready() and runtimes.activate() is None
+    assert not paths.runtime_dir().exists(), "only looking must not leave anything behind"
     seen = []
     folder = runtimes.install("cpu", lambda what, done, total: seen.append(done / total))
     assert runtimes.installed("cpu") and seen == sorted(seen) and seen[-1] == 1
@@ -210,7 +211,7 @@ def test_install_use_and_import(engine, server, monkeypatch):
 
     assert sys.path == [str(folder)]
     assert runtimes.check(folder) == []
-    assert sorted(p.name for p in paths.runtime_dir().iterdir()) == ["active.json", folder.name], "leftovers"
+    assert {p.name for p in paths.runtime_dir().iterdir()} == {"active.json", folder.name}, "leftovers"
 
 
 def test_an_interrupted_install_continues(engine, server):
@@ -326,7 +327,7 @@ def test_remove(engine):
 def test_moving_everything(engine, tmp_path):
     engine(torch(), SHARED)
     runtimes.choose(runtimes.install("cpu"))
-    (paths.models_dir() / "lama").mkdir()
+    (paths.models_dir() / "lama").mkdir(parents=True)
     (paths.models_dir() / "lama/x.bin").write_bytes(DATA)
     target = tmp_path / "another drive äß 数"
     runtimes.move(target)
@@ -383,6 +384,35 @@ def test_the_real_list_is_sensible():
         for p in r["packages"]:
             assert p["url"].startswith("https://") and len(p["sha256"]) == 64 and p["size"] > 0
             assert p["file"].endswith((".whl", ".tar.gz"))
+
+
+def test_uninstalling_deletes_only_what_was_asked(engine, tmp_path):
+    from cleanframe import forget
+
+    def fill():
+        engine(torch())
+        runtimes.choose(runtimes.install("cpu"))
+        (paths.models_dir() / "lama").mkdir(parents=True, exist_ok=True)
+        (paths.models_dir() / "lama/x.bin").write_bytes(b"x")
+
+    chosen = tmp_path / "my drive"
+    (chosen / "0123456789abcdef").mkdir(parents=True)
+    (chosen / "projects").mkdir()
+    (chosen / "holiday.mp4").write_bytes(b"mine")
+    paths.set_results_dir(chosen)
+    (paths.home() / "my film.cleanframe").write_bytes(b"mine")
+    (paths.home() / "settings.ini").write_text("x")
+    fill()
+    (paths.models_dir() / "someone-elses").mkdir()
+    forget.components()
+    assert not runtimes.ready() and not (paths.home() / "runtime").exists()
+    assert [p.name for p in (paths.home() / "models").iterdir()] == ["someone-elses"]
+    assert (chosen / "0123456789abcdef").is_dir() and (paths.home() / "settings.ini").is_file()
+    fill()
+    forget.data()
+    assert runtimes.ready(), "engines were not asked for"
+    assert [p.name for p in chosen.iterdir()] == ["holiday.mp4"]
+    assert not (paths.home() / "settings.ini").exists() and (paths.home() / "my film.cleanframe").is_file()
 
 
 # -- where data is kept

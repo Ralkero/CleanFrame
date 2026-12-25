@@ -1,0 +1,18 @@
+CleanFrame @VERSION@, portable
+
+Start CleanFrame.exe. Nothing has to be installed and nothing is written to the registry.
+
+Everything CleanFrame keeps, such as AI engines, models, finished previews and settings, goes into the folder
+"Data" next to the program. You can move the whole folder, also to another drive.
+
+- Choose a folder with a short path, such as D:\CleanFrame. Files in the AI engine have very long names, and Windows
+  allows only 259 characters for a whole path. Setup tells you if it does not fit.
+- If this folder is read-only, CleanFrame uses .cleanframe in your user folder instead.
+- To use the engines and results of a CleanFrame that is installed on this computer, choose that during the setup, or
+  change portable.json to {"data": ""}.
+- To update, close CleanFrame and unpack the new version over the old one. "Data" is not part of the download, so it
+  stays.
+- To remove it, delete the folder.
+
+Help, source code and new versions: https://github.com/Ralkero/CleanFrame
+Licences: see the folder "licenses".

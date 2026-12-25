@@ -27,7 +27,10 @@ rocm = [
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8", "scikit-image>=0.24"]
 # Only for building the Windows app, see BUILDING.md.
-package = ["pyinstaller==6.22.3"]
+# msvc-runtime contains the Visual C++ libraries that PyTorch needs and a new Windows does not have.
+package = ["pyinstaller==6.22.3", "msvc-runtime==14.51.36231 ; sys_platform == 'win32'"]
+# Operates the finished Windows app for packaging/test_app.py.
+drive = ["pywinauto==0.6.9 ; sys_platform == 'win32'", "pywin32==312 ; sys_platform == 'win32'", "pillow>=12"]
 
 [project.scripts]
 cleanframe = "cleanframe.__main__:main"
@@ -71,3 +74,6 @@ line-length = 120
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+"packaging/test_app.py" = ["E402"]  # It silences warnings before importing.

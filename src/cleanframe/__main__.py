@@ -62,6 +62,16 @@ def _selftest(args: argparse.Namespace) -> int:
     return 0 if all(e["ok"] for e in result["engines"].values() if e["installed"]) else 1
 
 
+def _forget(args: argparse.Namespace) -> int:
+    from . import forget
+
+    if args.components:
+        forget.components()
+    if args.data:
+        forget.data()
+    return 0
+
+
 def _worker(_: argparse.Namespace) -> int:
     from .worker import main as serve
 
@@ -152,13 +162,16 @@ def main(argv: list[str] | None = None) -> int:
     return command(argv)
 
 
-COMMANDS = ("models", "engines", "doctor", "selftest", "clean", "worker", "-h", "--help", "--version")
+COMMANDS = ("models", "engines", "doctor", "selftest", "clean", "forget", "worker", "-h", "--help", "--version")
 
 
 def command(argv: list[str]) -> int:
     """Everything that needs no window. ``CleanFrameWorker.exe`` in the packaged app does only this."""
     from .components import runtimes
 
+    if sys.stdout and not sys.stdout.isatty():  # Else names with other letters end it with an error.
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     if argv[:1] not in (["worker"], ["engines"]):
         runtimes.activate()  # The worker does it itself, after setting up its channel.
     parser = argparse.ArgumentParser(prog="cleanframe", description=__doc__)
@@ -175,6 +188,10 @@ def command(argv: list[str]) -> int:
     e.set_defaults(func=_engines)
     t = sub.add_parser("selftest", help="run every installed model on a few frames")
     t.set_defaults(func=_selftest)
+    f = sub.add_parser("forget", help="delete AI engines and models, or all results and settings, for good")
+    f.add_argument("--components", action="store_true", help="AI engines and models")
+    f.add_argument("--data", action="store_true", help="finished results, settings, logs and recovery copies")
+    f.set_defaults(func=_forget)
     w = sub.add_parser("worker", help="used by the app itself")
     w.set_defaults(func=_worker)
     d = sub.add_parser("doctor", help="show hardware and which engines can run")

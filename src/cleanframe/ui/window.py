@@ -183,7 +183,9 @@ class Window(Chrome):
                              ("Check for updates…", lambda: self.show_updates()),
                              ("Open the logs folder", lambda: reveal(str(paths.logs_dir() / "app.log"))),
                              ("About CleanFrame…", lambda: self.show_about())):
-            self.more_menu.addAction(text, action) if text else self.more_menu.addSeparator()
+            entry = self.more_menu.addAction(text, action) if text else self.more_menu.addSeparator()
+            if text in ("Save project as…", "Save paint as a picture…", "Use a picture as paint…"):
+                self.more_menu.aboutToShow.connect(lambda e=entry: e.setEnabled(self.info is not None))
         self.setup_button.clicked.connect(self.show_setup)
         self.update_button.clicked.connect(lambda: self.show_updates(self._releases))
 
@@ -420,11 +422,11 @@ class Window(Chrome):
         self.viewport.setFocus()
 
     def _default_backend(self) -> str:
-        """The last choice if it can run, else the best installed engine."""
+        """The last choice if it can run, else the best installed engine, else the one that needs nothing."""
         for backend in (self.settings.value("backend", ""), "propainter", "sttn", "lama"):
             if backend in BACKENDS and self._usable(backend):
                 return backend
-        return "lama"
+        return "opencv"
 
     # -- project
     def _project(self) -> Project:
@@ -1234,6 +1236,8 @@ class Window(Chrome):
         return not model or (installed(model) and runtimes.ready())
 
     def show_models(self, focus: str = "") -> None:
+        if focus and runtimes.managed() and not runtimes.ready():  # Not just a model is missing.
+            return self.show_setup()
         model = focus or BACKENDS[self.panel.preset.currentData()].model_id or ""
         ComponentsDialog(self, self.engine, model, busy=bool(self.job)).exec()
         self._components_changed()

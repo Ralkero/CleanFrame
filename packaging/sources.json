@@ -1,0 +1,149 @@
+{
+ "about": "Source code of the GPL and LGPL parts inside the Windows app, and of the libraries built into them. FFmpeg's set is what github.com/PyAV-Org/pyav-ffmpeg 8.1.1-2 builds from. packaging/build.py sources downloads and checks them.",
+ "archives": [
+  {
+   "name": "FFmpeg",
+   "version": "8.1.1",
+   "license": "GPL-3.0-or-later as built (LGPL-2.1-or-later without x264 and x265)",
+   "url": "https://ffmpeg.org/releases/ffmpeg-8.1.1.tar.xz",
+   "sha256": "b6863adde98898f42602017462871b5f6333e65aec803fdd7a6308639c52edf3",
+   "file": "ffmpeg-8.1.1.tar.xz"
+  },
+  {
+   "name": "x264",
+   "version": "165 (b35605ac)",
+   "license": "GPL-2.0-or-later",
+   "url": "https://code.videolan.org/videolan/x264/-/archive/b35605ace3ddf7c1a5d67a2eb553f034aef41d55/x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.bz2",
+   "sha256": "6eeb82934e69fd51e043bd8c5b0d152839638d1ce7aa4eea65a3fedcf83ff224",
+   "file": "x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.bz2"
+  },
+  {
+   "name": "x265",
+   "version": "4.2",
+   "license": "GPL-2.0-or-later",
+   "url": "https://bitbucket.org/multicoreware/x265_git/downloads/x265_4.2.tar.gz",
+   "sha256": "40b1ea0453e0309f0eba934e0ddf533f8f6295966679e8894e8f1c1c8d5e1210",
+   "file": "x265_4.2.tar.gz"
+  },
+  {
+   "name": "LAME",
+   "version": "3.100",
+   "license": "LGPL-2.0-or-later",
+   "url": "http://deb.debian.org/debian/pool/main/l/lame/lame_3.100.orig.tar.gz",
+   "sha256": "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e",
+   "file": "lame_3.100.orig.tar.gz"
+  },
+  {
+   "name": "Opus",
+   "version": "1.6.1",
+   "license": "BSD-3-Clause",
+   "url": "https://ftp.osuosl.org/pub/xiph/releases/opus/opus-1.6.1.tar.gz",
+   "sha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1",
+   "file": "opus-1.6.1.tar.gz"
+  },
+  {
+   "name": "dav1d",
+   "version": "1.5.3",
+   "license": "BSD-2-Clause",
+   "url": "https://code.videolan.org/videolan/dav1d/-/archive/1.5.3/dav1d-1.5.3.tar.bz2",
+   "sha256": "e099f53253f6c247580c554d53a13f1040638f2066edc3c740e4c2f15174ce22",
+   "file": "dav1d-1.5.3.tar.bz2"
+  },
+  {
+   "name": "SVT-AV1",
+   "version": "4.1.0",
+   "license": "BSD-3-Clause-Clear, with the Alliance for Open Media Patent License 1.0",
+   "url": "https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v4.1.0/SVT-AV1-v4.1.0.tar.bz2",
+   "sha256": "184162d3db3a4448882b17230413b4938ca252eef6b3c5e2f1236b2fcf497881",
+   "file": "SVT-AV1-v4.1.0.tar.bz2"
+  },
+  {
+   "name": "libvpx",
+   "version": "1.16.0",
+   "license": "BSD-3-Clause",
+   "url": "https://github.com/webmproject/libvpx/archive/refs/tags/v1.16.0.tar.gz",
+   "sha256": "7a479a3c66b9f5d5542a4c6a1b7d3768a983b1e5c14c60a9396edc9b649e015c",
+   "file": "libvpx-v1.16.0.tar.gz"
+  },
+  {
+   "name": "libwebp",
+   "version": "1.6.0",
+   "license": "BSD-3-Clause",
+   "url": "https://github.com/webmproject/libwebp/archive/refs/tags/v1.6.0.tar.gz",
+   "sha256": "93a852c2b3efafee3723efd4636de855b46f9fe1efddd607e1f42f60fc8f2136",
+   "file": "libwebp-v1.6.0.tar.gz"
+  },
+  {
+   "name": "opencore-amr",
+   "version": "0.1.6",
+   "license": "Apache-2.0",
+   "url": "https://downloads.sourceforge.net/project/opencore-amr/opencore-amr/opencore-amr-0.1.6.tar.gz",
+   "sha256": "483eb4061088e2b34b358e47540b5d495a96cd468e361050fae615b1809dc4a1",
+   "file": "opencore-amr-0.1.6.tar.gz"
+  },
+  {
+   "name": "libiconv",
+   "version": "1.19",
+   "license": "LGPL-2.1-or-later",
+   "url": "https://ftp.gnu.org/gnu/libiconv/libiconv-1.19.tar.gz",
+   "sha256": "88dd96a8c0464eca144fc791ae60cd31cd8ee78321e67397e25fc095c4a19aa6",
+   "file": "libiconv-1.19.tar.gz"
+  },
+  {
+   "name": "libvpl",
+   "version": "2.16.0",
+   "license": "MIT",
+   "url": "https://github.com/intel/libvpl/archive/refs/tags/v2.16.0.tar.gz",
+   "sha256": "d60931937426130ddad9f1975c010543f0da99e67edb1c6070656b7947f633b6",
+   "file": "libvpl-v2.16.0.tar.gz"
+  },
+  {
+   "name": "nv-codec-headers",
+   "version": "13.0.19.0",
+   "license": "MIT",
+   "url": "https://github.com/FFmpeg/nv-codec-headers/archive/refs/tags/n13.0.19.0.tar.gz",
+   "sha256": "86d15d1a7c0ac73a0eafdfc57bebfeba7da8264595bf531cf4d8db1c22940116",
+   "file": "nv-codec-headers-n13.0.19.0.tar.gz"
+  },
+  {
+   "name": "AMF headers",
+   "version": "1.5.0",
+   "license": "MIT",
+   "url": "https://github.com/GPUOpen-LibrariesAndSDKs/AMF/releases/download/v1.5.0/AMF-headers-v1.5.0.tar.gz",
+   "sha256": "d569647fa26f289affe81a206259fa92f819d06db1e80cc334559953e82a3f01",
+   "file": "AMF-headers-v1.5.0.tar.gz"
+  },
+  {
+   "name": "pyav-ffmpeg build scripts and patches",
+   "version": "8.1.1-2",
+   "license": "BSD-3-Clause",
+   "url": "https://github.com/PyAV-Org/pyav-ffmpeg/archive/refs/tags/8.1.1-2.tar.gz",
+   "sha256": "378cc829facb43b8606d0859935c31d1f9b7c45cffe92482aed20af889ed47b7",
+   "file": "pyav-ffmpeg-8.1.1-2.tar.gz"
+  },
+  {
+   "name": "Qt Base",
+   "version": "6.12.1",
+   "license": "LGPL-3.0-only",
+   "url": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz",
+   "sha256": "cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53",
+   "file": "qtbase-everywhere-src-6.12.1.tar.xz"
+  },
+  {
+   "name": "Qt SVG",
+   "version": "6.12.1",
+   "license": "LGPL-3.0-only",
+   "url": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtsvg-everywhere-src-6.12.1.tar.xz",
+   "sha256": "6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1",
+   "file": "qtsvg-everywhere-src-6.12.1.tar.xz"
+  },
+  {
+   "name": "PySide6 and Shiboken6",
+   "version": "6.12.1",
+   "license": "LGPL-3.0-only",
+   "url": "https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/pyside-setup-everywhere-src-6.12.1.tar.xz",
+   "sha256": "0aa1cc6fccad1a3d326c01a793597d2c7cc9c81a9da2c2dd37e5d0bab04f2300",
+   "file": "pyside-setup-everywhere-src-6.12.1.tar.xz"
+  }
+ ]
+}

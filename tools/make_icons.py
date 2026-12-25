@@ -67,3 +67,4 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     write(OUT / "CleanFrame.ico", False)
     write(OUT / "Project.ico", True)
+    (OUT / "Wizard.png").write_bytes(picture(256, False))

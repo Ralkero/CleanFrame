@@ -27,7 +27,7 @@ from ..media import FrameIndex
 from ..project import ProcessSettings
 from . import theme
 from .timeline import clock
-from .widgets import Expander, button, label, line, tool
+from .widgets import Expander, button, label, line, set_quietly, tool
 
 STATES = {  # Shown next to each area: symbol, colour, word. The symbols differ for people who cannot rely on colour.
     "off": ("–", theme.MUTED, "Off"),
@@ -54,7 +54,7 @@ class AreaRow(QWidget):
         row.setSpacing(4)
         self.on = QCheckBox()
         self.on.setToolTip("Untick to leave this area alone in previews and exports. Its results are kept.")
-        self.on.clicked.connect(self.toggled)
+        self.on.toggled.connect(self.toggled)
         self.name = label()
         self.edit = QLineEdit()
         self.edit.hide()
@@ -62,9 +62,9 @@ class AreaRow(QWidget):
         self.edit.editingFinished.connect(self._renamed)
         self.state = label()
         self.eye = tool("eye", "Show", "", True)
-        self.eye.clicked.connect(self.shown)
+        self.eye.toggled.connect(self.shown)
         self.lock = tool("unlock", "Lock", "", True)
-        self.lock.clicked.connect(self.locked)
+        self.lock.toggled.connect(self.locked)
         for b in (self.eye, self.lock):
             b.setIconSize(QSize(15, 15))
             b.setStyleSheet("padding: 3px; background: transparent; border: 0;")
@@ -76,15 +76,15 @@ class AreaRow(QWidget):
         row.addWidget(self.lock)
 
     def show_layer(self, layer) -> None:
-        self.on.setChecked(layer.enabled)
+        set_quietly(self.on, layer.enabled)
         self.on.setAccessibleName(f"Remove {layer.name}")
         self.name.setText(self.name.fontMetrics().elidedText(layer.name, Qt.TextElideMode.ElideRight, 98))
         self.full = layer.name
-        self.eye.setChecked(layer.visible)
+        set_quietly(self.eye, layer.visible)
         self.eye.setIcon(theme.icon("eye" if layer.visible else "eye_off"))
         self.eye.setToolTip("Shown in the viewer. Click to hide it here; it is still exported." if layer.visible else
                             "Hidden in the viewer, but still exported. Click to show it.")
-        self.lock.setChecked(layer.locked)
+        set_quietly(self.lock, layer.locked)
         self.lock.setIcon(theme.icon("lock" if layer.locked else "unlock"))
         self.lock.setToolTip("Locked: paint, times and settings cannot change, and its results are kept. Click to "
                              "unlock." if layer.locked else "Click to lock this area and keep its results as they are.")
@@ -198,7 +198,7 @@ class Panel(QScrollArea):
         self.own = QCheckBox("Own settings for this area")
         self.own.setToolTip("On: the settings below belong to the selected area only.\n"
                             "Off: it follows the project's defaults, which are shared by all such areas.")
-        self.own.clicked.connect(self.own_settings)
+        self.own.toggled.connect(self.own_settings)
         box.addWidget(self.own)
         self.scope = label("", "muted", True)
         box.addWidget(self.scope)
@@ -210,7 +210,7 @@ class Panel(QScrollArea):
         box.addWidget(self.preset)
         self.summary = label("", "muted", True)
         box.addWidget(self.summary)
-        self.missing = button("Install the AI model…", "This quality needs a model that is not installed yet")
+        self.missing = button("Set up AI for this…", "This quality needs parts that are not installed yet")
         self.missing.clicked.connect(self.open_models)
         self.missing.hide()
         box.addWidget(self.missing)
@@ -346,7 +346,7 @@ class Panel(QScrollArea):
         self.feather.setValue(now.feather)
         self.context.setValue(now.context)
         self.window.setValue(now.window)
-        self.own.setChecked(layer.settings is not None)
+        set_quietly(self.own, layer.settings is not None)
         for w in (self.own, self.preset, self.expand, self.feather, self.context, self.window):
             w.setEnabled(not layer.locked)
         self._quiet = False

@@ -154,6 +154,7 @@ def outdated() -> str:
 
 
 def choose(folder: Path | None) -> None:
+    paths.runtime_dir().mkdir(exist_ok=True)
     _write(paths.runtime_dir() / "active.json", {"folder": folder.name if folder else ""})
 
 
@@ -167,7 +168,20 @@ def activate() -> Path | None:
     folder = active() if managed() else None
     if folder:
         sys.path.append(str(folder))
+        _offer_runtime_libraries()
     return folder
+
+
+def _offer_runtime_libraries() -> None:
+    """PyTorch needs Microsoft's C++ runtime, which a new Windows does not have. The packaged app contains it, but
+    Windows only finds it there for other DLLs once it is loaded."""
+    inside = getattr(sys, "_MEIPASS", None)
+    if inside and sys.platform == "win32":
+        import ctypes
+
+        os.add_dll_directory(inside)
+        for library in sorted(Path(inside).glob("*140*.dll")):
+            ctypes.WinDLL(str(library))
 
 
 # -- installing
@@ -259,7 +273,7 @@ def install(runtime_id: str, progress: Progress = lambda what, done, total: None
     """Fetch and unpack an engine, continuing an earlier attempt. Does not start using it: see ``choose``."""
     runtime = catalog()[runtime_id]
     root, site = paths.runtime_dir(), location(runtime)
-    if not root.is_dir():
+    if not root.parent.is_dir():
         raise CleanFrameError(f"The folder for AI components is not available: {paths.components_dir()}",
                               "Reconnect that drive, or choose another folder.")
     if runtime.python != _python_tag():
@@ -269,7 +283,7 @@ def install(runtime_id: str, progress: Progress = lambda what, done, total: None
     if not fits(paths.components_dir(), runtime):
         raise CleanFrameError("The folder for AI components has a path that is too long for Windows.",
                               f"Choose a folder with a shorter path than\n{paths.components_dir()}")
-    site.mkdir(exist_ok=True)
+    site.mkdir(parents=True, exist_ok=True)
     (site / "installed.json").unlink(missing_ok=True)
     state = site / "progress.json"
     done: dict[str, list] = _read(state) or {}

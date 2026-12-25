@@ -1,0 +1,11 @@
+Source code of third-party parts in CleanFrame @VERSION@ for Windows
+
+The Windows app contains unchanged programs from other projects. Some are under the GNU GPL or LGPL, which give you the
+right to their source code. This archive contains it, as published by those projects, together with the build scripts
+and patches of the FFmpeg that comes with PyAV. sources.json lists where each file is from and its checksum.
+
+- FFmpeg, x264, x265 and the smaller codecs are separate DLL files in _internal\av.libs.
+- Qt and PySide6 are separate DLL files in _internal\PySide6 and _internal\shiboken6. You may replace them with your own
+  build of the same version.
+
+CleanFrame's own source code: https://github.com/Ralkero/CleanFrame

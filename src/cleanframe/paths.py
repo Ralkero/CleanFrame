@@ -121,19 +121,13 @@ def set_components_dir(path: Path | None) -> None:
     _set_storage("components", None if path is None or path == home() else path)
 
 
-def _component(name: str) -> Path:
-    path = components_dir() / name
-    if components_dir().is_dir():
-        path.mkdir(exist_ok=True)
-    return path
-
-
 def models_dir() -> Path:
-    return _component("models")
+    """Only exists once something is installed, like the next one."""
+    return components_dir() / "models"
 
 
 def runtime_dir() -> Path:
-    return _component("runtime")
+    return components_dir() / "runtime"
 
 
 def updates_dir() -> Path:

@@ -100,6 +100,30 @@ def test_paint_preview_undo_and_export(app, win, clip, tmp_path):
     assert len(a[1]) == len(b[1]) and len(b[0].audio) == len(a[0].audio)
 
 
+def test_switches_work_without_a_mouse(app, win):
+    """Screen readers change a switch directly, which is not a click."""
+    win.tool_buttons["rect"].toggle()
+    assert win.viewport.tool == "rect"
+    drag(app, win, (90, 180), (336, 225))
+    row = win.panel.areas.itemWidget(win.panel.areas.item(0))
+    for control, value in ((row.on, "enabled"), (row.eye, "visible"), (row.lock, "locked")):
+        before = getattr(win.document.layer, value)
+        control.toggle()
+        assert getattr(win.document.layer, value) is not before, value
+        control.toggle()
+        assert getattr(win.document.layer, value) is before, value
+
+
+def test_help_and_settings_without_a_video(app, monkeypatch, tmp_path):
+    monkeypatch.setenv("CLEANFRAME_HOME", str(tmp_path / "home"))
+    w = window.Window()
+    w.more_menu.aboutToShow.emit()
+    entries = {a.text(): a.isEnabled() for a in w.welcome_more.menu().actions() if a.text()}
+    assert entries["About CleanFrame…"] and entries["Check for updates…"] and entries["Storage…"]
+    assert not entries["Save project as…"]
+    w.close()
+
+
 def test_missing_steps_are_explained(app, win, messages, monkeypatch):
     win.preview_clip()
     win.export()

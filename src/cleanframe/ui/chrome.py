@@ -78,6 +78,9 @@ class Chrome(QMainWindow):
         self.recover_button.hide()
         box.addWidget(self.recover_button, alignment=Qt.AlignmentFlag.AlignCenter)
         box.addStretch()
+        self.welcome_more = button("More", "Setup, updates, storage and help")
+        box.addWidget(self.welcome_more, alignment=Qt.AlignmentFlag.AlignCenter)
+        box.addSpacing(8)
         self.hardware = label("Checking your graphics card…", "muted")
         self.hardware.setAlignment(Qt.AlignmentFlag.AlignCenter)
         box.addWidget(self.hardware)
@@ -130,6 +133,7 @@ class Chrome(QMainWindow):
         self.more_button = button("More", "Storage, setup, updates, masks as pictures, shortcuts and help")
         self.more_menu = QMenu(self)
         self.more_button.setMenu(self.more_menu)
+        self.welcome_more.setMenu(self.more_menu)
         row.addWidget(self.more_button)
         row.addWidget(self.export_button)
         return bar
@@ -155,7 +159,7 @@ class Chrome(QMainWindow):
         self.tool_buttons = {}
         for name, text, key in TOOLS:
             b = tool(name, text, f"{text} ({key})", True)
-            b.clicked.connect(lambda _=False, n=name: self.viewport.set_tool(n))
+            b.toggled.connect(lambda on, n=name: self.viewport.set_tool(n) if on else None)
             group.addButton(b)
             self.tool_buttons[name] = b
             row.addWidget(b)

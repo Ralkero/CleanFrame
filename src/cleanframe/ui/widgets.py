@@ -3,7 +3,16 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QFrame,
+    QLabel,
+    QPushButton,
+    QSizePolicy,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from . import theme
 
@@ -13,6 +22,15 @@ def label(text: str = "", name: str = "", wrap: bool = False) -> QLabel:
     out.setObjectName(name)
     out.setWordWrap(wrap)
     return out
+
+
+def set_quietly(control: QAbstractButton, on: bool) -> None:
+    """Show a state without reporting it as a choice of the user. Toggles listen to ``toggled`` rather than ``clicked``,
+    because screen readers and other assistive tools change them without a click."""
+    before = control.blockSignals(True)
+    control.setChecked(on)
+    control.blockSignals(before)
+    control.update()
 
 
 def link(text: str, url: str) -> str:

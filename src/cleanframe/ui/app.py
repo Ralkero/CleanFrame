@@ -8,7 +8,7 @@ import sys
 import traceback
 from logging.handlers import RotatingFileHandler
 
-from .. import __version__, paths
+from .. import __version__, about, paths
 
 FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 APP_ID = "Ralkero.CleanFrame"  # Also set on the shortcuts by the installer, so that Windows groups them together.
@@ -44,7 +44,8 @@ def _run(argv: list[str]) -> int:
     log.info("CleanFrame %s starting, %s", __version__, "packaged" if paths.frozen() else "from source")
     if sys.platform == "win32":
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
-        ctypes.windll.kernel32.CreateMutexW(None, False, MUTEX)  # Released when the process ends.
+        if about.kind() == "installed":
+            ctypes.windll.kernel32.CreateMutexW(None, False, MUTEX)  # Released when the process ends.
 
     from PySide6.QtWidgets import QApplication
 
