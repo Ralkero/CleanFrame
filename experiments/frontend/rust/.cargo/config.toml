@@ -1,0 +1,7 @@
+# Development files live in the git-ignored build folder; tools/setup.ps1 puts them there.
+[env]
+FFMPEG_DIR = { value = "../../../build/p14/ffmpeg", relative = true }
+LIBCLANG_PATH = { value = "../../../build/p14/tools/venv/Lib/site-packages/clang/native", relative = true }
+
+[build]
+target-dir = "../../../build/p14/target"
