@@ -5,7 +5,10 @@
 - **Linux, including CachyOS.** Dependencies resolve for it, and nothing in the code is known to be Windows-only, but it
   has never been run there.
 - Any graphics card other than the RX 9070 XT.
-- Videos longer than a few minutes, and a disk that fills up during a job. Both have code to handle them.
+- Videos longer than a few minutes. Matching results with a 6,190 frame project was measured, but not rendering one.
+- A disk that really fills up. The tests only pretend that it is full.
+- Moving the results folder to another physical drive.
+- Two CleanFrame windows working on the same project at the same time.
 - Real downloaded videos with burnt-in captions. Quality was measured on real footage with a caption added by a test
   tool, because that is the only way to know the true background.
 
@@ -31,6 +34,14 @@
 - **Dolby Vision** data is dropped on export, with a warning. Image subtitles cannot go into MP4; choose MKV.
 - Cancelling can take several seconds, because a running GPU step cannot be interrupted. After 12 s the engine is
   restarted; finished frames are kept.
+
+- **Finished results take up space until you clear them.** Nothing is deleted automatically. See More → Storage.
+- **Previews render a little more than you see**, up to one run of frames past each end, so that later previews join
+  without a seam. Overlapping frames are rendered and stored twice.
+- **The working resolution is chosen on an area's first preview**, from the graphics memory that is free then. If other
+  programs were using it, clear the area's results and preview again to have it chosen afresh.
+- **Areas that touch** are rendered again where both are active, once. Lock an area to prevent that; the other one is
+  then blended over it.
 
 ## Licence
 

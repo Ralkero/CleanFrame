@@ -33,6 +33,7 @@ class Found:
     coverage: list[tuple[int, int, int]] = field(default_factory=list)  # The same as (start, stop, level).
     by_area: dict[str, list[tuple[int, int, int]]] = field(default_factory=dict)
     error: str = ""
+    number: int = 0  # Which question this answers.
 
     def missing(self, start: int, stop: int) -> list[str]:
         """Names of the active areas that are not finished between these frames."""
@@ -59,6 +60,7 @@ class Results(QThread):
         self._shapes = ShapeCache()
         self.bad: set[Path] = set()
         self.busy = False
+        self.asked = 0
         self.start()
 
     def copy(self, project: Project) -> Project:
@@ -74,14 +76,17 @@ class Results(QThread):
         document.__dict__.update(doc.__dict__, layers=layers)
         return replace(project, document=document, previews=list(project.previews))
 
-    def ask(self, project: Project, autosave: Path | None = None) -> None:
-        """Look up results for a project, and keep a recovery copy of it at ``autosave``."""
+    def ask(self, project: Project, autosave: Path | None = None) -> int:
+        """Look up results for a project, and keep a recovery copy of it at ``autosave``. Returns the question's
+        number."""
         with self._wake:
             if autosave is None and self._question:
                 autosave = self._question[1]  # A copy that is still to be made must not be forgotten.
-            self._question = self.copy(project), autosave
+            self.asked += 1
+            self._question = self.copy(project), autosave, self.asked
             self.busy = True
             self._wake.notify_all()
+            return self.asked
 
     def close(self) -> None:
         with self._wake:
@@ -95,7 +100,7 @@ class Results(QThread):
                 self._wake.wait_for(lambda: self._question or self._quit)
                 if not self._question:
                     return
-                (project, autosave), self._question = self._question, None
+                (project, autosave, number), self._question = self._question, None
             try:
                 answer = self._look(project)
             except CleanFrameError as exc:
@@ -103,6 +108,7 @@ class Results(QThread):
             except OSError as exc:
                 log.warning("Results could not be read", exc_info=True)
                 answer = Found(error=f"Finished results could not be read.\n\n{exc}")
+            answer.number = number
             self.found.emit(answer)
             if autosave:
                 try:

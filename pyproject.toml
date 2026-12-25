@@ -1,6 +1,6 @@
 [project]
 name = "cleanframe"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local, AMD-friendly AI video inpainting: paint over something, get it removed."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

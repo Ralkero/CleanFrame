@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import deque
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import cv2
@@ -16,6 +18,7 @@ from ..media import FrameIndex, FrameReader, MediaInfo, YuvCodec
 from ..media.color import planes, to_display_rgb
 from ..pipeline.composite import Compositor
 
+AHEAD = 4  # Frames prepared before they are due. Each holds one full-size picture.
 PLAYBACK_WIDTH = 1600  # Larger video is shown reduced while it moves, and in full when it stops.
 
 
@@ -112,9 +115,9 @@ class Player(QThread):
             reader.close()
 
     def _show(self, reader: FrameReader, i: int) -> None:
-        self._send(i, reader.frame(i), None)
+        self._send(self._prepare(i, reader.frame(i), None))
 
-    def _send(self, i: int, frame, limit: int | None) -> None:
+    def _prepare(self, i: int, frame, limit: int | None) -> Shown:
         with self._wake:
             compositor = self._compositor
         rgb = to_display_rgb(frame)
@@ -128,31 +131,50 @@ class Player(QThread):
                     area = codec.crop_rgb(yuv, r.x, r.y, r.w, r.h)
                     copy[r.slices] = np.rint(area * 255).astype(np.uint8)
                 cleaned = _image(copy, limit)
+        return Shown(i, _image(rgb, limit), cleaned, done, pending)
+
+    def _send(self, shown: Shown) -> None:
         with self._wake:
             self._pending += 1
-        self.shown.emit(Shown(i, _image(rgb, limit), cleaned, done, pending))
+        self.shown.emit(shown)
 
     def _play(self, reader: FrameReader, start: int, stop: int, speed: float, loop: bool) -> None:
+        """Frames are prepared a few ahead on two threads, since blending 4K takes longer than one frame lasts."""
         index = reader.index
-        while True:
-            origin = time.perf_counter() - index.time(start) / speed
-            for i, frame in reader.frames(start, stop):
-                due = origin + index.time(i) / speed
-                late = time.perf_counter() - due
-                with self._wake:
-                    if self._request or self._quit:
+        ahead: deque[tuple[float, Future]] = deque()
+
+        def show_next() -> bool:
+            """False if something else was asked for meanwhile."""
+            due, ready = ahead.popleft()
+            shown = ready.result()
+            with self._wake:
+                if self._wake.wait_for(lambda: self._request or self._quit, max(0, due - time.perf_counter())):
+                    return False
+                busy = self._pending > 2
+            if not busy:
+                self._send(shown)
+            return True
+
+        with ThreadPoolExecutor(2) as pool:
+            while True:
+                origin = time.perf_counter() + AHEAD * 0.03 - index.time(start) / speed
+                for i, frame in reader.frames(start, stop):
+                    due = origin + index.time(i) / speed
+                    late = time.perf_counter() - due
+                    with self._wake:
+                        if self._request or self._quit:
+                            return
+                    if late > 0:  # Falling behind: skip drawing rather than slow the video down.
+                        if late > 1.0:  # Decoding itself cannot keep up; carry on from here instead of skipping all.
+                            origin += late
+                        continue
+                    ahead.append((due, pool.submit(self._prepare, i, frame, PLAYBACK_WIDTH)))
+                    if len(ahead) >= AHEAD and not show_next():
                         return
-                    busy = self._pending > 2
-                # Falling behind: skip drawing rather than slow the video down.
-                if busy or late > 0.04:
-                    if late > 1.0:  # Decoding itself cannot keep up; carry on from here instead of skipping all.
-                        origin += late
-                    continue
-                self._send(i, frame, PLAYBACK_WIDTH)
-                with self._wake:
-                    if self._wake.wait_for(lambda: self._request or self._quit, max(0, due - time.perf_counter())):
+                while ahead:
+                    if not show_next():
                         return
-            if not loop:
-                break
+                if not loop:
+                    break
         self._show(reader, stop - 1)
         self.stopped.emit()

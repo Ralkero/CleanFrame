@@ -4,6 +4,7 @@
 
 - **Phase 0:** research, hardware checks, architecture.
 - **Phase 1:** static masks over a time range, four engines, previews, export, projects.
+- **Phase 1.2:** areas that are rendered, kept and reused separately; per-area settings and locks; storage management.
 
 ## Next: Phase 2, text
 

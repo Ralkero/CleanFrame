@@ -24,7 +24,7 @@ from .plan import Rect, Window, reach
 from .resolve import Piece, Resolution, runs_of
 from .scenes import THUMB, difference
 from .shape import ShapeCache
-from .store import Library, check_space, set_aside
+from .store import Library, check_space, delete, set_aside
 
 log = logging.getLogger(__name__)
 
@@ -100,6 +100,9 @@ class Engines:
     def unload(self) -> None:
         for engine in self._all.values():
             engine.unload()
+
+
+TRIAL = 3  # Runs of a new recipe during which running out of memory still changes the run length.
 
 
 class _TooLong(Exception):
@@ -179,7 +182,7 @@ class Job:
                 old = before[id(p)] & here if not force else np.zeros_like(here)
                 s.frames_reused += int(np.count_nonzero(old))
                 s.frames_rendered += int(np.count_nonzero(here & ~old))
-            s.scale = min((self._scale(p, wanted) for p in pieces), default=1.0)
+            s.scale = min((self._scale(p, wanted) for p, windows in todo if windows), default=1.0)
         self.report("Rendering", 1.0)
         return s
 
@@ -311,22 +314,38 @@ class Job:
         engine.sizing(r.h, r.w, memory_budget(device, self.project.process.vram_limit_gb))
         if device == "cuda" and _first_use(engine, r):
             self.report("Tuning the graphics card for this picture size (first time only)", 0.0)
-        store = piece.store
+        store, trial = piece.store, 0
         if store.recipe() is None:
             if piece.temporal:
-                windows = self._fit(engine, piece, windows)
+                windows, trial = self._fit(engine, piece, windows), TRIAL
             self._save_recipe(piece)
         per_frame = piece.count * 3
         crops: dict[int, np.ndarray] = {}
         total, done = sum(w.stop - w.start for w in windows), 0
-        for window in windows:
+        for n_done, window in enumerate(windows):
             check_space(store.folder, per_frame * (window.stop - window.start))
             self.event(area=piece.area.id, busy=list(piece.span(window)))
             for i in [i for i in crops if not window.start <= i < window.stop]:
                 del crops[i]
             n = window.stop - window.start
-            result, scale = self._first or self._infer_window(
-                engine, piece, window, crops, piece.sizing["scale"], lambda f, d=done, n=n: report((d + f * n) / total))
+            self._strict = n_done < trial
+            try:
+                result, scale = self._first or self._infer_window(
+                    engine, piece, window, crops, piece.sizing["scale"],
+                    lambda f, d=done, n=n: report((d + f * n) / total))
+            except _TooLong:
+                # It fitted at first, but only just. Starting over with a shorter length costs a run or two; splitting
+                # every later run in half would cost far more, and give each less to work with.
+                for made in windows[:n_done]:
+                    for entry in store.entries()[0]:
+                        if entry.window == made:
+                            delete(entry.path)
+                    self.summary.log.remove([piece.area.id, made.start, made.stop])
+                windows = self._shorten(engine, piece, windows)
+                (store.folder / "recipe.json").unlink(missing_ok=True)
+                return self._run_piece(piece, windows, name, report)
+            finally:
+                self._strict = False
             self._first = None
             with self._timed("save"):
                 first, last = piece.span(window)
@@ -348,30 +367,32 @@ class Job:
         """Settle the run length of a new recipe by trying it. The estimate of what fits is sometimes too high, and
         a slightly shorter length is faster and better than splitting every run in two."""
         while True:
-            self._strict = True
             # The longest one decides; a scene cut may have made the first very short.
-            windows.sort(key=lambda w: (w.start - w.stop, w.start))
+            windows = sorted(windows, key=lambda w: (w.start - w.stop, w.start))
             windows[1:] = sorted(windows[1:])
+            self._strict = piece.sizing["window"] >= 32 or piece.sizing["scale"] > 0.35
             try:
                 self._first = self._infer_window(engine, piece, windows[0], {}, piece.sizing["scale"], lambda f: None)
                 return windows
             except _TooLong:
-                s = piece.sizing
-                if s["window"] >= 32:
-                    window = max(24, s["window"] * 4 // 5)
-                    piece.sizing = {**s, "window": window, "overlap": min(s["overlap"], window // 3)}
-                elif s["scale"] > 0.35:
-                    piece.sizing = {**s, "scale": round(s["scale"] - 0.05, 2)}
-                else:
-                    self._strict = False
-                    return windows
-                gc.collect()
-                engine.free_cache()
+                pass
             finally:
                 self._strict = False
-            found = {w for a, b in self.ranges for w in piece.windows(a, b, self.found.cuts)}
-            self.summary.runs_rendered += len(found) - len(windows)
-            windows = sorted(found)
+            windows = self._shorten(engine, piece, windows)
+
+    def _shorten(self, engine: Backend, piece: Piece, windows: list[Window]) -> list[Window]:
+        """Choose the next smaller size, and return the runs that this makes necessary."""
+        s = piece.sizing
+        if s["window"] >= 32:
+            window = max(24, s["window"] * 4 // 5)
+            piece.sizing = {**s, "window": window, "overlap": min(s["overlap"], window // 3)}
+        else:
+            piece.sizing = {**s, "scale": max(0.3, round(s["scale"] - 0.05, 2))}
+        gc.collect()
+        engine.free_cache()
+        found = sorted({w for a, b in self.ranges for w in piece.windows(a, b, self.found.cuts)})
+        self.summary.runs_rendered += len(found) - len(windows)
+        return found
 
     def _infer_window(self, engine: Backend, piece: Piece, window: Window, crops: dict[int, np.ndarray], scale: float,
                       tick: Callable[[float], None]) -> tuple[np.ndarray, float]:

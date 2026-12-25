@@ -114,6 +114,7 @@ class Window(Chrome):
         self.active_job: dict = {}  # What the running job covers: ranges, areas and the runs it is busy with.
         self.trouble: list[tuple[int, int]] = []  # Where the last job failed.
         self._report = ""  # What the last preview did, until something changes.
+        self._play_after = 0  # Start playing when this question about results has been answered.
         self.job = ""
         self.paused = False
         self._paused_at = 0.0
@@ -559,6 +560,7 @@ class Window(Chrome):
             self._status("There is no other preview in that direction.")
 
     def _stop_playing(self) -> None:
+        self._play_after = 0
         self.playing = False
         self.play_button.setIcon(theme.icon("play"))
 
@@ -749,7 +751,10 @@ class Window(Chrome):
         self.player.set_compositor(found.compositor)
         self._show_states()
         self._show_coverage()
-        if not self.playing:
+        if self._play_after and found.number >= self._play_after:
+            self._play_after = 0
+            self._play_from(self.position)
+        elif not self.playing:
             self.player.show_frame(self.position)
 
     def _damaged(self, path: str) -> None:
@@ -937,10 +942,10 @@ class Window(Chrome):
                 self.preview, self.position, self._dirty = here, here[0], True
             self.trouble = []
             self._check_results()
+            if not quick:  # Not before the new results are known, or the first frames would show the original.
+                self._play_after = self.results.asked
             self._report = self._preview_report(reply, quick)
             self._show_states()
-            if not quick:
-                self._play_from(self.position)
 
         self._begin("Preparing preview", ranges)
         self.engine.request("reconstruct", project=str(path), ranges=ranges, areas=areas, force=force, quick=quick,
@@ -963,7 +968,8 @@ class Window(Chrome):
             text += "It repeats so you can judge how steady it looks. Press C to compare with the original."
         if s["scale"] < 1:
             text += (f" The area is large, so it was rebuilt at {s['scale']:.0%} resolution to fit in memory "
-                     "and may look softer.")
+                     "and may look softer. If other programs were using the graphics card, close them, clear this "
+                     "area's results and preview again.")
         return text
 
     def _job_event(self, message: dict) -> None:

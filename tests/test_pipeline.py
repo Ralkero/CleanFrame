@@ -175,6 +175,31 @@ def test_running_out_of_memory_settles_on_a_length_that_fits(clip, make_project,
         run(project, info, index, Recorder(fail_above=0))
 
 
+def test_a_length_that_only_just_fits_is_given_up_early(clip, make_project, run):
+    project, info, index = make_project(clip, backend="propainter")
+
+    class Tight(Recorder):
+        """The first run fits, the second does not."""
+
+        attempts = 0
+
+        def inpaint(self, frames, masks, tick):
+            self.attempts += 1
+            if self.attempts == 2:
+                raise OutOfMemory("full")
+            return super().inpaint(frames, masks, tick)
+
+    backend = Tight(window=32, overlap=4)
+    job = run(project, info, index, backend)
+    piece = job.found.pieces[0]
+    assert piece.ready.all() and piece.sizing["window"] == 25 and piece.sizing["scale"] == 1
+    assert job.summary.failed_calls == 1 and [n for n, _ in backend.calls] == [
+        32, *(w.stop - w.start for w in piece.runs)]
+    stored = [e.window for e in piece.store.entries()[0]]
+    assert len(stored) == len(job.summary.log) == len(piece.runs), "nothing of the first try is left"
+    assert job.summary.runs_rendered == len(piece.runs)
+
+
 def test_running_out_of_memory_later_splits_runs_without_repeating_the_failure(clip, make_project, run):
     project, info, index = make_project(clip, backend="propainter")
     run(project, info, index, Recorder(window=24, overlap=4), (0, 1))

@@ -315,7 +315,8 @@ def test_a_second_area_leaves_the_first_ready_and_everything_survives_a_restart(
     settle(app, again)
     assert messages[-1][0] == "Clear results?" and "cannot be undone" in messages[-1][1]
     assert not again.found.areas[second.id].done and word(again, 0) == "Partly"
-    assert again.viewport.shown.done == [again.document.layers[0].id]
+    # While playing, a few frames that were prepared before may still pass.
+    until(app, lambda: again.viewport.shown.done == [again.document.layers[0].id], 1)
     again._dirty = False
     again.close()
 
@@ -529,3 +530,13 @@ def test_damage_is_reported_and_repaired(app, win):
     preview(app, win)
     assert word(win, 0) == "Rendered"
     assert win.timeline.level(20) == results.FULL
+
+
+def test_playback_after_a_preview_never_shows_the_original(app, win):
+    paint_caption(app, win)
+    seen = []
+    win.player.shown.connect(lambda x: seen.append((x.index, x.cleaned is not None)) if win.playing else None)
+    win.preview_clip()
+    until(app, lambda: len(seen) > 20)
+    assert all(cleaned for _, cleaned in seen), seen
+    assert [i for i, _ in seen] == sorted(i for i, _ in seen), "frames came out of order"
