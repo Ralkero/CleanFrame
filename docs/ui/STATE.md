@@ -27,7 +27,7 @@ AI. **No person has used the new window on a physical screen yet.**
 | By keyboard only | every control can be reached in both directions, has a name and shows the focus |
 | Contrast | 4.5 : 1 or more for all text |
 | Packaged preview | content check and 15 tests, among them the zip, a read-only folder and working without a network; the self-test ran all three models on the RX 9070 XT |
-| GitHub, without a graphics card | see the checks of the branch |
+| GitHub, without a graphics card | passed: tests of the source code, building and testing the app, and using it in a Windows without Python or anything else |
 
 ### Faults that were found on the way
 
@@ -44,7 +44,7 @@ They are fixed, and each has a test now:
 
 - A person at a real screen, two screens with different scaling, dropping a file from the Explorer, touch and pens.
 - Speech output. Names, roles and states of the controls were read as a screen reader gets them.
-- Graphics cards other than an RX 9070 XT, and Windows' software renderer.
+- Graphics cards other than an RX 9070 XT. With Windows' software renderer, only the drawing was checked, not the speed.
 - Linux. The new window has no parts that only work on Windows, but it has never been started there.
 - A graphics driver that restarts while the window is open.
 - Cold starts, with nothing in Windows' file cache.
