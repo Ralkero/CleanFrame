@@ -315,6 +315,25 @@ class Tests:
             check(len(frames_a) == len(frames_b) and (a.width, a.height) == (b.width, b.height), f"{encoder}: {b}")
             check(sound(self.clip) and sound(self.clip) == sound(out), f"{encoder}: the sound was changed")
 
+    def test_sound_first(self) -> None:
+        """Videos that store the sound before the pictures keep their last frames."""
+        w = self.world()
+        swapped, out = w.root / "sound first.mp4", w.root / "out.mp4"
+        with av.open(str(self.clip)) as source, av.open(str(swapped), "w") as target:
+            order = (source.streams.audio[0], source.streams.video[0])
+            tracks = {s.index: target.add_stream_from_template(s) for s in order}
+            for packet in source.demux():
+                if packet.size:
+                    packet.stream = tracks[packet.stream.index]
+                    target.mux(packet)
+        with av.open(str(swapped)) as video:
+            check([s.type for s in video.streams] == ["audio", "video"], "the test video is not as it should be")
+        done = w.run(self.app / "CleanFrameWorker.exe", "clean", swapped, out, "--rect", "90,175,250,55",
+                     "--engine", "opencv", "--encoder", "libx264")
+        check(done.returncode == 0 and out.is_file(), f"{done.stdout[-500:]} {done.stderr[-1500:]}")
+        before, after = len(probe(swapped)[1]), len(probe(out)[1])
+        check(before == after == 50, f"{after} of {before} frames were exported")
+
     def test_window(self) -> None:
         """Opens a video given as argument, runs one worker, closes without leaving anything."""
         w = self.world()
