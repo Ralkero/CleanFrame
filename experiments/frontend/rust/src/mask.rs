@@ -370,6 +370,18 @@ impl Document {
         self.painted(area, protect, erase)
     }
 
+    /// Replaces the paint of the selected area.
+    pub fn put(&mut self, paint: Vec<u8>) {
+        self.checkpoint("Paint");
+        let stamp = self.stamp();
+        let (w, h) = (self.w, self.h);
+        let a = self.area_mut();
+        a.paint = paint;
+        a.stamp = stamp;
+        a.bounds = Rect { x: 0, y: 0, w, h };
+        a.tighten(w);
+    }
+
     pub fn clear(&mut self) {
         self.checkpoint("Clear paint");
         let stamp = self.stamp();

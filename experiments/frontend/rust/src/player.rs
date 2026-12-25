@@ -39,8 +39,8 @@ pub struct Range {
 enum Ask {
     Open(Arc<Info>),
     Seek(usize),
-    /// From a frame on, repeating a range if there is one.
-    Play { from: usize, speed: f64, repeat: Option<Range> },
+    /// Ranges one after another, from a frame in one of them, and all of it again if wanted.
+    Play { from: usize, speed: f64, list: Vec<Range>, again: bool },
 }
 
 #[derive(Default)]
@@ -113,9 +113,9 @@ impl Player {
         self.ask(Ask::Seek(i))
     }
 
-    pub fn play(&mut self, from: usize, speed: f64, repeat: Option<Range>) -> u64 {
+    pub fn play(&mut self, from: usize, speed: f64, list: Vec<Range>, again: bool) -> u64 {
         self.stats = Stats::default();
-        self.ask(Ask::Play { from, speed, repeat })
+        self.ask(Ask::Play { from, speed, list, again })
     }
 
     pub fn playing(&self) -> bool {
@@ -219,7 +219,9 @@ impl Work {
             let Some((info, reader)) = &mut open else { continue };
             let done = match ask {
                 Some(Ask::Seek(i)) => self.seek(reader, i.min(info.len() - 1), number),
-                Some(Ask::Play { from, speed, repeat }) => self.play(info, reader, from, speed, repeat, number),
+                Some(Ask::Play { from, speed, list, again }) => {
+                    self.play(info, reader, (from, speed), (&list, again), number)
+                }
                 _ => Ok(()),
             };
             if let Err(e) = done {
@@ -312,10 +314,11 @@ impl Work {
         Ok(Shown { index: frame.index, slot: self.slots[k].clone(), cleaned: !patches.is_empty(), frame, pending, due, ask })
     }
 
-    fn play(&mut self, info: &Info, reader: &mut Reader, from: usize, speed: f64, repeat: Option<Range>, number: u64)
-            -> Result<(), String> {
+    fn play(&mut self, info: &Info, reader: &mut Reader, (from, speed): (usize, f64), (list, again): (&[Range], bool),
+            number: u64) -> Result<(), String> {
         let (mut at, mut offset) = (from, -info.time(from));
-        let stop = repeat.map_or(info.len(), |r| r.stop);
+        let mut part = list.iter().position(|r| r.start <= from && from < r.stop).unwrap_or(0);
+        let mut stop = list.get(part).map_or(info.len(), |r| r.stop);
         let mut waiting: VecDeque<(Arc<Frame>, Option<Ticket>, f64)> = VecDeque::new();
         loop {
             // Ask for results a little ahead, so that the service works while the next frame is decoded.
@@ -356,9 +359,10 @@ impl Work {
                 }
                 let ticket = self.ticket(f.index);
                 waiting.push_back((f, ticket, due));
-                if at >= stop && let Some(r) = repeat {
-                    offset += info.time(r.stop) - info.time(r.start);
-                    at = r.start;
+                if at >= stop && (again || part + 1 < list.len()) && !list.is_empty() {
+                    part = (part + 1) % list.len();
+                    offset += info.time(stop) - info.time(list[part].start);
+                    (at, stop) = (list[part].start, list[part].stop);
                 }
             }
             let Some((frame, ticket, due)) = waiting.pop_front() else {

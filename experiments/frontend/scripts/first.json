@@ -1,0 +1,20 @@
+[
+ {"shot": "welcome.png"},
+ {"open": "{media}/1080p24.mp4"},
+ {"wait": "thumbs", "max": 30},
+ {"shot": "opened.png"},
+ {"set": {"frame": 125, "brush": 26}},
+ {"wait": "shown"},
+ {"drag": [{"video": [300, 900]}, {"video": [900, 900]}, {"video": [900, 960]}], "steps": 20},
+ {"wait": 300},
+ {"wait": "looked"},
+ {"expect": {"painted": [1000, null], "frame": 125, "dialog": false}},
+ {"shot": "painted.png"},
+ {"key": "Ctrl+Z"},
+ {"expect": {"painted": 0}},
+ {"key": "Space"},
+ {"wait": 2000},
+ {"expect": {"playing": true, "dropped": 0}},
+ {"key": "Space"},
+ {"expect": {"playing": false}}
+]

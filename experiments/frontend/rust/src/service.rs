@@ -289,6 +289,7 @@ pub struct Ticket {
     look: Arc<Look>,
     slot: usize,
     reply: Receiver<Value>,
+    answered: bool,
 }
 
 impl Ticket {
@@ -300,12 +301,13 @@ impl Ticket {
         }
         let slot = free.pop().unwrap_or(0);
         drop(free);
-        Self { reply: link.ask("pixels", json!({"look": look.number, "frame": frame, "slot": slot})), look: look.clone(), slot }
+        Self { reply: link.ask("pixels", json!({"look": look.number, "frame": frame, "slot": slot})), look: look.clone(), slot, answered: false }
     }
 
     /// Calls `each` with the region and its pixels. Returns the ids of areas that have nothing here.
-    pub fn take(self, mut each: impl FnMut(&str, &Region, &[u8])) -> Option<Vec<String>> {
+    pub fn take(mut self, mut each: impl FnMut(&str, &Region, &[u8])) -> Option<Vec<String>> {
         let v = self.reply.recv_timeout(std::time::Duration::from_secs(5)).ok()?;
+        self.answered = true;
         if v["event"] != "done" {
             return None;
         }
@@ -321,9 +323,9 @@ impl Ticket {
 
 impl Drop for Ticket {
     fn drop(&mut self) {
-        // An unanswered request may still be written to, so its slot is only given back once there is a reply.
-        if self.reply.is_empty() && self.reply.recv_timeout(std::time::Duration::from_secs(5)).is_err() {
-            // Answered already and taken, or the service is gone.
+        // The service may still write into the slot of an unanswered request, so it is only given back with the reply.
+        if !self.answered {
+            _ = self.reply.recv_timeout(std::time::Duration::from_secs(5));
         }
         self.look.free.lock().unwrap().push(self.slot);
         self.look.freed.notify_one();
