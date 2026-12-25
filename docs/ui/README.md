@@ -34,7 +34,7 @@ be the usual one is not decided yet.**
 
 ## Pictures
 
-Taken in the window itself, with generated footage and real results from an RX 9070 XT.
+Taken in the window itself, with generated footage and real results from an RX 9070 XT. All of them: [PICTURES.md](PICTURES.md).
 
 | | |
 |---|---|

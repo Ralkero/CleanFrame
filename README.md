@@ -12,6 +12,9 @@ is typical for places that no frame ever showed.
 
 > **Beta.** It works, but it has only been tested on a few computers. Keep your originals. CleanFrame never changes them.
 
+> **A new window is being tried out**, with a timeline, precise masks and a queue. It is not in a release yet.
+> [Pictures and how to start it](docs/ui/README.md).
+
 ## Install
 
 **[Download the newest version](https://github.com/Ralkero/CleanFrame/releases)** for Windows 10 or 11, 64-bit:

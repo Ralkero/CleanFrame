@@ -40,7 +40,27 @@ two prototypes of phase 1.4A, and the new window. All were measured again on the
 
 ## Other times
 
-@@OTHER@@
+| | Classic | New |
+|---|---|---|
+| Closing with a 4K video open | 0.24 and 0.25 s | 0.29 and 0.29 s |
+| Closing right after the start, while the AI engine is loading | not measured | 3.1 s in the background, after the window has gone |
+| Packaged app: window visible, first / second start | 1.06 / 0.98 s | 2.55 / 1.31 s |
+| Packaged app: size on disk / as a zip | 256 / 103 MB (0.3.0-beta.1) | 297 / 119 MB, with both windows |
+
+In the new window, with 4K at 24 fps and real AI (`tools/acceptance.py`, two complete runs):
+
+| | |
+|---|---|
+| Ten seconds with ProPainter, 241 frames, caches empty | 279 to 280 s, more than a minute of it for loading and for the card's preparations |
+| Second area with STTN, the first one reused | 82 s |
+| Export of 480 frames in H.264, everything finished | 17.3 and 17.6 s |
+| Export with 128 frames still to be made | 46 and 47 s |
+| Going to another frame while the AI works | median 2 and 3 ms, worst 171 and 190 |
+
+The AI and the export run in the same worker for both windows, so neither changes their speed.
+
+**Memory over time.** Sixteen videos opened one after another, played and searched: the same 4K video had 825, 878, 889 and 888 MB
+in the four rounds, a 1080p video 446, 483, 488 and 499.
 
 ## All figures
 

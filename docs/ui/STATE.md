@@ -1,6 +1,7 @@
 # State of phase 1.4B
 
-@@INTRO@@
+25 December 2026, branch `phase-1.4b`, version 0.4.0-preview.1. It started from `phase-1.4-ui`, which holds the audit and the prototypes of
+phase 1.4A. Nothing is merged or released, and the classic window is still the usual one.
 
 | Milestone | State |
 |---|---|
@@ -17,7 +18,27 @@
 All of it was done by programs, on a desktop that nobody sees: real windows, real mouse and key messages, real drawing on the graphics card, real
 AI. **No person has used the new window on a physical screen yet.**
 
-@@TESTS@@
+| | Result |
+|---|---|
+| All automatic tests, `tools/test.py` | 340 passed, none skipped |
+| Whole project at 4K, 27 steps, ProPainter, STTN and LaMa on the RX 9070 XT, `tools/acceptance.py` | all passed, in a complete run from an empty data folder |
+| Every pixel of the drawn window, on the graphics card and with Windows' software renderer | as calculated; the old fault, put back on purpose, is noticed |
+| 1280 × 720 to 3840 × 2160 at 100, 125, 150, 175, 200 and 250 % | nothing overlaps or is out of reach; a brush of one pixel paints that pixel. Windows below 840 × 430 units were left out |
+| By keyboard only | every control can be reached in both directions, has a name and shows the focus |
+| Contrast | 4.5 : 1 or more for all text |
+| Packaged preview | content check and 15 tests, among them the zip, a read-only folder and working without a network; the self-test ran all three models on the RX 9070 XT |
+| GitHub, without a graphics card | see the checks of the branch |
+
+### Faults that were found on the way
+
+They are fixed, and each has a test now:
+
+- No key worked while the queue was open.
+- Paint on a finished area was not visible until the mouse button was released.
+- After switching to "Original", the masks came back only with the next frame.
+- Masks of areas that are not active at a frame were drawn on it.
+- The time left could say nine hours at the start of a five-minute job.
+- An old picture stayed on screen after a result changed (in the prototype).
 
 ### Not tested
 

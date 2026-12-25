@@ -36,7 +36,9 @@
 - **Waiting jobs are not kept** when the program ends. Finished parts of them are.
 - **Pictures in the timeline show the original**, not the cleaned version.
 - **Projects with protection, markers or a loop range** cannot be opened by CleanFrame 0.3.0-beta.1 or older.
-- **On screens with less than about 460 units of height** (1280 × 720 at 150 %), the timeline shows no pictures.
+- **On screens with less than about 460 units of height** (1280 × 720 at 150 %), the timeline shows no pictures. Below 840 × 430 units, such as
+  1920 × 1080 at 250 %, the window does not fit.
+- **It opens 0.2 s later than the classic one, and needs more memory**: 60 to 185 MB, and 80 to 125 MB on the graphics card.
 - **Do not open the same project in two windows at once**, also not in an installed CleanFrame and the preview: the last one to save wins.
 
 ## Limits
