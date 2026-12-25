@@ -1,0 +1,11 @@
+module ui
+singleton Theme 1.0 Theme.qml
+IconButton 1.0 IconButton.qml
+TextButton 1.0 TextButton.qml
+Track 1.0 Track.qml
+Field 1.0 Field.qml
+Words 1.0 Words.qml
+Icon 1.0 Icon.qml
+Timeline 1.0 Timeline.qml
+Inspector 1.0 Inspector.qml
+Viewport 1.0 Viewport.qml

@@ -47,6 +47,11 @@ impl eframe::App for App {
         }
     }
 
+    /// Only the window's place is remembered this way. The layout has its own settings.
+    fn persist_egui_memory(&self) -> bool {
+        false
+    }
+
     fn on_exit(&mut self) {
         self.studio.close();
     }
@@ -101,7 +106,7 @@ fn main() {
             .with_inner_size(size).with_min_inner_size([960.0, 600.0]),
         wgpu_options: egui_wgpu::WgpuConfiguration { wgpu_setup: egui_wgpu::WgpuSetup::CreateNew(setup), ..Default::default() },
         persist_window: script.is_none(),
-        persistence_path: script.is_none().then(|| data.join("window.ron")),
+        persistence_path: Some(data.join("window.ron")),
         ..Default::default()
     };
     let automatic = script.is_some();
