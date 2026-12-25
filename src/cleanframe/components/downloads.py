@@ -9,17 +9,12 @@ from __future__ import annotations
 import contextlib
 import errno
 import hashlib
-import http.client
 import shutil
-import ssl
 import time
 import urllib.error
-import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
-
-import truststore
 
 from ..errors import CleanFrameError
 
@@ -30,7 +25,15 @@ Tick = Callable[[int], None]
 CHUNK = 1 << 20
 ATTEMPTS = 5  # In a row without receiving anything.
 TIMEOUT = 30
-TROUBLE = (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError, ssl.SSLError)
+
+
+def trouble() -> tuple[type[Exception], ...]:
+    """What can go wrong with a connection. Python's network modules take a tenth of a second to load, so that waits
+    until something is really downloaded."""
+    import http.client
+    import ssl
+
+    return urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError, ssl.SSLError
 
 
 class DownloadError(CleanFrameError):
@@ -40,6 +43,11 @@ class DownloadError(CleanFrameError):
 def open_url(url: str, headers: dict[str, str] | None = None, timeout: float = TIMEOUT):
     """HTTPS checked by Windows itself, which can fetch root certificates that a new computer does not have yet.
     Plain HTTP is only allowed from this computer, for tests."""
+    import ssl
+    import urllib.request
+
+    import truststore
+
     parts = urlsplit(url)
     if parts.scheme != "https" and parts.hostname not in ("127.0.0.1", "localhost"):
         raise DownloadError("CleanFrame only downloads over a secure connection.", url)
@@ -125,7 +133,7 @@ def _fetch(url: str, target: Path, size: int, sha256: str, tick: Tick) -> None:
                                     f"A newer version of CleanFrame may know the new place.\n\n{url}\nHTTP {exc.code}"
                                     ) from exc
             last = f"HTTP {exc.code}"
-        except TROUBLE as exc:
+        except trouble() as exc:
             last = str(getattr(exc, "reason", "") or exc) or type(exc).__name__
         if have >= size:
             break

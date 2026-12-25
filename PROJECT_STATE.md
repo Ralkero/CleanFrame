@@ -2,10 +2,15 @@
 
 For whoever picks this up next, person or AI. Read this, then ARCHITECTURE.md and KNOWN_ISSUES.md.
 
-**As of 24 December 2026: Phases 0, 1, 1.2 and 1.3 are done.** 0.1.0 is on `main` and published at
+**As of 25 December 2026: Phases 0, 1, 1.2, 1.3 and 1.4 are done, and one decision is open: should the new window become the
+usual one?** 0.1.0 is on `main` and published at
 <https://github.com/Ralkero/CleanFrame>. Phase 1.2 (finished areas stay finished) and 1.3 (Windows app, installer, setup,
 releases) are on the branch `phase-1.3`, pushed but not merged. `0.3.0-beta.1` is ready to be tagged; nobody has tagged or
 published it. RELEASING.md has the steps.
+
+Phase 1.4 is on `phase-1.4-ui` (audit and two prototypes) and `phase-1.4b` (the new window, 0.4.0-preview.1), which contains all branches
+before it. Pushed, not merged, not released. The classic window is still the usual one. Start with
+[docs/ui/README.md](docs/ui/README.md); what was tested and how is in [docs/ui/STATE.md](docs/ui/STATE.md).
 
 ## Goal
 
@@ -25,6 +30,7 @@ time. AMD GPUs come first: an RX 9070 XT, on Windows 11 and CachyOS. No cloud, n
 | Timing, audio, subtitles, chapters, HDR10, rotation kept | `tests/test_media.py` |
 | AMD H.264 and H.265 encoding, 8 and 10 bit | `test_gpu_encoders` |
 | Resume, cancel, pause, worker crash, running out of GPU memory | `test_pipeline.py`, `test_worker.py`, `test_ui.py`, `test_gpu.py` |
+| The new window: everything the classic one can do, and more | `test_quick.py`, `test_access.py`, `test_graphics.py`, `tools/acceptance.py` with real AI at 4K |
 | Installer, portable version, update, removal, on paths with spaces and foreign letters | `packaging/test_app.py`, here and on GitHub |
 | Setup with real downloads, stopped and continued; repair of damaged engines and models | By a program operating the packaged app, 24 December 2026 |
 | Installing and using it without Python, Git or Visual C++ libraries | GitHub workflow, in a bare Windows container, AI on the processor |
@@ -33,12 +39,15 @@ time. AMD GPUs come first: an RX 9070 XT, on Windows 11 and CachyOS. No cloud, n
 Every test of 0.3 with its gaps: `docs/test-report-0.3.0-beta.1.md`.
 
 **Not checked:** see the first part of KNOWN_ISSUES.md. Most important: other graphics cards, Windows 10, Linux, and a person
-using the 0.3 windows on a real screen.
+using the 0.3 and 0.4 windows on a real screen.
 
 ## Decisions to keep
 
 - PyTorch for ROCm from AMD's own index, one code base for Windows and Linux. ONNX/DirectML lacks operators ProPainter needs.
 - Inference in its own process; the window never imports PyTorch.
+- Two windows, one set of rules: what both do alike is in `desk/`. The classic one stays for at least one release after a switch.
+- The new window is Qt Quick inside the Python program, drawn on one thread. Rust was tried and was not enough better.
+- What the screen shows as the mask comes from the function that makes the mask.
 - Every area is reconstructed from the original on its own; never from another area's repair.
 - Runs of frames lie on a fixed grid, so results never depend on where a preview starts.
 - Finished results are never deleted automatically.
@@ -56,7 +65,13 @@ using the 0.3 windows on a real screen.
 Feedback from people with other computers, a signature (SignPath, see RELEASING.md), and an answer to the open questions in
 THIRD_PARTY_LICENSES.md.
 
-## Next: Phase 2, text detection
+## Next: the new window
+
+1. A person uses it for real work. The findings decide what is fixed before anything else.
+2. The user decides about the switch: [docs/ui/FRONTEND_MIGRATION_PLAN.md](docs/ui/FRONTEND_MIGRATION_PLAN.md).
+3. Sound during playback, the largest gap in both windows.
+
+## Then: Phase 2, text detection
 
 1. Run the tests on CachyOS and fix what breaks.
 2. Add a detector interface next to `backends/`, starting with RapidOCR's detection model.

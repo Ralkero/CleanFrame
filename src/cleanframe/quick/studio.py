@@ -91,6 +91,7 @@ class Studio(QObject):
         self.encoders: list[str] | None = None
         self.releases: list | None = None
         self.new_version = ""
+        self._rescue: bool | None = None  # Is there unsaved work to recover? Looked up when it is asked for.
         self._loader: Loader | None = None
         self._reading: Reading | None = None
         self._ready: dict[str, bool] = {}
@@ -303,6 +304,7 @@ class Studio(QObject):
         if self.session:
             self.session.close()
             self.session = None
+        self._rescue = None
         self._notices = []
         self.noticesChanged.emit()
         self.opened.emit()
@@ -719,11 +721,17 @@ class Studio(QObject):
                 "size": f"{w} × {h}", "rate": f"{rate}{' VFR' if self.index.is_variable else ''}",
                 "more": "\n".join(about), "devices": ["auto", *devices], "limits": dict(self.limits)}
 
+    def look_for_rescue(self) -> None:
+        self._rescue = None
+        self.told.emit()
+
     def _app(self) -> dict:
         text, tip, kind = self._hardware
+        if self.info is None and self._rescue is None:
+            self._rescue = bool(recoverable())
         return {"version": __version__, "hardware": text, "hardwareTip": tip, "hardwareKind": kind,
                 "loading": Path(self._loader.path).name if self._loader else "", "dirty": self._dirty,
-                "recoverable": bool(recoverable()) if self.info is None else False,
+                "recoverable": bool(self._rescue) and self.info is None,
                 "setup": runtimes.managed() and not runtimes.ready(), "update": self.new_version}
 
     media = Property("QVariantMap", _media, notify=opened)

@@ -147,7 +147,7 @@ def check(api: str = API, now: float | None = None) -> list[Release]:
             _remember(wait=now + seconds)
             raise _busy(seconds) from exc
         raise UpdateError("GitHub could not answer just now.", f"HTTP {exc.code}. Try again later.") from exc
-    except downloads.TROUBLE as exc:
+    except downloads.trouble() as exc:
         raise UpdateError("New versions could not be looked up.", "Check your internet connection. Everything else in "
                                                                   "CleanFrame works without one.") from exc
     except ValueError as exc:

@@ -140,6 +140,26 @@ def test_a_mask_drawn_in_pieces_equals_one_drawn_at_once():
     assert np.array_equal(marks.data, whole.data) and not marks.data[..., PAINT].any()
 
 
+@pytest.mark.parametrize("settings", [*SETTINGS, RefineSettings(40, 30)])
+def test_large_masks_are_made_in_tiles_without_a_seam(settings):
+    doc = MaskDocument(1300, 900, 10)
+    doc.stroke([(30, 40), (700, 520), (1290, 890)], 21)
+    doc.stroke([(200, 0), (256, 600)], 9, protect=True)
+    doc.polygon([(500, 250), (780, 256), (768, 700)])
+    doc.defaults = AreaSettings(expand=settings.expand, feather=settings.feather)
+    marks, kept = Marks(), doc.layer.protect > 127
+    marks.update(doc)
+    paint = doc.layer.bitmap > 127
+    made = refined(paint, settings, kept)  # In one piece.
+    assert np.array_equal(marks.data[..., PAINT] > 0, paint)
+    assert np.array_equal(marks.data[..., CORE] > 0, made.core)
+    assert np.array_equal(marks.data[..., ALPHA], np.ceil(made.alpha * 255))
+    assert np.array_equal(marks.data[..., FLAG] == PROTECTED, kept)
+    assert marks.counts(doc) == {
+        "paint": paint.sum(), "expansion": (made.core & ~paint).sum(), "feather": (made.hole & ~made.core).sum(),
+        "protected": kept.sum(), "kept": (kept & paint).sum()}
+
+
 def test_protection_wins_over_paint_growth_and_blending():
     doc = some_paint()
     before = make_shape(doc.layer.bitmap, AreaSettings(), 1.0)

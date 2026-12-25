@@ -42,7 +42,7 @@ def shot(name: str, size: tuple[int, int] = (1440, 900)):
 
 @shot("welcome")
 def welcome(d) -> None:
-    d.s.recent.add(str(A.project.with_name("The Quiet Hill.mp4")))
+    d.s.recent.note(str(A.project.with_name("The Quiet Hill.mp4")), d.s.info.path)
     d.s.close_file()
 
 

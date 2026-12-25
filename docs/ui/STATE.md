@@ -1,39 +1,47 @@
-# State of phase 1.4A
+# State of phase 1.4B
 
-25 December 2026, branch `phase-1.4-ui`, started from the state of 0.3.0-beta.1. Nothing is merged or released.
+@@INTRO@@
 
 | Milestone | State |
 |---|---|
-| Audit of the present window | done: [UI_UX_AUDIT.md](UI_UX_AUDIT.md) |
-| Research on tools and frameworks | done: [FRONTEND_EVALUATION.md](FRONTEND_EVALUATION.md) |
-| Rust prototype with real AI | done |
-| Qt Quick prototype with real AI | done, smaller |
-| Slint trial | done: video, timeline and measurement only |
-| Comparison of all three windows | done: [FRONTEND_BENCHMARKS.md](FRONTEND_BENCHMARKS.md) |
-| Display sizes, scales, names for screen readers | done on one simulated screen |
-| Migration plan | done: [FRONTEND_MIGRATION_PLAN.md](FRONTEND_MIGRATION_PLAN.md) |
-| Decision which way to go | **open, the user's** |
+| Shared corrections: exact brush, masks as they are used, protection, playback | done, in both windows |
+| New window: picture, areas, masks, preview, export, projects | done |
+| Timeline: film, zoom to frames, tracks, markers, loop | done |
+| Queue, comparison, recent files, search, workspaces | done |
+| Finished 4K areas without skipped frames | done |
+| Windows preview build | done, as a folder and a zip |
+| Which window is the usual one | **open, the user's decision** |
+
+## What was tested, and how
+
+All of it was done by programs, on a desktop that nobody sees: real windows, real mouse and key messages, real drawing on the graphics card, real
+AI. **No person has used the new window on a physical screen yet.**
+
+@@TESTS@@
+
+### Not tested
+
+- A person at a real screen, two screens with different scaling, dropping a file from the Explorer, touch and pens.
+- Speech output. Names, roles and states of the controls were read as a screen reader gets them.
+- Graphics cards other than an RX 9070 XT, and Windows' software renderer.
+- Linux. The new window has no parts that only work on Windows, but it has never been started there.
+- A graphics driver that restarts while the window is open.
+- Cold starts, with nothing in Windows' file cache.
+
+## Findings of phase 1.4A
+
+All seven for the classic window are solved, and 19 of 21 in the new one: see the table in [UI_UX_AUDIT.md](UI_UX_AUDIT.md). Open are sound
+and exporting a range. The fault with old pictures on screen, found in the prototype, is tested by comparing every pixel.
 
 ## Where to continue
 
-1. Decide between Qt Quick (recommended) and Rust.
-2. Step B1 of the plan: seven small improvements of the present window. They are right in either case.
-3. Then step B2, or the first Rust step.
-
-## Not done, on purpose or because it was not possible here
-
-- Linux, Intel and NVIDIA cards, two screens with different scales, real speech output: not tested.
-- Cold starts: not measured.
-- Sound: planned, not built. See [FRONTEND_ARCHITECTURE.md](FRONTEND_ARCHITECTURE.md#playback-and-sound).
-- Neither prototype has a recovery copy of unsaved work. **Do not use them for work that would be missed.**
-- The Rust window does not recover when the graphics driver restarts.
+1. Use the new window for real work, and write down what gets in the way.
+2. Decide about the switch: [FRONTEND_MIGRATION_PLAN.md](FRONTEND_MIGRATION_PLAN.md).
+3. Sound, then the installer with both windows, then CachyOS.
 
 ## For whoever works on this next
 
-- `src/cleanframe` was not changed. Everything new is in `experiments/frontend` and `docs/ui`.
-- All tests: `pwsh experiments/frontend/tools/check.ps1`, about three minutes. Test windows open on a desktop of their own.
-- `experiments/frontend/tools/compat.py` and `together.py` check that projects and results travel between the programs, and that today's
-  dialogs work with Qt Quick. `names.ps1` reads both windows as a screen reader does.
-- Build products, test footage and measurements are in `build/p14`, which git ignores.
-- Ending a Qt program with `os._exit` while its threads work can crash. The test tools therefore end themselves through
-  Windows; the program itself ends normally.
+- Rules that both windows share belong in `src/cleanframe/desk`, never in one of the windows.
+- A new action goes into `quick/commands.py`. It then has a key, a tooltip, a place in the search and a reason when it is not possible.
+- After a change to a shader run `tools/shaders.py`, and `tools/check_pixels.py`.
+- `tools/hidden_desktop.py` for everything that opens windows. See [DEVELOPMENT.md](../../DEVELOPMENT.md).

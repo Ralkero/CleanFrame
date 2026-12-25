@@ -41,7 +41,7 @@ view "Blend mask" shows the same in black and white.
 
 ## Icons
 
-[Lucide](https://lucide.dev), ISC licence, as a font in `src/cleanframe/quick/assets`, only with the icons in use. The licence text is beside it. No emoji
+[Lucide](https://lucide.dev), ISC licence, as an unchanged font in `src/cleanframe/quick/assets`. `icons.json` names the ones in use. The licence text is beside it. No emoji
 anywhere. An icon without words always has a tooltip with its name and its key, and the same name for screen readers.
 
 ## Controls

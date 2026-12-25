@@ -111,7 +111,7 @@ class Dialogs:
         dialog = RecoverDialog(None)
         if self.run(dialog) and dialog.chosen:
             self.s.open(str(dialog.chosen.file))
-        self.s.told.emit()
+        self.s.look_for_rescue()
 
     def save_mask(self) -> None:
         import cv2

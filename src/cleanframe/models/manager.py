@@ -105,7 +105,7 @@ def install(model_id: str, progress: Progress = lambda what, done, total: None) 
         if spec.source:
             try:
                 _fetch_source(spec.source, root)
-            except downloads.TROUBLE as exc:
+            except downloads.trouble() as exc:
                 raise CleanFrameError(f"{spec.name} could not be downloaded.", "Check your internet connection and try "
                                       f"again. It continues where it stopped.\n\nDetails: {exc}") from exc
         (root / "installed.json").write_text(json.dumps(_marker(spec), indent=1), "utf-8")

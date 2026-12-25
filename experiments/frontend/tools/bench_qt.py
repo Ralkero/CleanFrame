@@ -3,6 +3,7 @@
     python bench_qt.py widgets|quick|new STEPS.json VIDEO [--ai]      (started by bench.py)
 """
 
+import functools
 import ctypes
 import json
 import math
@@ -252,6 +253,10 @@ class Quick:
 class New(Quick):
     """The production window in src/cleanframe/quick."""
 
+    # Searching for them takes a while, so not before the first picture.
+    view = functools.cached_property(lambda self: self.find("picture"))
+    line = functools.cached_property(lambda self: self.find("timeline"))
+
     def __init__(self) -> None:
         from cleanframe.quick import app as start, video as v
 
@@ -274,7 +279,6 @@ class New(Quick):
         self.win.frameSwapped.connect(lambda: drawn.append((time.perf_counter(), *state["at"])), Qt.ConnectionType.DirectConnection)
         self.win.resize(1440, 900)
         self.win.show()
-        self.view, self.line = self.find("picture"), self.find("timeline")
 
     def shown(self):
         return self.s.shown.index if self.s.shown else None

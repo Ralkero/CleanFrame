@@ -7,7 +7,7 @@ from pathlib import Path
 from bench import CLIPS, share
 
 out = Path(sys.argv[1])
-W = ("widgets", "rust", "quick")
+W = ("widgets", "rust", "quick", "new")
 NAMES = {"1080p24": "1080p, 24 fps", "1080p60": "1080p, 60 fps", "1440p24": "1440p, 24 fps", "4k24": "4K, 24 fps", "4k60": "4K, 60 fps",
          "vfr1080": "1080p, uneven frame times", "long1080p24": "1080p, 6,190 frames", "1080p24-cleaned": "1080p, two finished areas", "4k24-cleaned": "4K, two finished areas"}
 data = {(c, w): json.loads((out / f"{w}-{c}.json").read_text("utf-8")) for c in CLIPS for w in W}
@@ -19,7 +19,7 @@ def three(v, digits=0) -> str:
 
 
 def table(title: str, cell, clips=CLIPS) -> None:
-    print(f"\n### {title}\n\n| Video | Today (Widgets) | Rust (egui) | Qt Quick |\n|---|---|---|---|")
+    print(f"\n### {title}\n\n| Video | Classic | Rust | Quick prototype | **New** |\n|---|---|---|---|---|")
     for c in clips:
         print(f"| {NAMES[c]} | " + " | ".join(cell(data[c, w]) for w in W) + " |")
 
@@ -34,7 +34,7 @@ def play(r) -> str:
 
 
 full = ("1080p24", "4k24", "long1080p24")
-print("### Starting, median and worst of six starts\n\n| | Today (Widgets) | Rust (egui) | Qt Quick |\n|---|---|---|---|")
+print("### Starting, median and worst of six starts\n\n| | Classic | Rust | Quick prototype | **New** |\n|---|---|---|---|---|")
 starts = {w: [json.loads(f.read_text("utf-8")) for f in out.glob(f"start-{w}-1080p24-*.json")] for w in W}
 for name, key in (("Window visible", "window"), ("First picture of a 1080p video", "picture")):
     print(f"| {name} | " + " | ".join(f"{share([r[key] for r in starts[w]], .5):.2f} s / {max(r[key] for r in starts[w]):.2f} s" for w in W) + " |")

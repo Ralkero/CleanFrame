@@ -1,100 +1,59 @@
-# A new window for CleanFrame: phase 1.4A
+# The new window
 
-An audit, two working prototypes and a comparison. The normal app is unchanged. **Recommendation: Qt Quick, inside the
-Python program that exists.** Rust was tried seriously, works well and is a little faster, but not where it would be
-noticed. Reasons in [FRONTEND_EVALUATION.md](FRONTEND_EVALUATION.md).
+CleanFrame has two windows: the classic one, and a new one made with Qt Quick. The classic one is still the usual one. **Which should
+be the usual one is not decided yet.**
 
-## Today and both prototypes
+![The new window](images/new-standard.webp)
 
-The same video in a window of 1440 × 900. In both prototypes the coloured shapes show what really gets changed.
+## Trying it
 
-| Today | Rust | Qt Quick |
-|---|---|---|
-| ![Today](images/existing-1440x900.png) | ![Rust](images/rust-main.png) | ![Qt Quick](images/quick-main.png) |
+- In CleanFrame: **More → Try the new window…**, and back with **CleanFrame → Switch to the classic window…**.
+- The preview build starts with it: `dist\CleanFrame-UI-Preview\CleanFrame.exe`.
+- From the source code:
 
-| | Today | Rust | Qt Quick |
-|---|---|---|---|
-| Effect of expansion and feather visible | no | yes | yes |
-| Timeline with pictures, zoom and tracks | no | yes | yes |
-| Hold a key to see the original | no | yes | yes |
-| 4K at 60 fps | 21 frames skipped | none | none |
-| Window visible after | 1.21 s | 0.55 s | 1.06 s |
-| Real AI results and export | yes | yes | yes |
-| Queue of jobs | no | yes | no |
-| Setup, updates, components, storage | yes | no | today's windows open in it, not connected yet |
+```powershell
+.venv\Scripts\python -m cleanframe --new
+```
 
-## Trying them
-
-Double-click in `experiments\frontend`:
-
-- **`Start CleanFrame Studio (Rust).cmd`**
-- **`Start CleanFrame Quick (Qt).cmd`**
-
-They write to `build\p14\try` only. More in [`experiments/frontend/README.md`](../../experiments/frontend/README.md).
-
-Worth trying: paint over something and move "Expansion"; Ctrl + wheel over the timeline; hold **Q** for the original; **Z** for the
-magnifier; **F1** for all keys (Rust).
+`--legacy` starts the classic window. Both use the same projects and finished results.
 
 ## Documents
 
 | | |
 |---|---|
-| [UI_UX_AUDIT.md](UI_UX_AUDIT.md) | What gets in the way today, measured, 25 workflows |
-| [UI_FEATURE_BACKLOG.md](UI_FEATURE_BACKLOG.md) | Features by value and effort |
-| [UI_DESIGN_SYSTEM.md](UI_DESIGN_SYSTEM.md) | Colours, sizes, keys |
+| [USING.md](USING.md) | How to use it, all keys |
+| [PARITY.md](PARITY.md) | What each of the four windows can do |
+| [FRONTEND_BENCHMARKS.md](FRONTEND_BENCHMARKS.md) | Measurements of all four |
+| [FRONTEND_ARCHITECTURE.md](FRONTEND_ARCHITECTURE.md) | How it is built, plan for sound |
 | [TIMELINE_DESIGN.md](TIMELINE_DESIGN.md) | The timeline |
-| [FRONTEND_EVALUATION.md](FRONTEND_EVALUATION.md) | Six technologies compared, recommendation |
-| [FRONTEND_BENCHMARKS.md](FRONTEND_BENCHMARKS.md) | All measurements |
-| [FRONTEND_ARCHITECTURE.md](FRONTEND_ARCHITECTURE.md) | How the prototypes are built, plan for sound |
-| [FRONTEND_MIGRATION_PLAN.md](FRONTEND_MIGRATION_PLAN.md) | Steps, risks, way back |
-| [STATE.md](STATE.md) | Where the work stands |
+| [UI_DESIGN_SYSTEM.md](UI_DESIGN_SYSTEM.md) | Colours, sizes, behaviour |
+| [UI_FEATURE_BACKLOG.md](UI_FEATURE_BACKLOG.md) | Done, next, not planned |
+| [FRONTEND_MIGRATION_PLAN.md](FRONTEND_MIGRATION_PLAN.md) | Steps to the switch, compatibility, risks |
+| [STATE.md](STATE.md) | Where the work stands, what was tested and how |
+| [UI_UX_AUDIT.md](UI_UX_AUDIT.md), [FRONTEND_EVALUATION.md](FRONTEND_EVALUATION.md) | Phase 1.4A: what was wrong with the classic window, and why Qt Quick |
 
 ## Pictures
 
-Made by `scripts/pictures.json` and `tools/quick.py --pictures`, with generated footage and real ProPainter results from an RX
-9070 XT.
-
-**Timeline zoomed in, with frame numbers** (Rust)
-![Timeline zoomed to frames](images/rust-timeline-frames.png)
-
-**Several tracks, large timeline** (Rust)
-![Tracks](images/rust-tracks.png)
-
-**What gets changed, at 600 %** (Rust, Qt Quick). Red is the paint, orange the expansion, yellow the feather.
+Taken in the window itself, with generated footage and real results from an RX 9070 XT.
 
 | | |
 |---|---|
-| ![Rust](images/rust-precision.png) | ![Qt Quick](images/quick-precision.png) |
+| ![Precise masking](images/new-precision.webp) What gets changed: paint, expansion, soft edge | ![Effective mask](images/new-effective.webp) How strongly each pixel is replaced |
+| ![Single frames](images/new-frames.webp) The timeline at single frames | ![Large timeline](images/new-timeline.webp) The timeline arrangement |
+| ![Original beside cleaned](images/new-side.webp) Original beside cleaned | ![Split](images/new-split.webp) Original and cleaned with a movable line |
+| ![At work](images/new-working.webp) While the AI works | ![Queue](images/new-queue.webp) The queue |
+| ![Markers](images/new-markers.webp) Markers with notes | ![Small window](images/new-compact.webp) 1280 × 720, compact |
 
-**Before and after** (Rust, Qt Quick)
+## Before, prototypes, now
 
-| | |
+The same footage in 1440 × 900.
+
+| Classic, before phase 1.4 | Rust prototype |
 |---|---|
-| ![Rust](images/rust-split.png) | ![Qt Quick](images/quick-split.png) |
+| ![Classic](images/existing-1440x900.png) | ![Rust](images/rust-main.png) |
 
-**While the AI works** (Rust, Qt Quick)
-
-| | |
+| Qt Quick prototype | New window |
 |---|---|
-| ![Rust](images/rust-processing.png) | ![Qt Quick](images/quick-processing.png) |
+| ![Prototype](images/quick-main.png) | ![New](images/new-standard.webp) |
 
-**Small and large screens** (Rust: 1280 × 720 and 2560 × 1440)
-
-| | |
-|---|---|
-| ![1280 × 720](images/rust-720p.png) | ![2560 × 1440](images/rust-1440p.png) |
-
-**The present window at 600 %.** An expansion of 8 px and a feather of 6 px are set, but nothing shows them.
-![Present window](images/existing-expansion-hidden.png)
-
-**The Slint trial**
-![Slint](images/slint-trial.png)
-
-## Sizes and scales, as tested
-
-Both windows at 1280 × 720, 1366 × 768, 1600 × 900, 1920 × 1080, 2560 × 1440 and 3840 × 2160, with 100 to 200 % where at least
-960 × 600 units remain. Nothing is cut off. At 1280 × 720 the picture has 32 % (Rust) and 35 % (Qt Quick) of the window, less than the 46 %
-of today, because the timeline is much larger. It can be made smaller or closed with one key. In Rust, a brush of 40 px paints the same pixels at 150 % as at 100 %. All
-controls have names for screen readers, read through Windows' UI Automation; in the Qt Quick prototype plain texts such as the
-status line are still missing there. Not tested: real speech output, two screens with different
-scales, Linux.
+The prototypes stay in [`experiments/frontend`](../../experiments/frontend/README.md).
