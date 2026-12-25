@@ -231,8 +231,8 @@ impl Jobs {
                     if let Some(d) = v["device"].as_str().filter(|d| !d.is_empty()) {
                         detail.push(if d == "cuda" { "on the graphics card".into() } else { format!("on the {d}") });
                     }
-                    if let Some(m) = s["message"].as_str().filter(|m| !m.is_empty()) {
-                        detail.push(m.into());
+                    if let Some(x) = s["scale"].as_f64().filter(|&x| x > 0.0 && x < 1.0) {
+                        detail.push(format!("at {:.0} % resolution, to fit in memory", x * 100.0));
                     }
                     over = Some((Outcome::Done, detail.join(", ")));
                 }

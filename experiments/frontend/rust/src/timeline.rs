@@ -213,6 +213,9 @@ impl Studio {
         let film = Rect::from_min_size(ruler.left_bottom(), vec2(lane.width(), film_high));
         let status = Rect::from_min_size(film.left_bottom() + vec2(0.0, 2.0), vec2(lane.width(), STATUS));
         let list = Rect::from_min_max(pos2(all.left(), status.bottom() + 3.0), pos2(lane.right(), over.top() - 1.0));
+        for (name, r) in [("ruler", ruler), ("film", film), ("overview", over)] {
+            theme::spot(ui.ctx(), name, r);
+        }
         let deepest = (wanted - list.height()).max(0.0);
 
         if let Some(at) = pointer {
@@ -521,6 +524,7 @@ impl Studio {
             }
             tp.hline(row.x_range(), row.bottom(), Stroke::new(1.0, k.line));
             let bar = Rect::from_min_max(pos2(scale.at(a.start), row.top() + 3.0), pos2(scale.at(a.stop).max(scale.at(a.start) + 3.0), row.bottom() - 3.0));
+            theme::spot(ui.ctx(), &format!("bar {}", n + 1), bar);
             let line = if mine { k.accent } else { k.control_line };
             let fill = if a.enabled { k.raised } else { k.panel };
             tl.rect(bar, 3, fill, Stroke::new(1.0, line), StrokeKind::Inside);

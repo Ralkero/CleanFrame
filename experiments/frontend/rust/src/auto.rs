@@ -113,7 +113,7 @@ fn go(s: &mut Studio, a: &mut Auto) -> bool {
             "thumbs" => s.open.as_ref().is_some_and(|o| o.thumbs.idle() && o.thumbs.len() > 0),
             "engine" => s.jobs.hardware.is_some() || s.jobs.trouble.is_some(),
             "jobs" => s.jobs.current.is_none() && s.jobs.queue.is_empty(),
-            "working" => s.jobs.current.as_ref().is_some_and(|r| r.fraction > 0.02),
+            "working" => s.jobs.current.as_ref().is_none_or(|r| r.fraction > 0.02),
             "finishing" => s.jobs.current.as_ref().is_none_or(|r| r.fraction > 0.5),
             _ => since.elapsed().as_secs_f64() * 1000.0 >= what.parse().unwrap_or(0.0),
         };
@@ -339,8 +339,11 @@ fn set(s: &mut Studio, v: &Value) {
         Some("area") => s.repeat = Repeat::Area,
         _ => {}
     }
+    if let Some(b) = v["autoplay"].as_bool() {
+        s.prefs.autoplay = b;
+    }
     if let Some(b) = v["overlay"].as_bool() {
-        s.overlay = b;
+        (s.overlay, s.insist) = (b, b);
     }
     if let Some(b) = v["magnifier"].as_bool() {
         s.magnifier = b;
@@ -439,6 +442,14 @@ fn get(s: &mut Studio, name: &str) -> Value {
         "timeline zoom" => json!(o.time.pps),
         "hover" => json!(o.time.hover),
         "brush" => json!(s.prefs.brush),
+        "speed" => json!(s.speed),
+        "undo" => json!(o.doc.undo_label(false)),
+        "compare" => json!(format!("{:?}", s.compare).to_lowercase()),
+        "overlaid" => json!(s.overlaid()),
+        "workspace" => json!(s.prefs.workspace),
+        "panels" => json!([s.prefs.inspector, s.prefs.timeline, s.prefs.rail]),
+        "marker" => json!(o.extra.markers.last().map(|m| m.frame)),
+        "marker name" => json!(o.extra.markers.last().map(|m| &m.name)),
         "unsaved" => json!(o.unsaved),
         "dialog" => json!(s.dialog.is_some()),
         "protected" => json!(o.doc.protect.iter().filter(|&&v| v > 0).count()),

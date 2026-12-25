@@ -37,6 +37,7 @@ def main() -> int:
     p.add_argument("--size", default="1440x900")
     p.add_argument("--visible", action="store_true")
     p.add_argument("--no-ai", action="store_true")
+    p.add_argument("--results", type=Path, help="keep finished results here, instead of starting with none")
     a = p.parse_args()
     out = a.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -56,7 +57,13 @@ def main() -> int:
         command.append(a.video)
     if os.name == "nt" and not a.visible:
         command = [sys.executable, str(ROOT / "tools" / "hidden_desktop.py"), *command]
-    return subprocess.run(command, env=environment()).returncode
+    env = environment()
+    results = a.results.resolve() if a.results else out / "results"
+    if not a.results:
+        shutil.rmtree(results, ignore_errors=True)
+    results.mkdir(parents=True, exist_ok=True)
+    env["CLEANFRAME_RESULTS"] = str(results)
+    return subprocess.run(command, env=env).returncode
 
 
 if __name__ == "__main__":

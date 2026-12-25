@@ -15,7 +15,7 @@ pub struct View {
     /// What is in the middle, in upright video pixels.
     center: Option<(f32, f32)>,
     /// The way of painting that is going on, and where it was last.
-    act: Option<Act>,
+    pub(crate) act: Option<Act>,
     last: Option<(f32, f32)>,
     outline: Vec<(f32, f32)>,
     pub now: f32,
@@ -28,13 +28,18 @@ impl View {
         self.map.map(|m| m.screen(v))
     }
 
+    /// The room for the picture, in the window.
+    pub fn pane(&self) -> Rect {
+        self.map.map_or(Rect::ZERO, |m| m.pane)
+    }
+
     pub fn look_at(&mut self, center: (f32, f32), zoom: f32) {
         (self.center, self.zoom) = (Some(center), Some(zoom));
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Act {
+pub(crate) enum Act {
     Paint { erase: bool, protect: bool },
     Box { erase: bool },
     Lasso { erase: bool },
@@ -343,7 +348,7 @@ impl Studio {
             return;
         };
         let inactive = !o.doc.area().active(o.playhead);
-        let look = if self.overlay && !playing { self.prefs.overlay * if inactive { 0.35 } else { 1.0 } } else { 0.0 };
+        let look = if self.overlaid() && !playing { self.prefs.overlay * if inactive { 0.35 } else { 1.0 } } else { 0.0 };
         let fill = |u: &mut Uniforms, mode: f32, split: f32| {
             let c = shown.frame.color;
             let peak = if c.wide() { 65535.0 } else { 255.0 };
@@ -613,7 +618,7 @@ impl Studio {
                 }
             });
             ui.add_space(4.0);
-            if icon_button(ui, icon::LAYERS, "Masks over the picture", "M", self.overlay).clicked() {
+            if icon_button(ui, icon::LAYERS, "Masks over the picture\nThey make way for a finished result.", "M", self.overlaid()).clicked() {
                 run = Some("overlay");
             }
             ui.add_space(4.0);

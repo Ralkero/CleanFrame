@@ -102,6 +102,8 @@ pub struct Prefs {
     pub workspace: String,
     pub window: Option<[f32; 4]>,
     pub meter: bool,
+    /// Play a preview when it is finished.
+    pub autoplay: bool,
     /// Width of the inspector, height of the timeline.
     pub sizes: (f32, f32),
 }
@@ -111,7 +113,7 @@ impl Default for Prefs {
         Self {
             compact: false, brush: 30.0, overlay: 0.55, recent: vec![], presets: vec![], inspector: true, timeline: true,
             rail: true, snap: true, follow: true, preview_seconds: 2.0, workspace: "Standard".into(), window: None,
-            meter: false, sizes: (332.0, 292.0),
+            meter: false, autoplay: true, sizes: (332.0, 292.0),
         }
     }
 }
@@ -191,6 +193,10 @@ pub struct Studio {
     pub split: f32,
     pub mask_view: MaskView,
     pub overlay: bool,
+    /// Also over a finished result, because it was asked for there.
+    pub insist: bool,
+    /// Play this range as soon as its results are known.
+    pub play_after: Option<(usize, usize)>,
     pub show: [bool; 4],
     pub show_protect: bool,
     pub grid: bool,
@@ -206,6 +212,8 @@ pub struct Studio {
     pub tab: usize,
     /// Counts layout changes, so that panels take their default sizes again.
     pub layout: usize,
+    /// The layout that was shown last, and for how many pictures.
+    pub laid: (usize, usize),
     pub full: bool,
     pub quitting: bool,
     pub works: u64,
@@ -231,6 +239,7 @@ pub struct Meter {
     last: Option<Instant>,
     pub memory: (u64, u64, u64),
     pub memory_at: Option<Instant>,
+    asked: Option<std::sync::mpsc::Receiver<[u64; 3]>>,
 }
 
 /// Every command, for menus, tooltips, shortcuts and the search. Name, words, keys, group.
@@ -264,7 +273,7 @@ pub const COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("loop in", "Loop starts here", "Shift+I", "Playback"),
     ("loop out", "Loop ends here", "Shift+O", "Playback"),
     ("loop clear", "Remove the loop range", "Shift+X", "Playback"),
-    ("marker", "Add marker here", "K", "Markers"),
+    ("marker", "Add marker here, or edit it", "K", "Markers"),
     ("hand", "Move the picture", "H", "Tools"),
     ("brush", "Brush", "B", "Tools"),
     ("erase", "Eraser", "E", "Tools"),
@@ -277,6 +286,7 @@ pub const COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("area duplicate", "Duplicate area", "Ctrl+D", "Areas"),
     ("area delete", "Delete area", "Shift+Delete", "Areas"),
     ("area split", "Split area at the playhead", "Ctrl+K", "Areas"),
+    ("area rename", "Rename area", "F2", "Areas"),
     ("area start", "Removal starts here", "I", "Areas"),
     ("area stop", "Removal ends here", "O", "Areas"),
     ("area lock", "Lock or unlock area", "L", "Areas"),
@@ -319,6 +329,7 @@ pub const COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("workspace Minimal", "Workspace: Minimal", "Ctrl+5", "Window"),
     ("density", "Compact controls", "", "Window"),
     ("meter", "Performance numbers", "F12", "Window"),
+    ("autoplay", "Play previews when they are finished", "", "Playback"),
     ("search", "Find a command", "Ctrl+Shift+P", "Help"),
     ("keys", "Keyboard shortcuts", "F1", "Help"),
 ];
@@ -401,10 +412,10 @@ impl Studio {
         Ok(Self {
             player: Player::new(gpu.clone(), wake.clone()),
             ctx, gpu, setup, wake, jobs, service, prefs, open: None, opening: None, picking: None, tool: Tool::Brush,
-            compare: Compare::Cleaned, hold_original: false, split: 0.5, mask_view: MaskView::Layers, overlay: true,
+            compare: Compare::Cleaned, hold_original: false, split: 0.5, mask_view: MaskView::Layers, overlay: true, insist: false, play_after: None,
             show: [true; 4], show_protect: true, grid: true, gain: 4.0, magnifier: false, magnify: 4.0,
             magnifier_fixed: None, magnified_at: None, repeat: Repeat::All, speed: 1.0, dialog: None, toasts, tab: 0,
-            layout: 0, full: false, quitting: false, works: 0, meter: Meter::default(),
+            layout: 0, laid: (0, 0), full: false, quitting: false, works: 0, meter: Meter::default(),
             auto: None, started, pixel: None, copied: None,
         })
     }
@@ -600,16 +611,32 @@ impl Studio {
         }
     }
 
+    /// Whether paint covers the picture. A finished result is shown without it, or nobody could judge it.
+    pub fn overlaid(&self) -> bool {
+        let Some(o) = &self.open else { return self.overlay };
+        let covers = self.compare != Compare::Original && !self.hold_original && o.state(o.playhead) == State::Done && o.view.act.is_none();
+        self.overlay && (self.insist || !covers)
+    }
+
     pub fn preview(&mut self, only: bool) {
         let seconds = self.prefs.preview_seconds;
         let Some(o) = &mut self.open else { return };
         let range = match o.extra.range {
             Some(r) if self.repeat == Repeat::Range => r,
             _ => {
-                let from = o.playhead.min(o.info.len() - 1);
-                let stop = (o.info.at_time(o.info.time(from) + seconds)).clamp(from + 1, o.info.len());
-                // At the very end, go back rather than preview a few frames.
-                (o.info.at_time((o.info.time(stop) - seconds).max(0.0)).min(from), stop)
+                // As in CleanFrame: around the playhead, at full length even near either end, and never where nothing is painted.
+                let used = o.doc.areas.iter().enumerate().filter(|(n, a)| a.enabled && !a.is_empty() && (!only || *n == o.doc.current));
+                let (low, high) = used.fold((usize::MAX, 0), |v, (_, a)| (v.0.min(a.start), v.1.max(a.stop)));
+                if low >= high {
+                    return self.say("Paint something first.", false);
+                }
+                let (first, last) = (o.info.time(low), o.info.time(high));
+                let middle = o.info.time(o.playhead).max(first + seconds / 2.0).min((last - seconds / 2.0).max(first + seconds / 2.0));
+                let a = o.info.at_time((middle - seconds / 2.0).max(0.0)).max(low);
+                let b = (o.info.at_time(middle + seconds / 2.0) + 1).min(high);
+                // Inside an earlier preview of this length, stay with it: the point is usually to see it with a change.
+                let again = o.header.previews.iter().rev().find(|r| r.0 <= o.playhead && o.playhead < r.1 && (r.1 - r.0).abs_diff(b - a) <= 2);
+                *again.unwrap_or(&(a, b))
             }
         };
         if !o.header.previews.contains(&range) {
@@ -817,12 +844,9 @@ impl Studio {
         self.prefs.workspace = name.into();
         match name {
             "Precision" => self.mask_view = MaskView::Layers,
-            "Review" => self.overlay = false,
             _ => {}
         }
-        if name != "Review" {
-            self.overlay = true;
-        }
+        self.overlay = name != "Review";
     }
 
     pub fn run(&mut self, id: &str) {
@@ -837,6 +861,7 @@ impl Studio {
             "timeline" => return self.prefs.timeline ^= true,
             "rail" => return self.prefs.rail ^= true,
             "meter" => return self.prefs.meter ^= true,
+            "autoplay" => return self.prefs.autoplay ^= true,
             "layout reset" => return self.workspace("Standard"),
             "density" => {
                 self.prefs.compact ^= true;
@@ -854,7 +879,10 @@ impl Studio {
             "protect" => return self.tool = Tool::Protect,
             "smaller" => return self.prefs.brush = resize(self.prefs.brush, -1),
             "larger" => return self.prefs.brush = resize(self.prefs.brush, 1),
-            "overlay" => return self.overlay ^= true,
+            "overlay" => {
+                let on = !self.overlaid();
+                return (self.overlay, self.insist) = (on, on);
+            }
             "grid" => return self.grid ^= true,
             "snap" => return self.prefs.snap ^= true,
             "follow" => return self.prefs.follow ^= true,
@@ -954,8 +982,14 @@ impl Studio {
                 self.replay();
             }
             "marker" => {
+                // Once adds a marker, a second time at the same place opens it.
                 let n = match o.extra.markers.iter().position(|m| m.frame == at) {
-                    Some(n) => n,
+                    Some(n) => {
+                        if !self.player.playing() {
+                            self.dialog = Some(Dialog::Marker { n });
+                        }
+                        n
+                    }
                     None => {
                         let name = format!("Marker {}", o.extra.markers.len() + 1);
                         o.extra.markers.push(Marker { frame: at, name, note: String::new(), color: 0 });
@@ -965,9 +999,10 @@ impl Studio {
                     }
                 };
                 o.marker = Some(n);
-                if !self.player.playing() {
-                    self.dialog = Some(Dialog::Marker { n });
-                }
+            }
+            "area rename" => {
+                let n = o.doc.current;
+                self.dialog = Some(Dialog::Rename { n, text: o.doc.areas[n].name.clone() });
             }
             "area add" => {
                 o.doc.add();
@@ -1110,6 +1145,14 @@ impl Studio {
                 News::Over(n) => self.over(n),
             }
         }
+        if let Some(r) = self.play_after && self.open.as_ref().is_some_and(|o| o.looked && !o.checking()) {
+            self.play_after = None;
+            if self.dialog.is_none() && self.open.as_ref().is_some_and(|o| o.view.act.is_none()) {
+                self.seek(r.0);
+                self.repeat = Repeat::Preview;
+                self.play(true);
+            }
+        }
         let (got, wait, ended) = self.player.poll();
         if let Some(got) = got {
             match got {
@@ -1196,6 +1239,11 @@ impl Studio {
                 self.say(format!("{title}: finished"), false);
                 if let Some(r) = then && let Some(o) = &mut self.open && !self.player.playing() {
                     // Show what was asked for. The frames come with their results, once those are matched.
+                    o.check_at = Some(Instant::now());
+                    self.insist = false;
+                    if self.prefs.autoplay {
+                        self.play_after = Some(r);
+                    }
                     if !(r.0 <= o.playhead && o.playhead < r.1) {
                         self.seek(r.0);
                     }
@@ -1231,16 +1279,24 @@ impl Studio {
     }
 }
 
-/// Memory only this process uses.
-pub fn memory(id: u32) -> u64 {
+/// Memory of three programs with everything they started. Python on Windows is a small starter and the real program.
+pub fn memory(ids: [u32; 3]) -> [u64; 3] {
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-    if id == 0 {
-        return 0;
+    let Ok(mut s) = System::new() else { return [0; 3] };
+    s.refresh_processes_specifics(ProcessesToUpdate::All, false, ProcessRefreshKind::nothing().with_memory().without_tasks());
+    let mut sum = [0; 3];
+    for p in s.processes().values() {
+        let mut at = Some(p);
+        for _ in 0..4 {
+            let Some(q) = at else { break };
+            if let Some(n) = ids.iter().position(|&i| i != 0 && Pid::from_u32(i) == q.pid()) {
+                sum[n] += p.memory();
+                break;
+            }
+            at = q.parent().and_then(|id| s.process(id));
+        }
     }
-    let Ok(mut s) = System::new() else { return 0 };
-    let pid = Pid::from_u32(id);
-    s.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), false, ProcessRefreshKind::nothing().with_memory());
-    s.process(pid).map_or(0, |p| p.memory())
+    sum
 }
 
 fn same(a: &Path, b: &Path) -> bool {
@@ -1312,14 +1368,18 @@ impl Open {
 
 impl Meter {
     /// Memory of the three programs, looked at every two seconds.
-    pub fn measure(&mut self, ctx: &Context, ids: [u32; 3]) {
-        if self.memory_at.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+    pub fn measure(&mut self, ids: [u32; 3]) {
+        if let Some(rx) = &self.asked && let Ok([a, b, c]) = rx.try_recv() {
+            self.memory = (a, b, c);
+            self.asked = None;
+        }
+        if self.asked.is_some() || self.memory_at.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
             return;
         }
         self.memory_at = Some(Instant::now());
-        let [a, b, c] = ids.map(memory);
-        self.memory = (a, b, c);
-        _ = ctx;
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.asked = Some(rx);
+        std::thread::spawn(move || tx.send(memory(ids)));
     }
 
     fn tick(&mut self) {

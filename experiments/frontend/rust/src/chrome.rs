@@ -18,11 +18,21 @@ fn words(id: &str) -> &'static str {
     COMMANDS.iter().find(|c| c.0 == id).map_or("", |c| c.1)
 }
 
+/// Draws into a panel without letting what is drawn change its size.
+fn inside(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) {
+    let room = ui.available_rect_before_wrap();
+    ui.allocate_rect(room, Sense::hover());
+    draw(&mut ui.new_child(egui::UiBuilder::new().max_rect(room).layout(Layout::top_down(Align::Min))));
+}
+
 impl Studio {
     pub fn frame(&mut self, ui: &mut Ui) {
         let k = t();
         let s = theme::sizes(ui);
         let plain = |c| egui::Frame::new().fill(c);
+        // Sizes only count once a layout has been there for a moment.
+        let settled = self.laid.0 == self.layout && self.laid.1 > 3;
+        self.laid = if self.laid.0 == self.layout { (self.layout, self.laid.1 + 1) } else { (self.layout, 0) };
         if ui.ctx().cumulative_pass_nr() < 4 {
             self.layout += 1; // The first pictures have the wrong size, and panels would remember what fitted there.
         }
@@ -35,24 +45,28 @@ impl Studio {
         if self.prefs.timeline {
             let most = (ui.available_height() - 160.0).max(120.0);
             let high = self.prefs.sizes.1.min(most);
-            egui::Panel::bottom(("timeline", self.layout)).resizable(true).default_size(high).size_range(120.0..=most)
+            let now = egui::Panel::bottom(("timeline", self.layout)).resizable(true).default_size(high).size_range(120.0..=most)
                 .show_separator_line(false).frame(plain(k.back)).show(ui, |ui| {
                     ui.painter().hline(ui.max_rect().x_range(), ui.max_rect().top(), Stroke::new(1.0, k.line));
-                    self.timeline(ui);
-                    self.prefs.sizes.1 = ui.max_rect().height();
-                });
+                    inside(ui, |ui| self.timeline(ui));
+                }).response.rect.height();
+            if settled {
+                self.prefs.sizes.1 = now;
+            }
         }
         if self.prefs.rail && !self.full {
             egui::Panel::left("tools").resizable(false).exact_size(s.rail).show_separator_line(false).frame(plain(k.panel)).show(ui, |ui| self.tools(ui));
         }
         if self.prefs.inspector {
             let wide = self.prefs.sizes.0;
-            egui::Panel::right(("inspector", self.layout)).resizable(true).default_size(wide).size_range(272.0..=460.0)
+            let now = egui::Panel::right(("inspector", self.layout)).resizable(true).default_size(wide).size_range(272.0..=460.0)
                 .show_separator_line(false).frame(plain(k.panel)).show(ui, |ui| {
                     ui.painter().vline(ui.max_rect().left(), ui.max_rect().y_range(), Stroke::new(1.0, k.line));
-                    self.inspector(ui);
-                    self.prefs.sizes.0 = ui.max_rect().width();
-                });
+                    inside(ui, |ui| self.inspector(ui));
+                }).response.rect.width();
+            if settled {
+                self.prefs.sizes.0 = now;
+            }
         }
         egui::CentralPanel::default().frame(plain(k.viewport)).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -110,7 +124,7 @@ impl Studio {
                 let r = icon_button(ui, icon::SETTINGS, "Settings", "", false);
                 egui::Popup::menu(&r).show(|ui| {
                     ui.set_min_width(230.0);
-                    for (id, on) in [("density", self.prefs.compact), ("meter", self.prefs.meter), ("follow", self.prefs.follow), ("snap", self.prefs.snap), ("grid", self.grid)] {
+                    for (id, on) in [("density", self.prefs.compact), ("meter", self.prefs.meter), ("autoplay", self.prefs.autoplay), ("follow", self.prefs.follow), ("snap", self.prefs.snap), ("grid", self.grid)] {
                         if menu_item(ui, if on { icon::CHECK } else { " " }, words(id), keys(id)).clicked() {
                             run = Some(id);
                             ui.close();
@@ -223,7 +237,7 @@ impl Studio {
 
     fn status(&mut self, ui: &mut Ui) {
         let k = t();
-        self.meter.measure(ui.ctx(), [std::process::id(), self.service.as_ref().map_or(0, |l| l.pid()), self.jobs.link.as_ref().map_or(0, |l| l.pid())]);
+        self.meter.measure([std::process::id(), self.service.as_ref().map_or(0, |l| l.pid()), self.jobs.link.as_ref().map_or(0, |l| l.pid())]);
         ui.horizontal(|ui| {
             ui.set_height(17.0);
             let words = if self.open.is_none() { "Open a video to begin" } else { TOOLS.iter().find(|t| t.0 == self.tool).map_or("", |t| t.3) };
@@ -266,17 +280,17 @@ impl Studio {
 
     fn toasts(&mut self, ui: &Ui) {
         let k = t();
-        let area = ui.ctx().content_rect();
+        let area = self.open.as_ref().map_or(ui.ctx().content_rect(), |o| o.view.pane());
         let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("messages")));
-        let mut y = area.top() + 92.0;
-        for toast in &self.toasts {
+        let mut y = area.bottom() - 14.0;
+        for toast in self.toasts.iter().rev() {
             let color = if toast.bad { k.error } else { k.text };
             let g = p.layout(toast.text.clone(), regular(k.body), k.text, 420.0);
-            let r = Rect::from_center_size(pos2(area.center().x, y + g.size().y / 2.0 + 8.0), g.size() + vec2(46.0, 16.0));
+            let r = Rect::from_center_size(pos2(area.center().x, y - g.size().y / 2.0 - 8.0), g.size() + vec2(46.0, 16.0));
             p.rect(r, 6, k.raised, Stroke::new(1.0, if toast.bad { k.error } else { k.control_line }), StrokeKind::Inside);
             p.text(pos2(r.left() + 18.0, r.center().y), Align2::CENTER_CENTER, if toast.bad { icon::ALERT } else { icon::INFO }, theme::icons(14.0), color);
             p.galley(pos2(r.left() + 32.0, r.top() + 8.0), g, k.text);
-            y = r.bottom() + 6.0;
+            y = r.top() - 6.0;
         }
     }
 
