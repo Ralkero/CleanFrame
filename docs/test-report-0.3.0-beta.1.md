@@ -19,7 +19,7 @@ for the app. "By script" was done once for this version.
 | 2. Interface | Passed, with gaps | Automatic: opens, menus, dialogs, setup, About, fonts and styles compared by eye in pictures. Scaling from 125 to 300% by script | A person using it on a real screen. Dropping a file is tested in the source, not with a real mouse on the app |
 | 3. Worker | Passed | Automatic: one worker, no console window, replaced after a crash, ends with the window | |
 | 4. Opening videos | Passed | Automatic: many formats in the source, H.264 in the app | Other formats through the app itself |
-| 5. Basic use | Passed | Automatic: paint, undo, redo, preview, check the picture, export in H.264, H.265 and AV1, sound copied exactly | |
+| 5. Basic use | Passed | Automatic: paint, undo, redo, preview, check the picture, export in H.264, H.265 and AV1, sound copied exactly, no frame lost when the sound track comes first. In real use: a 1080p film of 4:18 with ProPainter, two places, rendered and exported in 47 minutes. Its export lost the last 16 frames, see below | |
 | 6. AMD card | Passed | Here: LaMa, STTN, ProPainter run on the RX 9070 XT, 2.6 GB of its memory in use after the self-test, no fallback. Same speed as from source, see BENCHMARKS.md | Any other card |
 | 7. Finished results stay | Passed | By script in the app: a project from the source version opened, a third area added, only its files were new, all others identical; nothing rendered again after a restart | |
 | 8. 4K | Passed, with a gap | By script: 504 frames of 3840×2160, three areas, ProPainter, export in H.264 and H.265. The first 4 s compared: identical to the source version | The clip was generated and has no sound. No real 4K footage in the app |
@@ -34,6 +34,9 @@ for the app. "By script" was done once for this version.
 
 ## Found and fixed on the way
 
+- **Found in real use, not by the tests:** exports lost their last frames, up to about a second, when a video stores its
+  sound track before the picture track. All test videos had the picture first. There is a test for the source and one for
+  the app now, and both fail with the old code. 0.1.0 has this fault too.
 - AI failed for user names with letters outside the system's language.
 - PyTorch was compiled again at every start, which made the app 2 to 3% slower than the source version.
 - The first fix for that left files in the app's folder; the inspection of the files (test 16) found it.
