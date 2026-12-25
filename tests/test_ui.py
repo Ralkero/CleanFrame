@@ -82,7 +82,7 @@ def test_paint_preview_undo_and_export(app, win, clip, tmp_path):
     assert win.job and not win.export_button.isEnabled()
     until(app, lambda: not win.job)
     until(app, lambda: win.viewport.shown.cleaned is not None)
-    assert win.playing, "a clip preview should start playing by itself"
+    until(app, lambda: win.playing)  # By itself. A finished part can be seen a moment before that.
     win.seek(win.preview[0])
     until(app, lambda: not win.playing and win.viewport.shown.index == win.position)
     shown = win.viewport.shown
