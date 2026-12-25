@@ -2,7 +2,7 @@
 //! mouse and a keyboard make, so what works here works by hand.
 //!
 //! A script is a JSON list. Every step has one of: open, wait, run, click, drag, wheel, key, down, up, type, shot,
-//! size, scale, set, expect, measure, note. Positions are `[name, x, y]` (a spot and shares of its size),
+//! size, scale, set, expect, kill, measure, note. Positions are `[name, x, y]` (a spot and shares of its size),
 //! `[x, y]` (points in the window) or `{"video": [x, y]}`.
 
 use crate::app::{Compare, MaskView, Repeat, State, Studio, Tool, parse};
@@ -26,6 +26,10 @@ pub struct Auto {
     pub bad: usize,
     pub bench: Option<crate::bench::Bench>,
     at: Pos2,
+    /// While measuring, pictures are only drawn when the window itself asks for them.
+    pub quiet: Option<Duration>,
+    /// How far the start is: pictures drawn, and whether one of them had video in it.
+    begun: (usize, bool, bool),
 }
 
 impl Auto {
@@ -34,7 +38,7 @@ impl Auto {
         let steps: Vec<Value> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         _ = std::fs::create_dir_all(&folder);
         Ok(Self { steps: steps.into(), folder, events: Default::default(), wait: None, settle: 0, shooting: None, report: vec![],
-                  bad: 0, bench: None, at: pos2(5.0, 5.0) })
+                  bad: 0, bench: None, at: pos2(5.0, 5.0), quiet: None, begun: (0, false, false) })
     }
 
     pub fn save(&self) {
@@ -74,9 +78,21 @@ fn key(name: &str, pressed: bool, m: Modifiers) -> Option<Event> {
 /// One picture further. Returns true at the end of the script.
 pub fn step(s: &mut Studio) -> bool {
     let Some(mut a) = s.auto.take() else { return false };
+    if a.begun.0 == 1 {
+        println!("WINDOW {:.4}", crate::bench::epoch());
+    }
+    if a.begun.1 && !a.begun.2 {
+        println!("PICTURE {:.4}", crate::bench::epoch());
+        a.begun.2 = true;
+    }
+    a.begun.0 += 1;
+    a.begun.1 = s.open.as_ref().is_some_and(|o| o.shown.is_some());
     let over = go(s, &mut a);
+    match a.quiet {
+        Some(t) => s.ctx.request_repaint_after(t),
+        None => s.ctx.request_repaint(),
+    }
     s.auto = Some(a);
-    s.ctx.request_repaint();
     over
 }
 
@@ -254,6 +270,11 @@ fn go(s: &mut Studio, a: &mut Auto) -> bool {
             a.report.push(json!({"check": name, "got": got, "ok": fine}));
             a.bad += usize::from(!fine);
         }
+    } else if let Some(what) = v["kill"].as_str() {
+        match what {
+            "service" => s.service.iter().for_each(|l| l.kill()),
+            _ => s.jobs.link.iter().for_each(|l| l.kill()),
+        }
     } else if v["measure"].is_string() {
         a.bench = Some(crate::bench::Bench::new(&v));
     } else if !v["note"].is_null() {
@@ -347,6 +368,10 @@ fn set(s: &mut Studio, v: &Value) {
     }
     if let Some(b) = v["magnifier"].as_bool() {
         s.magnifier = b;
+    }
+    // Without a frame, a window may be larger than the desktop. For pictures only.
+    if let Some(b) = v["bare"].as_bool() {
+        s.ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(!b));
     }
     if let Some(b) = v["fixed"].as_bool() {
         s.magnifier_fixed = b.then_some(egui::Vec2::ZERO);
@@ -446,6 +471,14 @@ fn get(s: &mut Studio, name: &str) -> Value {
         "undo" => json!(o.doc.undo_label(false)),
         "compare" => json!(format!("{:?}", s.compare).to_lowercase()),
         "overlaid" => json!(s.overlaid()),
+        "room" => {
+            let (pane, all) = (o.view.pane(), s.ctx.content_rect());
+            json!((pane.area() / all.area() * 1000.0).round() / 10.0)
+        }
+        "window" => {
+            let (r, k) = (s.ctx.content_rect(), s.ctx.pixels_per_point());
+            json!(format!("{}x{}", (r.width() * k).round(), (r.height() * k).round()))
+        }
         "workspace" => json!(s.prefs.workspace),
         "panels" => json!([s.prefs.inspector, s.prefs.timeline, s.prefs.rail]),
         "marker" => json!(o.extra.markers.last().map(|m| m.frame)),
@@ -454,6 +487,7 @@ fn get(s: &mut Studio, name: &str) -> Value {
         "dialog" => json!(s.dialog.is_some()),
         "protected" => json!(o.doc.protect.iter().filter(|&&v| v > 0).count()),
         "failed" => json!(o.failed.len()),
+        "crashed" => json!(s.jobs.past.iter().filter(|p| p.outcome == crate::jobs::Outcome::Failed).count()),
         "worked" => json!(s.jobs.past.iter().filter(|p| p.outcome == crate::jobs::Outcome::Done).count()),
         "scale" => json!(o.look.as_ref().and_then(|l| l.areas.get(&a.id)).and_then(|a| a.scale)),
         "thumbnails" => json!(o.thumbs.len()),

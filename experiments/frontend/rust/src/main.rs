@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! CleanFrame Studio: `cleanframe-studio [FILE] [--data FOLDER] [--python EXE] [--service FILE] [--no-ai]
-//! [--script FILE --out FOLDER] [--size WxH]`
+//! [--script FILE --out FOLDER] [--size WxH] [--no-vsync]`
 
 use cleanframe_studio::app::{Prefs, Setup, Studio};
 use cleanframe_studio::{auto, gpu};
@@ -66,6 +66,7 @@ fn main() {
     let mut file = None;
     let (mut data, mut python, mut service, mut script, mut out, mut size) = (None, None, None, None, None, None);
     let mut ai = true;
+    let mut vsync = true;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -76,6 +77,7 @@ fn main() {
             "--out" => out = args.next().map(PathBuf::from),
             "--size" => size = args.next().and_then(|s| s.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?]))),
             "--no-ai" => ai = false,
+            "--no-vsync" => vsync = false,
             _ => file = Some(PathBuf::from(a)),
         }
     }
@@ -104,7 +106,9 @@ fn main() {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_title("CleanFrame Studio (prototype)").with_app_id("cleanframe-studio")
             .with_inner_size(size).with_min_inner_size([960.0, 600.0]),
-        wgpu_options: egui_wgpu::WgpuConfiguration { wgpu_setup: egui_wgpu::WgpuSetup::CreateNew(setup), ..Default::default() },
+        wgpu_options: egui_wgpu::WgpuConfiguration { wgpu_setup: egui_wgpu::WgpuSetup::CreateNew(setup),
+            surface: egui_wgpu::SurfaceConfig { present_mode: if vsync { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync }, ..egui_wgpu::SurfaceConfig::LOW_LATENCY },
+            ..Default::default() },
         persist_window: script.is_none(),
         persistence_path: Some(data.join("window.ron")),
         ..Default::default()

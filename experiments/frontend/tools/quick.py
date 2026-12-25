@@ -1,6 +1,6 @@
 """Drives the Qt Quick prototype with real input events, for tests and pictures.
 
-    python tools/hidden_desktop.py <python> experiments/frontend/tools/quick.py OUT [--ai]
+    python tools/hidden_desktop.py <python> experiments/frontend/tools/quick.py OUT [--ai | --pictures | --sizes]
 """
 
 import faulthandler
@@ -99,9 +99,6 @@ class Driver:
 
 
 def test(out: Path, ai: bool) -> int:
-    # Qt's test functions hold Python's lock while Qt may wait for its render thread, which needs that lock to draw
-    # video. Events from a real mouse do not. So here everything runs on one thread; the benchmark uses two.
-    os.environ["QSG_RENDER_LOOP"] = "basic"
     d = Driver(out, ai)
     s, Qt = d.studio, d.Qt
     d.shot("welcome")
@@ -175,12 +172,96 @@ def test(out: Path, ai: bool) -> int:
     return d.bad
 
 
+def scene(d) -> None:
+    """The same three areas as in scripts/pictures.json."""
+    s = d.studio
+    s.open(str(BUILD / "media" / "1080p24.mp4"))
+    d.shown(0)
+    s.seek(150)
+    d.shown(150)
+    d.key(d.Qt.Key.Key_R)
+    d.drag(d.video(470, 870), d.video(1450, 950))
+    s.rename(0, "Release name")
+    for name, value in (("backend", "propainter"), ("expand", 1), ("feather", 1)):
+        s.setValue(name, value)
+    s.areaAction("add")
+    d.drag(d.video(1510, 40), d.video(1790, 90))
+    s.rename(1, "Studio credit")
+    s.setRange(1, 100, 330, True)
+
+
+def last_area(d) -> None:
+    d.studio.areaAction("add")
+    d.drag(d.video(70, 55), d.video(560, 115))
+    d.studio.rename(2, "Episode title")
+    d.studio.setRange(2, 60, 200, True)
+
+
+def pictures(out: Path) -> int:
+    d = Driver(out, True)
+    s, v = d.studio, d.item("viewport")
+    scene(d)
+    d.check("the AI engine answers", d.spin(lambda: bool(s.hardware), 60))
+    d.spin(seconds=0.6)
+    s.preview(5.0)
+    d.check("ProPainter works", d.spin(lambda: s.job and s.job["fraction"] > 0.5, 200))
+    d.shot("processing")
+    d.check("and finishes", d.spin(lambda: not s.job, 280))
+    d.check("its result is shown", d.spin(lambda: bool(s.shown.repaired), 5))
+    last_area(d)
+    s.seek(250)
+    d.shown(250)
+    d.spin(seconds=5)  # The message has to go away.
+    d.QTest.mouseMove(d.window, d.at("timeline", 0.36, 0.2))
+    d.shot("main")
+    s.seek(205)
+    d.shown(205)
+    v.setProperty("mode", "split")
+    d.shot("split")
+    v.setProperty("mode", "cleaned")
+    s.choose(1)
+    s.seek(330)
+    d.shown(330)
+    v.setProperty("insist", True)
+    v.setProperty("tool", "brush")
+    v.setProperty("brush", 12.0)
+    v.setProperty("zoomTo", 6.0)
+    v.setProperty("center", d.QPointF(1650, 65))
+    d.QTest.mouseMove(d.window, d.video(1640, 80))
+    d.shot("precision")
+    print("problems:", d.bad)
+    return d.bad
+
+
+def sizes(out: Path) -> int:
+    """At one scale, which Qt reads when it starts: QT_SCALE_FACTOR."""
+    k = float(os.environ.get("QT_SCALE_FACTOR", 1))
+    d = Driver(out)
+    d.window.setFlag(d.Qt.WindowType.FramelessWindowHint, True)  # Or it could not be larger than the desktop.
+    scene(d)
+    last_area(d)
+    for w, h in ((1280, 720), (1366, 768), (1600, 900), (1920, 1080), (2560, 1440), (3840, 2160)):
+        if w / k < 960 or h / k < 600:
+            continue
+        d.window.resize(round(w / k), round(h / k))
+        d.spin(seconds=0.8)
+        v = d.item("viewport")
+        real = round(d.window.width() * d.window.devicePixelRatio()), round(d.window.height() * d.window.devicePixelRatio())
+        d.check(f"{w} x {h} at {k:.0%}", abs(real[0] - w) < 3, (real, "picture", round(100 * v.width() * v.height() / d.window.width() / d.window.height(), 1), "%"))
+        d.shot(f"{w}x{h} at {round(100 * k)}")
+    print("problems:", d.bad)
+    return d.bad
+
+
 if __name__ == "__main__":
     faulthandler.enable()
-    faulthandler.dump_traceback_later(40, exit=True)
+    faulthandler.dump_traceback_later(600 if "--pictures" in sys.argv else 100, exit=True)
     where = Path(sys.argv[1]).resolve()
     where.mkdir(parents=True, exist_ok=True)
     isolate(where)
-    code = test(where, "--ai" in sys.argv)
+    # Qt's test functions hold Python's lock while Qt may wait for its render thread, which needs that lock to draw
+    # video. Events from a real mouse do not. So here everything runs on one thread; the benchmark uses two.
+    os.environ["QSG_RENDER_LOOP"] = "basic"
+    code = pictures(where) if "--pictures" in sys.argv else sizes(where) if "--sizes" in sys.argv else test(where, "--ai" in sys.argv)
     sys.stdout.flush()
     os._exit(bool(code))

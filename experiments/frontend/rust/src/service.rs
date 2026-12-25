@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
 pub const PROTOCOL: u64 = 1;
@@ -17,16 +17,64 @@ pub const PROTOCOL: u64 = 1;
 /// Anything that ends the wait of the window's event loop.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
+type Waiting = Arc<Mutex<HashMap<u64, Sender<Value>>>>;
+
 /// A Python program that answers requests line by line. Every message of a request goes to its own channel.
+/// If the program has died, the next request starts it again.
 pub struct Link {
+    command: Mutex<Command>,
+    log: std::path::PathBuf,
+    wake: Wake,
     input: Mutex<Option<ChildStdin>>,
     child: Mutex<Child>,
-    waiting: Arc<Mutex<HashMap<u64, Sender<Value>>>>,
+    reader: Mutex<Option<std::thread::JoinHandle<()>>>,
+    waiting: Waiting,
     ids: AtomicU64,
+    closed: AtomicBool,
+    /// How often it had to be started again. Whatever it knew is gone then.
+    pub again: AtomicU64,
 }
 
 fn failed(message: &str, hint: &str) -> Value {
     json!({"event": "failed", "message": message, "hint": hint})
+}
+
+type Started = (Child, Option<ChildStdin>, std::thread::JoinHandle<()>);
+
+fn launch(command: &mut Command, log: &std::path::Path, waiting: &Waiting, wake: &Wake) -> Result<Started, String> {
+    // The old text stays readable after a crash.
+    _ = std::fs::rename(log, log.with_extension("before.log"));
+    let errors = std::fs::File::create(log).map(Stdio::from).unwrap_or(Stdio::null());
+    let mut child = command
+        .env("PYTHONUTF8", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(errors)
+        .spawn()
+        .map_err(|e| format!("{:?} could not be started: {e}", command.get_program()))?;
+    let output = child.stdout.take().ok_or("no output")?;
+    let (map, wake) = (waiting.clone(), wake.clone());
+    let reader = std::thread::spawn(move || {
+        for line in BufReader::new(output).lines() {
+            let Some(message) = line.ok().and_then(|l| serde_json::from_str::<Value>(&l).ok()) else { continue };
+            let id = message["id"].as_u64().unwrap_or(0);
+            let over = matches!(message["event"].as_str(), Some("done" | "failed" | "cancelled"));
+            let mut map = map.lock().unwrap();
+            let to = if over { map.remove(&id) } else { map.get(&id).cloned() };
+            drop(map);
+            if let Some(to) = to {
+                _ = to.send(message);
+                wake();
+            }
+        }
+        for (_, to) in map.lock().unwrap().drain() {
+            _ = to.send(failed("The processing engine stopped unexpectedly.",
+                               "Finished work was kept, so trying again continues where it stopped."));
+        }
+        wake();
+    });
+    let input = child.stdin.take();
+    Ok((child, input, reader))
 }
 
 impl Link {
@@ -36,42 +84,42 @@ impl Link {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x0800_0000); // No console window.
         }
-        let errors = std::fs::File::create(log).map(Stdio::from).unwrap_or(Stdio::null());
-        let mut child = command
-            .env("PYTHONUTF8", "1")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(errors)
-            .spawn()
-            .map_err(|e| format!("{:?} could not be started: {e}", command.get_program()))?;
-        let output = child.stdout.take().ok_or("no output")?;
-        let waiting: Arc<Mutex<HashMap<u64, Sender<Value>>>> = Default::default();
-        let map = waiting.clone();
-        std::thread::spawn(move || {
-            for line in BufReader::new(output).lines() {
-                let Some(message) = line.ok().and_then(|l| serde_json::from_str::<Value>(&l).ok()) else { continue };
-                let id = message["id"].as_u64().unwrap_or(0);
-                let over = matches!(message["event"].as_str(), Some("done" | "failed" | "cancelled"));
-                let mut map = map.lock().unwrap();
-                let to = if over { map.remove(&id) } else { map.get(&id).cloned() };
-                drop(map);
-                if let Some(to) = to {
-                    _ = to.send(message);
-                    wake();
-                }
-            }
-            for (_, to) in map.lock().unwrap().drain() {
-                _ = to.send(failed("The processing engine stopped unexpectedly.",
-                                   "Finished work was kept, so trying again continues where it stopped."));
-            }
-            wake();
-        });
+        let waiting = Waiting::default();
+        let (child, input, reader) = launch(&mut command, log, &waiting, &wake)?;
         Ok(Arc::new(Self {
-            input: Mutex::new(child.stdin.take()),
+            command: Mutex::new(command),
+            log: log.into(),
+            wake,
+            input: Mutex::new(input),
             child: Mutex::new(child),
+            reader: Mutex::new(Some(reader)),
             waiting,
             ids: AtomicU64::new(1),
+            closed: AtomicBool::new(false),
+            again: AtomicU64::new(0),
         }))
+    }
+
+    /// Starts the program again if it is gone.
+    fn revive(&self) {
+        if self.closed.load(Ordering::Relaxed) || self.alive() {
+            return;
+        }
+        // The old reader answers everything that was still open. Only then may there be new requests.
+        if let Some(old) = self.reader.lock().unwrap().take() {
+            _ = old.join();
+        }
+        if let Ok((child, input, reader)) = launch(&mut self.command.lock().unwrap(), &self.log, &self.waiting, &self.wake) {
+            *self.child.lock().unwrap() = child;
+            *self.input.lock().unwrap() = input;
+            *self.reader.lock().unwrap() = Some(reader);
+            self.again.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// For tests: what a crash looks like from outside.
+    pub fn kill(&self) {
+        _ = self.child.lock().unwrap().kill();
     }
 
     fn write(&self, message: &Value) -> bool {
@@ -84,6 +132,7 @@ impl Link {
         let (to, from) = unbounded();
         message["id"] = id.into();
         message["op"] = op.into();
+        self.revive();
         self.waiting.lock().unwrap().insert(id, to.clone());
         if !self.write(&message) {
             self.waiting.lock().unwrap().remove(&id);
@@ -107,6 +156,7 @@ impl Link {
 
     /// It ends by itself when its input closes. If it does not, end it.
     pub fn close(&self, patience: std::time::Duration) {
+        self.closed.store(true, Ordering::Relaxed);
         self.input.lock().unwrap().take();
         let mut child = self.child.lock().unwrap();
         let end = std::time::Instant::now() + patience;

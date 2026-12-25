@@ -1,0 +1,20 @@
+[package]
+name = "cleanframe-slint-trial"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Can Slint carry CleanFrame's video pipeline? Phase 1.4A, not a prototype of the app"
+
+[dependencies]
+cleanframe-studio = { path = "../rust" }
+wgpu = "30"
+png = "0.18"
+slint = { version = "~1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg-wgpu", "accessibility", "unstable-wgpu-30"] }
+
+[build-dependencies]
+slint-build = "~1.19"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4

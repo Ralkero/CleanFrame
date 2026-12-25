@@ -1,0 +1,139 @@
+import "../../assets/Inter-Regular.ttf";
+import "../../assets/Inter-SemiBold.ttf";
+
+// The same colours as assets/tokens.json.
+global Theme {
+    out property <color> back: #101216;
+    out property <color> panel: #171A20;
+    out property <color> raised: #20252D;
+    out property <color> hover: #2A313B;
+    out property <color> line: #303641;
+    out property <color> edge: #3C4552;
+    out property <color> accent: #579DFF;
+    out property <color> text: #E6EAF0;
+    out property <color> text2: #9DA8B8;
+}
+
+export struct Area { name: string, start: float, stop: float }
+export struct Thumb { at: float, picture: image }
+
+component Words inherits Text { color: Theme.text; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+
+component Press inherits Rectangle {
+    in property <string> text;
+    callback clicked <=> touch.clicked;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { touch.clicked(); }
+    height: 26px; min-width: words.preferred-width + 20px; border-radius: 4px;
+    background: touch.has-hover ? Theme.hover : Theme.raised;
+    border-width: 1px; border-color: Theme.edge;
+    words := Words { text: root.text; horizontal-alignment: center; }
+    touch := TouchArea { }
+}
+
+component Value inherits HorizontalLayout {
+    in property <string> label;
+    in property <float> from;
+    in property <float> to;
+    in-out property <float> value;
+    height: 26px; spacing: 8px;
+    Words { text: root.label; width: 90px; }
+    Rectangle {
+        accessible-role: slider; accessible-label: root.label; accessible-value: root.value;
+        Rectangle { height: 3px; background: Theme.edge; }
+        Rectangle { x: (parent.width - 10px) * (root.value - root.from) / (root.to - root.from); width: 10px; height: 10px; border-radius: 5px; background: Theme.text; }
+        TouchArea { moved => { root.value = round(max(root.from, min(root.to, root.from + (root.to - root.from) * self.mouse-x / self.width))); } }
+    }
+    Words { text: root.value + " px"; width: 44px; horizontal-alignment: right; }
+}
+
+export component Main inherits Window {
+    title: "CleanFrame, trial with Slint";
+    preferred-width: 1440px; preferred-height: 900px;
+    background: Theme.back;
+    default-font-family: "Inter";
+    in property <image> picture;
+    in property <string> clock;
+    in property <string> name;
+    in property <bool> playing;
+    in property <float> duration: 1;
+    in property <float> time;
+    in property <[Area]> areas;
+    in property <[Thumb]> thumbs;
+    in-out property <float> begin;
+    in-out property <float> pps: 0;
+    out property <float> density: max(pps, lane.width / 1px / duration);
+    out property <length> pane-width: pane.width;
+    out property <length> pane-height: pane.height;
+    out property <length> lane-width: lane.width;
+    callback seek(float);
+    callback toggle();
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(e) => { if (e.text == " ") { root.toggle(); return accept; } reject }
+        VerticalLayout {
+            Rectangle {
+                height: 38px; background: Theme.panel;
+                Words { text: root.name; }
+            }
+            HorizontalLayout {
+                pane := Rectangle {
+                    background: #0A0C10; horizontal-stretch: 1;
+                    Image { width: 100%; height: 100%; source: root.picture; image-fit: fill; }
+                }
+                Rectangle {
+                    width: 332px; background: Theme.panel;
+                    VerticalLayout {
+                        padding: 12px; spacing: 6px; alignment: start;
+                        Words { text: "Areas"; font-weight: 600; font-size: 14px; }
+                        for a in root.areas: Words { text: a.name; height: 24px; }
+                        Words { text: "Removal"; font-weight: 600; font-size: 14px; }
+                        Value { label: "Expansion"; from: -20; to: 80; value: 4; }
+                        Value { label: "Feather"; from: 0; to: 60; value: 3; }
+                    }
+                }
+            }
+            Rectangle {
+                height: 34px; background: Theme.panel;
+                HorizontalLayout {
+                    padding: 4px; padding-left: 14px; spacing: 10px;
+                    Words { text: root.clock; font-weight: 600; font-size: 15px; width: 90px; }
+                    Press { text: root.playing ? "Pause" : "Play"; clicked => { root.toggle(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+            lane := Rectangle {
+                height: 220px; clip: true;
+                function x-of(t: float) -> length { (t - root.begin) * root.density * 1px }
+                for t in root.thumbs: Image { x: lane.x-of(t.at); y: 24px; width: 131px; height: 74px; source: t.picture; }
+                for a[n] in root.areas: Rectangle {
+                    x: lane.x-of(a.start); width: (a.stop - a.start) * root.density * 1px; y: 112px + n * 26px; height: 20px;
+                    border-radius: 3px; background: Theme.raised; border-width: 1px; border-color: Theme.accent;
+                    Words { x: 6px; text: a.name; font-size: 11px; }
+                }
+                Rectangle { x: lane.x-of(root.time); width: 2px; background: Theme.accent; }
+                TouchArea {
+                    moved => { root.seek(root.begin + self.mouse-x / 1px / root.density); }
+                    clicked => { root.seek(root.begin + self.mouse-x / 1px / root.density); }
+                    scroll-event(e) => {
+                        if (e.modifiers.control) {
+                            root.zoom(e.delta-y > 0 ? 1.25 : 0.8, self.mouse-x / 1px);
+                        } else {
+                            root.begin = max(0, min(root.duration - lane.width / 1px / root.density, root.begin - e.delta-y / 1px / root.density));
+                        }
+                        accept
+                    }
+                }
+            }
+        }
+    }
+    public function zoom(by: float, x: float) {
+        root.zoom-from(root.begin + x / root.density, by, x);
+    }
+    function zoom-from(held: float, by: float, x: float) {
+        root.pps = max(lane.width / 1px / root.duration, min(6000, root.density * by));
+        root.begin = max(0, min(root.duration - lane.width / 1px / root.density, held - x / root.density));
+    }
+}

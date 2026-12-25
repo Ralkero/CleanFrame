@@ -73,7 +73,12 @@ impl Gpu {
     pub const FEATURES: wgpu::Features = wgpu::Features::TEXTURE_FORMAT_16BIT_NORM;
 
     pub fn new(state: &egui_wgpu::RenderState) -> Arc<Self> {
-        let device = state.device.clone();
+        let a = state.adapter.get_info();
+        Self::with(state.device.clone(), state.queue.clone(), format!("{} ({:?})", a.name, a.backend), state.target_format)
+    }
+
+    /// Without egui, for a window made with something else.
+    pub fn with(device: wgpu::Device, queue: wgpu::Queue, name: String, target: wgpu::TextureFormat) -> Arc<Self> {
         let layout = |label, entries: &[wgpu::BindGroupLayoutEntry]| {
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries })
         };
@@ -105,7 +110,7 @@ impl Gpu {
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
                 entry_point: Some("fs"),
-                targets: &[Some(state.target_format.into())],
+                targets: &[Some(target.into())],
                 compilation_options: Default::default(),
             }),
             primitive: Default::default(),
@@ -119,11 +124,10 @@ impl Gpu {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let a = state.adapter.get_info();
         Arc::new(Self {
             wide: device.features().contains(Self::FEATURES),
-            queue: state.queue.clone(),
-            name: format!("{} ({:?})", a.name, a.backend),
+            queue,
+            name,
             device,
             pipeline,
             uniforms,
@@ -216,6 +220,38 @@ impl Gpu {
             self.write(&clean[p.plane], (p.x, p.y), (p.w, p.h), &p.data, p.w * unit);
         }
         Ok(())
+    }
+
+    /// Draws into a texture instead of a window.
+    pub fn draw(&self, to: &wgpu::TextureView, slot: &Slot, marks: &Marks, uniforms: &Uniforms) {
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("view"),
+            size: size_of::<Uniforms>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue.write_buffer(&buffer, 0, bytemuck::bytes_of(uniforms));
+        let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &self.uniforms,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: to, depth_slice: None, resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.pipeline);
+            pass.set_bind_group(0, &bind, &[]);
+            pass.set_bind_group(1, &slot.bind, &[]);
+            pass.set_bind_group(2, &marks.bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.queue.submit([encoder.finish()]);
     }
 
     pub fn marks(&self, w: usize, h: usize) -> Marks {

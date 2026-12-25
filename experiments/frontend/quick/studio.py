@@ -127,8 +127,10 @@ class Player(QThread):
             due, ready = ahead.popleft()
             shown = ready.result()
             with self._wake:
-                if self._wake.wait_for(lambda: self._request or self._quit, max(0, due - time.perf_counter())):
+                # Windows ends such a wait up to 16 ms late, so the last stretch is slept, which is exact.
+                if self._wake.wait_for(lambda: self._request or self._quit, max(0, due - time.perf_counter() - 0.017)):
                     return False
+            time.sleep(max(0, due - time.perf_counter()))
             self.shown.emit(shown)
             return True
 

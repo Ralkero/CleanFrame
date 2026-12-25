@@ -184,7 +184,7 @@ class VideoItem(QQuickRhiItem):
         return self._studio
 
     def _set_studio(self, s) -> None:
-        if s is not self._studio:
+        if s is not None and s is not self._studio:
             self._studio = s
             s.pictureChanged.connect(self._fetch, Qt.ConnectionType.DirectConnection)
             self._fetch()

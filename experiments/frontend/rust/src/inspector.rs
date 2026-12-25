@@ -241,8 +241,7 @@ impl Studio {
                 self.changed();
             }
             Do::Lock(n) => {
-                o.doc.areas[n].locked ^= true;
-                o.unsaved = true;
+                self.lock(n);
             }
             Do::Up(n) if n > 0 => self.edit("Move area", |d| {
                 d.areas.swap(n, n - 1);
@@ -345,9 +344,13 @@ impl Studio {
         if s != now || own_now != own {
             // One undo step for a whole drag of a slider.
             let fresh = began || !ui.input(|i| i.pointer.any_down());
+            let mut kept = vec![];
             if let Some(o) = &mut self.open {
                 if fresh {
                     o.doc.checkpoint("Change settings");
+                }
+                if !own_now && !own {
+                    kept = o.keep_finished();
                 }
                 if own_now {
                     o.doc.area_mut().settings = Some(s);
@@ -357,6 +360,10 @@ impl Studio {
                         o.doc.defaults = s;
                     }
                 }
+            }
+            if !kept.is_empty() {
+                let verb = if kept.len() == 1 { "keeps its" } else { "keep their" };
+                self.say(format!("{} {verb} settings, because finished results use them.", kept.join(" and ")), false);
             }
             self.restain();
             self.changed();

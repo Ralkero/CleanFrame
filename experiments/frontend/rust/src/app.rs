@@ -182,6 +182,8 @@ pub struct Studio {
     pub player: Player,
     pub jobs: Jobs,
     pub service: Option<Arc<Link>>,
+    greeting: Option<Receiver<Value>>,
+    again: u64,
     pub prefs: Prefs,
     pub open: Option<Open>,
     opening: Option<(PathBuf, Receiver<Opened>)>,
@@ -409,9 +411,10 @@ impl Studio {
         };
         let mut toasts = vec![];
         let service = service.map_err(|e| toasts.push(Toast { text: e, bad: true, at: Instant::now() })).ok();
+        let greeting = service.as_ref().map(|s| s.ask("hello", json!({})));
         Ok(Self {
             player: Player::new(gpu.clone(), wake.clone()),
-            ctx, gpu, setup, wake, jobs, service, prefs, open: None, opening: None, picking: None, tool: Tool::Brush,
+            ctx, gpu, setup, wake, jobs, service, greeting, again: 0, prefs, open: None, opening: None, picking: None, tool: Tool::Brush,
             compare: Compare::Cleaned, hold_original: false, split: 0.5, mask_view: MaskView::Layers, overlay: true, insist: false, play_after: None,
             show: [true; 4], show_protect: true, grid: true, gain: 4.0, magnifier: false, magnify: 4.0,
             magnifier_fixed: None, magnified_at: None, repeat: Repeat::All, speed: 1.0, dialog: None, toasts, tab: 0,
@@ -820,6 +823,18 @@ impl Studio {
         }
     }
 
+    /// A lock also fixes the settings, so that a change of the shared ones cannot reach a finished area.
+    pub fn lock(&mut self, n: usize) {
+        let Some(o) = &mut self.open else { return };
+        let shared = o.doc.defaults.clone();
+        let a = &mut o.doc.areas[n];
+        a.locked ^= true;
+        if a.locked {
+            a.settings.get_or_insert(shared);
+        }
+        self.changed();
+    }
+
     /// Changes the document with an undo step.
     pub fn edit(&mut self, label: &'static str, change: impl FnOnce(&mut Document)) {
         if let Some(o) = &mut self.open {
@@ -1040,8 +1055,8 @@ impl Studio {
                 }
             }
             "area lock" => {
-                o.doc.area_mut().locked ^= true;
-                o.unsaved = true;
+                let n = o.doc.current;
+                self.lock(n);
             }
             "area visible" => {
                 o.doc.area_mut().visible ^= true;
@@ -1133,6 +1148,19 @@ impl Studio {
                 (Some(Pick::Export), Some(p)) => self.export_to(p),
                 _ => {}
             }
+        }
+        if let Some(v) = self.greeting.as_ref().and_then(|g| g.try_recv().ok()) {
+            self.greeting = None;
+            if v["event"] == "done" && v["protocol"] != crate::service::PROTOCOL {
+                self.service = None;
+                self.say(format!("Finished results cannot be shown: the results service speaks version {} and this window version {}.",
+                                 v["protocol"], crate::service::PROTOCOL), true);
+            }
+        }
+        // After a crash the service has to look everything up anew.
+        let again = self.service.as_ref().map_or(0, |s| s.again.load(std::sync::atomic::Ordering::Relaxed));
+        if std::mem::replace(&mut self.again, again) != again && let Some(o) = &mut self.open {
+            o.check_at = Some(Instant::now());
         }
         for news in self.jobs.poll() {
             match news {
@@ -1359,6 +1387,20 @@ impl Open {
         let ready = self.look.as_ref().and_then(|l| l.areas.get(&a.id));
         let have = ready.map_or(0, |s| s.ready.iter().map(|r| r.1.min(a.stop).saturating_sub(r.0.max(a.start))).sum());
         (have, a.stop - a.start)
+    }
+
+    /// Before the shared settings change: other areas with finished results get the present ones for themselves.
+    /// Adjusting the second watermark must not undo the first. Returns their names.
+    pub fn keep_finished(&mut self) -> Vec<String> {
+        let shared = self.doc.defaults.clone();
+        let mut names = vec![];
+        for n in 0..self.doc.areas.len() {
+            if n != self.doc.current && self.doc.areas[n].settings.is_none() && self.done(n).0 > 0 {
+                self.doc.areas[n].settings = Some(shared.clone());
+                names.push(format!("“{}”", self.doc.areas[n].name));
+            }
+        }
+        names
     }
 
     pub fn checking(&self) -> bool {
