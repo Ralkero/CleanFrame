@@ -85,7 +85,8 @@ class Engine(QObject):
         process.errorOccurred.connect(self._error)
         self.process = process
         process.start(*worker_command())
-        self.request("hello", done=self._hello, failed=lambda m, h: log.warning("Hardware check failed: %s %s", m, h))
+        self.request("hello", done=self._hello, event=self._hello,
+                     failed=lambda m, h: log.warning("Hardware check failed: %s %s", m, h))
 
     def _error(self, error) -> None:
         if error == QProcess.ProcessError.FailedToStart and not self._closing:
@@ -116,8 +117,10 @@ class Engine(QObject):
         self.start()
 
     def _hello(self, reply: dict) -> None:
-        self.hardware = reply["hardware"]
-        self.ready.emit(self.hardware)
+        """Comes twice if there is a graphics card: at once, and after its first use. That may show a problem."""
+        if self.hardware != reply["hardware"]:
+            self.hardware = reply["hardware"]
+            self.ready.emit(self.hardware)
 
     def request(self, op: str, *, done, failed, progress=None, cancelled=None, event=None, status=None,
                 **data) -> Job:

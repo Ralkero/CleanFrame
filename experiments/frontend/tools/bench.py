@@ -149,7 +149,7 @@ def jobs(out: Path, env: dict) -> int:
     worker.wait(30)
     (out / "job-alone.json").write_text(json.dumps({"job": ms}), "utf-8")
     print(f"engine alone: median {share(ms, .5):.0f}  worst {max(ms):.0f} ms", flush=True)
-    for k, which in enumerate(("widgets", "rust", "quick"), 1):
+    for k, which in enumerate(("widgets", "rust", "quick", "new"), 1):
         r = run(which, job_project(out / f"job-{which}.cleanframe", shift + k), [{"wait": "shown"}, {"wait": "engine"}, {"measure": "job", "frames": JOBS}],
                 out / "job", fresh(which), True)
         (out / f"job-{which}.json").write_text(json.dumps(r), "utf-8")
@@ -290,7 +290,7 @@ def main() -> int:
 
 def table(out: Path) -> int:
     rows = [json.loads(f.read_text("utf-8")) for f in sorted(out.glob("*.json")) if not f.name.startswith("job-")]
-    order = {"widgets": 0, "rust": 1, "quick": 2}
+    order = {"widgets": 0, "rust": 1, "quick": 2, "new": 3}
     rows.sort(key=lambda r: (list(CLIPS).index(r["clip"]), order[r["frontend"]]))
     starts: dict = {}
     for r in rows:

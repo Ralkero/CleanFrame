@@ -59,6 +59,36 @@ def test_temporal_engine_is_steadier_than_single_frames(scene, results):
         results["lama"], truth, masks)
 
 
+def test_the_window_hears_about_the_card_at_once_and_a_preview_uses_it(monkeypatch, tmp_path, clip):
+    """The new window with the real worker and the card, from start to picture."""
+    import sys
+    from pathlib import Path
+
+    from cleanframe import paths
+
+    installed = paths.components_dir()
+    monkeypatch.setenv("CLEANFRAME_HOME", str(tmp_path / "home"))
+    paths.set_components_dir(installed)
+    sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
+    from quick_driver import Driver
+
+    d = Driver()
+    try:
+        d.until(lambda: d.s.engine.hardware, 40, "hardware")
+        assert "cuda" in d.s.engine.hardware["devices"]
+        d.open(clip)
+        d.key("R")
+        d.drag([d.at(100, 180), d.at(320, 220)])
+        d.s.edit.setValue("backend", "lama")
+        d.s.prefs.set("autoplay", False)
+        d.click("preview.frame")
+        d.until(lambda: d.s.work.queue.tasks[0].state in ("done", "failed"), 90, "preview")
+        [task] = d.s.work.queue.tasks
+        assert task.state == "done" and task.reply["device"] == "cuda", (task.error, task.reply)
+    finally:
+        d.close()
+
+
 def test_memory_limit_is_enforced_and_survivable(clip, make_project):
     if not installed("propainter"):
         pytest.skip("propainter is not installed")

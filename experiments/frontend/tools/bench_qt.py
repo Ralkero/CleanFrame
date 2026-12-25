@@ -1,6 +1,6 @@
 """The measurements of rust/src/bench.rs for the two frontends made with Qt, at the same points.
 
-    python bench_qt.py widgets|quick STEPS.json VIDEO [--ai]      (started by bench.py)
+    python bench_qt.py widgets|quick|new STEPS.json VIDEO [--ai]      (started by bench.py)
 """
 
 import ctypes
@@ -14,8 +14,9 @@ from pathlib import Path
 
 which, steps, video = sys.argv[1], json.loads(Path(sys.argv[2]).read_text("utf-8")), sys.argv[3]
 AI = "--ai" in sys.argv
-if which == "quick":
+if which != "widgets":
     os.environ.update(QSG_NO_VSYNC="1", QT_D3D_NO_VBLANK_THREAD="1")
+if which == "quick":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "quick"))
 
 from PySide6.QtCore import SIGNAL, SLOT, QCoreApplication, QEvent, QObject, QPoint, QPointF, Qt, Signal  # noqa: E402
@@ -134,6 +135,10 @@ class Widgets:
         self.win._dirty = False
 
 
+    def marks(self):
+        return None
+
+
 class Silent(QObject):
     """In place of the AI engine, so that starting it does not disturb the measurements."""
 
@@ -234,8 +239,84 @@ class Quick:
     def sized(self, w, h) -> bool:
         return (self.win.width(), self.win.height()) == (w, h)
 
+    def marks(self):
+        return self.s.marks.stamp
+
+    def thumbs(self) -> int:
+        return self.s.thumbs.made
+
     def close(self) -> None:
         self.s.close()
+
+
+class New(Quick):
+    """The production window in src/cleanframe/quick."""
+
+    def __init__(self) -> None:
+        from cleanframe.quick import app as start, video as v
+
+        start.prepare()
+        from PySide6.QtWidgets import QApplication
+
+        from cleanframe.ui import theme
+
+        render, state = v.Renderer.render, {"at": (None, None)}
+
+        def rendered(r, cb):
+            render(r, cb)
+            state["at"] = (r.item.shown.index if r.item.shown else None, r.marked)
+
+        v.Renderer.render = rendered
+        self.app = QApplication([])
+        theme.apply(self.app, start.colours())
+        self.shell = start.Shell(AI)
+        self.s, self.win = self.shell.studio, self.shell.window
+        self.win.frameSwapped.connect(lambda: drawn.append((time.perf_counter(), *state["at"])), Qt.ConnectionType.DirectConnection)
+        self.win.resize(1440, 900)
+        self.win.show()
+        self.view, self.line = self.find("picture"), self.find("timeline")
+
+    def shown(self):
+        return self.s.shown.index if self.s.shown else None
+
+    def seek(self, i) -> None:
+        self.s.play.seek(i)
+
+    def play(self, on) -> None:
+        if on != self.s.play.playing:
+            self.s.play.toggle()
+
+    def ready(self) -> bool:
+        return bool(self.s.engine.hardware)
+
+    def preview(self) -> None:
+        self.s.prefs.set("clip", 1)
+        self.s.cmd.run("preview")
+
+    def uploads(self) -> list:
+        return []
+
+    def cleaned(self):
+        return bool(self.s.shown and self.s.shown.done)
+
+    def place(self, x, y) -> QPointF:
+        return self.view.mapToScene(self.s.view.item_at(x, y))
+
+    def expand(self, n):
+        self.s.edit.setValue("expand", n)
+        return True
+
+    def marks(self):
+        return self.s.edit.marks.stamp
+
+    def thumbs(self) -> int:
+        return self.s.film.count
+
+    def dropped(self):
+        return None  # Counted from the frames that were drawn.
+
+    def size(self, w, h) -> None:
+        self.win.resize(w, h)
 
 
 def spin(done=lambda: False, seconds=10.0) -> bool:
@@ -342,8 +423,8 @@ def measure(v: dict) -> None:
         n = -1
         while time.perf_counter() - last < 0.6:
             spin(seconds=0.002)
-            if ui.s.thumbs.made != n:
-                n, last = ui.s.thumbs.made, time.perf_counter()
+            if ui.thumbs() != n:
+                n, last = ui.thumbs(), time.perf_counter()
         return tell(measure=what, count=n, ms=[1000 * (last - begun)])
     elif what == "resize":
         for k in range(count):
@@ -362,7 +443,7 @@ def measure(v: dict) -> None:
                 ui.mouse(QEvent.Type.MouseButtonPress, p, LEFT, LEFT)
                 spin(seconds=0.1)
                 continue
-            old = ui.s.marks.stamp if which == "quick" else None
+            old = ui.marks()
             ui.mouse(QEvent.Type.MouseMove, p, NONE, LEFT)
             ms.append(until_drawn(t, lambda d, old=old: old is None or d[2] > old))
         ui.mouse(QEvent.Type.MouseButtonRelease, p, LEFT, NONE)
@@ -381,7 +462,7 @@ def measure(v: dict) -> None:
     elif what == "expansion":
         for k in range(count):
             t = time.perf_counter()
-            old = ui.s.marks.stamp if which == "quick" else None
+            old = ui.marks()
             if not ui.expand(2 if k % 2 == 0 else 12):
                 return tell(measure=what, ms=None)
             ms.append(until_drawn(t, lambda d, old=old: d[2] > old))
@@ -395,7 +476,7 @@ class Stamps(list):
         drawn.append((time.perf_counter(), index, None))
 
 
-ui = Widgets() if which == "widgets" else Quick()
+ui = {"widgets": Widgets, "quick": Quick, "new": New}[which]()
 if not spin(lambda: bool(drawn)):
     sys.exit(f"Nothing was drawn. Visible {ui.win.isVisible()}")
 print(f"WINDOW {time.time() - time.perf_counter() + drawn[0][0]:.4f}", flush=True)

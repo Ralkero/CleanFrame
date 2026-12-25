@@ -161,6 +161,9 @@ class Worker:
         if "cuda" in info["devices"]:
             import torch
 
+            # The rest takes AMD's libraries ten seconds, which nobody has to wait for to read the card's name.
+            self.send({"id": message["id"], "event": "event", "hardware": info})
+
             try:
                 with torch.inference_mode():
                     picture = torch.zeros(1, 8, 64, 64, device="cuda")

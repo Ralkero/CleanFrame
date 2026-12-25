@@ -46,13 +46,17 @@ def main() -> int:
     groups = [g for g in [gpu, *(s[1] for s in shares)] if g]
     began, running = time.time(), []
     folder = Path(tempfile.mkdtemp(prefix="cleanframe-tests-"))
+    # AMD's libraries need ten seconds for the first use of the card, in each of many processes. Only the tests that are
+    # about the card see it.
+    hidden = {**env, "HIP_VISIBLE_DEVICES": "-1", "CUDA_VISIBLE_DEVICES": "-1"}
     for n, group in enumerate(groups):
         out = (folder / f"{n}.txt").open("w", encoding="utf-8")
         names = folder / f"{n}.args"
         names.write_text("\n".join(group), "utf-8")
         command = [*pytest, "--basetemp", str(folder / f"t{n}"), "-rs", "--durations=0", "--durations-min=0.1",
                    f"@{names}"]
-        running.append((group, out, subprocess.Popen(command, cwd=ROOT, env=env, stdout=out,
+        running.append((group, out, subprocess.Popen(command, cwd=ROOT, stdout=out,
+                                                     env=env if group is gpu else hidden,
                                                      stderr=subprocess.STDOUT)))
     bad = seen = skipped = 0
     slow = []
