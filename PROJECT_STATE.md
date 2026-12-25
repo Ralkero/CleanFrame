@@ -30,6 +30,8 @@ time. AMD GPUs come first: an RX 9070 XT, on Windows 11 and CachyOS. No cloud, n
 | Installing and using it without Python, Git or Visual C++ libraries | GitHub workflow, in a bare Windows container, AI on the processor |
 | LaMa, STTN, ProPainter on the GPU in the packaged app; 4K with three areas; same speed and identical files as from source | RX 9070 XT, driver 26.11.2, 25 December 2026 |
 
+Every test of 0.3 with its gaps: `docs/test-report-0.3.0-beta.1.md`.
+
 **Not checked:** see the first part of KNOWN_ISSUES.md. Most important: other graphics cards, Windows 10, Linux, and a person
 using the 0.3 windows on a real screen.
 

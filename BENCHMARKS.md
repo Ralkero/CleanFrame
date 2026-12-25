@@ -157,18 +157,21 @@ run to warm up, four runs each, taking turns. Median, and the highest RAM.
 
 | | Source | App | Output |
 |---|---|---|---|
-| LaMa, 1080p, 120 frames | 42.9 s, 2.4 GB | 41.7 s, 2.4 GB | identical files |
-| ProPainter, 1080p, 120 frames | 131.0 s, 3.1 GB | 129.9 s, 3.2 GB | identical files |
-| ProPainter, 4K, first 4 s | 152.3 s, 4.1 GB | 151.6 s, 4.2 GB | identical files |
-| Loading the AI engine (`doctor`) | 2.8 s | 2.5 s | |
+| LaMa, 1080p, 120 frames | 39.8 s, 2.4 GB | 39.4 s, 2.4 GB | identical files |
+| ProPainter, 1080p, 120 frames | 142.9 s, 3.3 GB | 141.7 s, 3.4 GB | identical files |
+| ProPainter, 4K, first 4 s (see below) | 152.3 s, 4.1 GB | 151.6 s, 4.2 GB | identical files |
+| Loading the AI engine (`doctor`) | 2.4 s | 2.4 s | |
 
 - A first measurement found the app 2 to 3% slower (44.5, 135.0 and 156.5 s; engine 4.2 s), because a packaged Python
   compiled PyTorch's files again at every start. That was fixed, and the table is from after it. STTN was only measured
   before: 77.6 s from source, 78.8 s in the app, identical files.
+- 4K was measured an hour earlier, with a build in which that fix was made in another way. The other rows gave 42.9 and
+  41.7 s, and 131.0 and 129.9 s, in that round. So the same work varies by up to 10% between rounds on this computer; only
+  compare numbers next to each other.
 - In the first measurement, the files of source and app differed in two of four pairs of ProPainter at 1080p, and later once
   in eight runs. In that last case less graphics memory had been free, as tests were running, so the video was split into
   seven runs of frames instead of six. The two pairs were not looked into; a cause in the packaging is unlikely, because
-  15 of 16 runs since then gave one and the same file on both sides.
+  in the three rounds of eight runs since then, all others of a round gave one and the same file on both sides.
 
 **Starting**, with the files already in Windows' cache:
 
@@ -177,7 +180,7 @@ run to warm up, four runs each, taking turns. Median, and the highest RAM.
 | Window visible, no AI installed | 1.1 to 1.2 s here, 2.9 s the first time on GitHub's computer |
 | Window visible, AI installed | 2.0 s, measured once |
 | Graphics card ready | 13 s after the start, in the background. 12 s of it is the first use of AMD's libraries; from source 14 to 16 s |
-| Self-test of all three models with empty caches | 65 to 68 s |
+| Self-test of all three models with empty caches | 65 to 84 s |
 
 A start right after switching the computer on was not measured.
 
