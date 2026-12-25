@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -13,7 +15,12 @@ from ..errors import CleanFrameError
 from ..media.color import YuvCodec, planes, to_planar
 from .plan import Rect
 from .resolve import Piece
+from .shape import Region
 from .store import Damaged
+
+#: Blending 4K on one thread takes longer than decoding it.
+_threads = ThreadPoolExecutor(min(6, max(1, (os.cpu_count() or 2) // 2)), "blend")
+STRIP = 32  # The fewest rows worth a thread of their own.
 
 
 @dataclass
@@ -83,12 +90,35 @@ class Compositor:
         if keep_originals:
             out.originals = [_around(yuv, region.tight, codec) for region, _ in work]
         for region, pixels in work:
-            t = region.tight
-            rgb = codec.crop_rgb(yuv, t.x, t.y, t.w, t.h)
-            rgb[region.used] = pixels.astype(np.float32) / 255
-            codec.blend(yuv, t.x, t.y, rgb, region.alpha, region.keep)
-            out.changed.append(t)
+            _put(codec, yuv, region, pixels)
+            out.changed.append(region.tight)
         return out
+
+
+def _put(codec: YuvCodec, yuv: list[np.ndarray], region: Region, pixels: np.ndarray) -> None:
+    """Blend one result in, strip by strip on several threads. Gives the same samples as doing it in one go."""
+    t = region.tight
+    n = min(_threads._max_workers, t.h // STRIP) if t.w % 2 == 0 and t.h % 2 == 0 else 1
+    rows = [t.h * k // max(1, n) // 2 * 2 for k in range(n)] + [t.h] if n > 1 else [0, t.h]
+    strips = list(zip(rows, rows[1:], strict=False))
+    counts = np.cumsum([0, *(np.count_nonzero(region.used[a:b]) for a, b in strips)])
+
+    def original(k: int) -> np.ndarray:
+        a, b = strips[k]
+        # Colours are smoothed between rows, so a strip needs its neighbours'.
+        above, below = min(a, 4), min(t.h - b, 4)
+        rgb = codec.crop_rgb(yuv, t.x, t.y + a - above, t.w, b - a + above + below)[above : above + b - a]
+        rgb[region.used[a:b]] = pixels[counts[k] : counts[k + 1]].astype(np.float32) / 255
+        return rgb
+
+    def blend(k: int, rgb: np.ndarray) -> None:
+        a, b = strips[k]
+        codec.blend(yuv, t.x, t.y + a, rgb, region.alpha[a:b], None if region.keep is None else region.keep[a:b])
+
+    if n <= 1:
+        return blend(0, original(0))
+    # All strips are read before the first is written.
+    list(_threads.map(blend, range(n), list(_threads.map(original, range(n)))))
 
 
 def _around(yuv: list[np.ndarray], t: Rect, codec: YuvCodec, margin: int = 4) -> tuple[Rect, list[np.ndarray]]:

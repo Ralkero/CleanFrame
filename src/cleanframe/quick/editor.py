@@ -108,7 +108,7 @@ class Editor(QObject):
             out.append({"key": x.id, "name": x.name, "start": x.start, "stop": x.stop, "on": x.enabled,
                         "seen": x.visible, "locked": x.locked, "chosen": n == doc.current, "painted": not x.is_empty(),
                         "own": x.settings is not None, "state": kind, "about": about, "percent": int(100 * done),
-                        "tint": self.tint(n), "shield": x.protected() is not None})
+                        "tint": self.tint(n), "shield": x.shielded()})
         return out
 
     @staticmethod
@@ -125,7 +125,7 @@ class Editor(QObject):
     def remark(self, area: tuple | None = None) -> None:
         if self.document:
             box = self.marks.update(self.document, area, self._hidden)
-            self.remarked.emit(box if area else None)
+            self.remarked.emit(box)
             self._count.start()
 
     def _count_now(self) -> None:

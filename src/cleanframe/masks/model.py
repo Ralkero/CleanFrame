@@ -59,18 +59,30 @@ class StaticMask(MaskLayer):
     protect: np.ndarray | None = None  # Like ``bitmap``: pixels that must stay as they are. None if there are none.
     kind = "static"
 
+    _known: tuple = field(default=(0, False, False), repr=False, compare=False)
+
     def touch(self) -> None:
         self.stamp = next(_stamps)
+
+    def _anything(self) -> tuple:
+        """Whether something is painted, and whether something is protected. Every button wants to know, and looking
+        through 4K takes 3 ms."""
+        if self._known[0] != self.stamp:
+            self._known = self.stamp, bool(self.bitmap.any()), self.protect is not None and bool(self.protect.any())
+        return self._known
 
     def mask_at(self, i: int) -> np.ndarray | None:
         return self.bitmap > 127 if self.active(i) else None
 
     def is_empty(self) -> bool:
-        return self.bitmap is None or not self.bitmap.any()
+        return self.bitmap is None or not self._anything()[1]
 
     def protected(self) -> np.ndarray | None:
         """Boolean, or None when nothing is protected."""
-        return self.protect > 127 if self.protect is not None and self.protect.any() else None
+        return self.protect > 127 if self.protect is not None and self._anything()[2] else None
+
+    def shielded(self) -> bool:
+        return self.protect is not None and self._anything()[2]
 
     def fingerprint(self) -> str:
         bits = np.packbits(self.bitmap > 127).tobytes()

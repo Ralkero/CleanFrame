@@ -37,6 +37,7 @@ class Shown:
 
 class Player(playback.Player):
     BACKLOG = 1
+    GUESS = True
     THREADS = 8  # For decoding. More only costs memory: each keeps a whole picture or two.
 
     def prepare(self, i: int, frame, compositor: Compositor | None, moving: bool) -> Shown:

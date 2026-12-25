@@ -38,6 +38,8 @@ class Marks:
         self.stamp = 0
         self._boxes: dict[int, Box] = {}  # The painted part of each version of an area.
         self._drawn: Box | None = None
+        self._own: Box | None = None  # The part of it that belongs to the selected area.
+        self._others: tuple = ()
 
     def _box(self, layer: StaticMask) -> Box:
         if layer.stamp not in self._boxes:
@@ -51,7 +53,8 @@ class Marks:
         """Draw again, everything or what a change of the paint in ``area`` can affect. Returns the part that may have
         changed. Areas in ``hidden`` are left out."""
         w, h = doc.width, doc.height
-        if self.data is None or self.data.shape[:2] != (h, w):
+        fresh = self.data is None or self.data.shape[:2] != (h, w)
+        if fresh:
             self.data, self._drawn, area = np.zeros((h, w, 4), np.uint8), None, None
         settings = doc.settings_of(doc.layer)
         reach = abs(settings.expand) + max(0, settings.feather) + 2
@@ -62,15 +65,21 @@ class Marks:
                 box = self._box(x)
                 if box[2]:
                     now = union(now, grown(box, reach, w, h) if x is doc.layer else box)
-            box, self._drawn = union(now, self._drawn), now
+            others = (doc.layer.id, *((x.id, x.stamp) for x in layers if x is not doc.layer))
+            own = grown(self._box(doc.layer), reach, w, h) if doc.layer in layers and self._box(doc.layer)[2] else None
+            if others == self._others and not fresh:  # Only the selected area, however far apart they are.
+                box = union(own, self._own)
+            else:
+                box = union(now, self._drawn)
+            self._drawn, self._own, self._others = now, own, others
         else:
             if area[2] <= 0 or area[3] <= 0:  # A stroke beside the picture.
                 return 0, 0, 0, 0
             box = grown(area, reach, w, h)
-            self._drawn = union(self._drawn, box)
+            self._drawn, self._own = union(self._drawn, box), union(self._own, box)
         self.stamp += 1
         if not box or not box[2] or not box[3]:
-            return 0, 0, 0, 0
+            return (0, 0, w, h) if fresh else (0, 0, 0, 0)
         x, y, bw, bh = box
         out = np.zeros((bh, bw, 4), np.uint8)
         part = np.s_[y : y + bh, x : x + bw]
@@ -92,7 +101,7 @@ class Marks:
             if kept is not None:
                 out[..., FLAG][kept[here]] = PROTECTED
         self.data[part] = out
-        return box
+        return (0, 0, w, h) if fresh else box
 
     def counts(self, doc: MaskDocument) -> dict[str, int]:
         """Pixels of the selected area: painted, added by expansion, added by the soft edge, and protected."""

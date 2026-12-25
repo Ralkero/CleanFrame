@@ -126,9 +126,8 @@ class YuvCodec:
             parts.append((c, small, plane, x // sx, y // sy))
         for value, a, plane, px, py in parts:
             area = plane[py : py + a.shape[0], px : px + a.shape[1]]
-            on = a > 0
-            mixed = area[on] * (1 - a[on]) + value[on] * a[on]
-            area[on] = np.clip(np.rint(mixed), 0, peak).astype(area.dtype)
+            mixed = area * (1 - a) + value * a
+            np.copyto(area, np.clip(np.rint(mixed), 0, peak).astype(area.dtype), where=a > 0)
 
 
 def shrunk_rgb(frame: av.VideoFrame, width: int, height: int) -> np.ndarray:

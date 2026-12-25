@@ -21,6 +21,7 @@ from ..pipeline.composite import Compositor
 class Player(QThread):
     AHEAD = 4  # Frames prepared before they are due. Each holds one full-size picture.
     BACKLOG = 2  # Skip drawing when the window has not drawn this many.
+    GUESS = False  # After a step to the next or last frame, prepare the one after it before it is asked for.
     THREADS = 0  # For decoding. 0 leaves it to FFmpeg, which takes one for each processor thread.
 
     shown = Signal(object)
@@ -82,7 +83,10 @@ class Player(QThread):
     # -- thread
     def run(self) -> None:
         reader: FrameReader | None = None
+        self._at, self._way, self._guess = -1, 0, None
         while True:
+            if self._way and not self._asked():
+                self._look_ahead(reader)
             with self._wake:
                 while not self._request and not self._quit:
                     self._wake.wait()
@@ -90,6 +94,8 @@ class Player(QThread):
                     break
                 request, self._request = self._request, None
             try:
+                if request[0] != "seek":
+                    self._way, self._guess = 0, None
                 if request[0] in ("open", "unload"):
                     if reader:
                         reader.close()
@@ -112,7 +118,23 @@ class Player(QThread):
         return self.prepare(i, frame, compositor, moving)
 
     def _show(self, reader: FrameReader, i: int) -> None:
-        self._send(self._ready(i, reader.frame(i), False))
+        way, self._at = i - self._at, i
+        self._way = way if self.GUESS and abs(way) == 1 else 0
+        guess, self._guess = self._guess, None
+        with self._wake:
+            fits = guess and guess[0] == i and guess[1] is self._compositor
+        self._send(guess[2] if fits else self._ready(i, reader.frame(i), False))
+
+    def _look_ahead(self, reader: FrameReader) -> None:
+        i, self._way = self._at + self._way, 0
+        if not 0 <= i < len(reader.index):
+            return
+        with self._wake:
+            compositor = self._compositor
+        try:
+            self._guess = i, compositor, self.prepare(i, reader.frame(i), compositor, False)
+        except CleanFrameError:
+            self._guess = None  # It is reported when the frame is really asked for.
 
     def _send(self, shown) -> None:
         with self._wake:
