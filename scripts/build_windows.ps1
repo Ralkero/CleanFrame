@@ -1,6 +1,7 @@
 # Builds dist\CleanFrame\CleanFrame.exe in an environment of its own. See BUILDING.md.
-#   -Clean   start from nothing
-param([switch]$Clean)
+#   -Clean     start from nothing
+#   -Preview   build dist\CleanFrame-UI-Preview instead, which opens the new window
+param([switch]$Clean, [switch]$Preview)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Set-Location (Split-Path $PSScriptRoot)
@@ -11,5 +12,5 @@ if ($Clean) { Remove-Item -Recurse -Force build/env, build/pyinstaller, dist -Er
 . $PSScriptRoot/env.ps1
 uv sync --frozen --no-dev --group package --no-editable --reinstall-package cleanframe
 if ($LASTEXITCODE) { throw 'The build environment could not be prepared.' }
-& $BuildPython packaging/build.py app
+& $BuildPython packaging/build.py app $(if ($Preview) { '--preview' })
 if ($LASTEXITCODE) { throw 'The build failed.' }

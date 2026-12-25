@@ -8,7 +8,7 @@ ApplicationWindow {
     width: Math.min(1560, Screen.desktopAvailableWidth - 60)
     height: Math.min(960, Screen.desktopAvailableHeight - 60)
     minimumWidth: Math.min(900, Screen.desktopAvailableWidth - 16); minimumHeight: Math.min(560, Screen.desktopAvailableHeight - 40)
-    title: (studio.status.dirty ? "• " : "") + (studio.media.open ? studio.media.title + " – " : "") + "CleanFrame"
+    title: (studio.status.dirty ? "• " : "") + (studio.media.open ? studio.media.title + " – " : "") + studio.program
     color: Theme.c.back
     palette { window: Theme.c.panel; windowText: Theme.c.text; text: Theme.c.text; button: Theme.c.raised; buttonText: Theme.c.text; highlight: Theme.c.accent }
     readonly property bool open: studio.media.open

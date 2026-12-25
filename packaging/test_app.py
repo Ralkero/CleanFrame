@@ -104,6 +104,9 @@ class Window:
     """CleanFrame.exe, operated through what Windows offers to screen readers, and with mouse messages."""
 
     pictures = Path(tempfile.gettempdir())  # Of failures.
+    KIND: tuple[str, ...] = ("--legacy",)
+    TOP = {"auto_id": "QApplication.Window"}
+    MARGIN = 0  # Around the fitted picture.
 
     def __init__(self, world: World, app: Path, *args, setup_seen: bool = True, home: Path | None = None) -> None:
         self.home = home or world.home
@@ -111,9 +114,10 @@ class Window:
             self.home.mkdir(parents=True, exist_ok=True)
             (self.home / "settings.ini").write_text("[setup]\nseen=test\n[updates]\nauto=false\n", "utf-8")
         self.started = time.monotonic()
-        self.process = subprocess.Popen([str(app / "CleanFrame.exe"), *map(str, args)], env=world.env, cwd=WINDOWS)
+        self.process = subprocess.Popen([str(app / "CleanFrame.exe"), *self.KIND, *map(str, args)], env=world.env,
+                                        cwd=WINDOWS)
         self.app = Application(backend="uia").connect(process=self.process.pid, timeout=60)
-        self.top = self.app.window(auto_id="QApplication.Window")
+        self.top = self.app.window(**self.TOP)
         until(lambda: self.top.exists() and self.top.is_visible(), 60, "the window")
         self.seconds = time.monotonic() - self.started
 
@@ -194,12 +198,15 @@ class Window:
     def view(self):
         return next(c for c in self.top.descendants() if c.element_info.automation_id.endswith("Viewport")).rectangle()
 
+    def fitted(self) -> tuple[float, float, float]:
+        """Where the test clip is on the screen, and how large."""
+        r = self.view()
+        scale = min((r.width() - self.MARGIN) / 426, (r.height() - self.MARGIN) / 240)
+        return r.left + (r.width() - 426 * scale) / 2, r.top + (r.height() - 240 * scale) / 2, scale
+
     def drag(self, area) -> None:
         """Paint with the chosen tool. ``area`` is in video pixels of the test clip, 426 by 240."""
-        r = self.view()
-        scale = min(r.width() / 426, r.height() / 240)
-        left = r.left + (r.width() - 426 * scale) / 2
-        top = r.top + (r.height() - 240 * scale) / 2
+        left, top, scale = self.fitted()
         self.mouse([(left + area[0] * scale, top + area[1] * scale), (left + area[2] * scale, top + area[3] * scale)])
 
     def mouse(self, points) -> None:
@@ -257,6 +264,26 @@ class Window:
         check("Traceback" not in log and " ERROR " not in log, f"errors in app.log:\n{log[-1500:]}")
 
 
+class NewWindow(Window):
+    KIND = ("--new",)
+    TOP = {"title_re": ".*CleanFrame.*", "top_level_only": True}
+    MARGIN = 20
+
+    def __init__(self, world: World, app: Path, *args, **more) -> None:
+        # Nothing is refreshed on a desktop that nobody sees, and Qt would wait for that.
+        world.env["QT_D3D_NO_VBLANK_THREAD"] = "1"
+        super().__init__(world, app, *args, **more)
+
+    def view(self):
+        return self.find("Picture").rectangle()
+
+
+class PlainStart(NewWindow):
+    """Without saying which window."""
+
+    KIND = ()
+
+
 # -- tests
 class Tests:
     def __init__(self, args, root: Path) -> None:
@@ -282,10 +309,9 @@ class Tests:
         file = Path(tempfile.gettempdir()) / "cleanframe-check.png"
         win.picture(file)
         shown = np.asarray(Image.open(file)).astype(int)
-        r, whole = win.view(), win.top.wrapper_object().rectangle()
-        scale = min(r.width() / 426, r.height() / 240)
-        left = r.left - whole.left + (r.width() - 426 * scale) / 2
-        top = r.top - whole.top + (r.height() - 240 * scale) / 2
+        whole = win.top.wrapper_object().rectangle()
+        left, top, scale = win.fitted()
+        left, top = left - whole.left, top - whole.top
         x0, y0, x1, y1 = (int(v) for v in (left + AREA[0] * scale, top + AREA[1] * scale, left + AREA[2] * scale,
                                            top + AREA[3] * scale))
         white = (shown[y0:y1, x0:x1].min(-1) > 235).mean()
@@ -376,6 +402,44 @@ class Tests:
             self.shot(win, "preview")
             self.check_picture(win)
             win.close()
+
+    def test_new_window(self) -> None:
+        """The new window: open, paint, undo, preview, look, save nothing, and end everything."""
+        w = self.world()
+        with NewWindow(w, self.app, self.clip) as win:
+            self.numbers["new_first_start_s"] = round(win.seconds, 2)
+            win.find("Picture")
+            win.press("Rectangle")
+            win.drag(AREA)
+            win.press("Undo")
+            win.press("Redo")
+            win.press("Preview", 40)
+            until(lambda: any((w.home / "results").rglob("*.run")), 90, "a stored result")
+            time.sleep(2)
+            self.shot(win, "new window")
+            self.check_picture(win)
+            win.close()
+        log = (w.home / "logs/app.log").read_text("utf-8")
+        check("QML" not in log, log[-1500:])
+        with NewWindow(w, self.app) as win:
+            self.numbers["new_second_start_s"] = round(win.seconds, 2)
+            win.close()
+
+    def test_which_window(self) -> None:
+        """The ordinary app opens the classic window, the preview build the new one, and both what was chosen."""
+        preview = "preview" in json.loads((self.app / "_internal/cleanframe/build.json").read_text("utf-8"))
+
+        def classic(win: Window) -> bool:
+            return win.top.wrapper_object().element_info.automation_id == "QApplication.Window"
+
+        for chosen, want in ((None, not preview), ("new", False), ("classic", True)):
+            w = self.world()
+            w.home.mkdir()
+            (w.home / "settings.ini").write_text("[General]\n" + (f"interface={chosen}\n" if chosen else "") +
+                                                 "[setup]\nseen=test\n[updates]\nauto=false\n", "utf-8")
+            with PlainStart(w, self.app) as win:
+                check(classic(win) == want, f"{chosen}: {'classic' if classic(win) else 'new'} window")
+                win.close()
 
     def test_worker_crash(self) -> None:
         """A worker that dies is replaced, and the window stays usable. Also at its smallest size."""

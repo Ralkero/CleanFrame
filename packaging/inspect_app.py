@@ -36,7 +36,7 @@ FORBIDDEN = re.compile(
 ALLOWED = re.compile(r"^_internal/(certifi/cacert\.pem)$")
 LICENSES = ("CleanFrame.txt", "0 Overview.md", "GPL-3.0.txt", "GPL-2.0.txt", "LGPL-3.0.txt", "LGPL-2.1.txt",
             "FFmpeg.txt", "Qt parts.md", "Python/LICENSE.txt", "numpy/LICENSE.txt", "av/LICENSE.txt",
-            "opencv-python-headless/LICENSE-3RD-PARTY.txt")
+            "opencv-python-headless/LICENSE-3RD-PARTY.txt", "Inter font.txt", "Lucide font.txt")
 
 
 def private_words() -> list[bytes]:

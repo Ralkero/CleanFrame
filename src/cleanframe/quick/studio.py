@@ -15,7 +15,7 @@ import cv2
 from PySide6.QtCore import Property, QObject, QSettings, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
-from .. import __version__, paths, updates
+from .. import __version__, about, paths, updates
 from ..backends.registry import BACKENDS
 from ..components import runtimes
 from ..desk import opening, previews
@@ -730,6 +730,7 @@ class Studio(QObject):
     notices = Property("QVariantList", lambda s: s._notices, notify=noticesChanged)
     tip = Property("QVariantMap", lambda s: s._guide or {"text": "", "action": "", "button": "", "kind": "info"},
                    notify=guideChanged)
+    program = Property(str, lambda _: about.name(), constant=True)
     look = Property(QObject, lambda s: s.view, constant=True)
     paint = Property(QObject, lambda s: s.edit, constant=True)
     hand = Property(QObject, lambda s: s.tools, constant=True)

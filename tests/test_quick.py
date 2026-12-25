@@ -490,7 +490,8 @@ def test_a_second_area_reuses_the_first_and_a_lock_keeps_it(desk, clip):
     finish(d)
     assert d.s.work.coverage["share"] == 1
     first = d.s.edit.document.layer.id
-    results = {p: p.read_bytes() for p in Path(store.Library().root).rglob("*") if p.is_file()}
+    results = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in Path(store.Library().root).rglob("*.run")}
+    assert results
     d.key("L")
     d.key("Ctrl+N")
     d.drag([d.at(40, 20), d.at(120, 60)])
@@ -506,8 +507,63 @@ def test_a_second_area_reuses_the_first_and_a_lock_keeps_it(desk, clip):
     assert task.reply["summary"]["frames_rendered"] == 50  # Of 100 for both areas.
     assert d.s.work.has_results(first)
     for path, content in results.items():
-        if path.suffix in (".mkv", ".npz", ".bin"):
-            assert path.read_bytes() == content
+        assert (path.read_bytes(), path.stat().st_mtime_ns) == content, "a finished result was written again"
+
+
+def test_damaged_and_missing_results_are_noticed_and_made_again(desk, clip):
+    d = desk(clip, ai=True)
+    d.s.prefs.set("autoplay", False)
+    d.key("R")
+    d.drag([d.at(100, 180), d.at(320, 220)])
+    d.click("clean")
+    finish(d)
+    files = sorted(Path(store.Library().root).rglob("*.run"))
+    good = [f.read_bytes() for f in files]
+    assert files and d.s.work.coverage["share"] == 1
+    for f, data in zip(files, good, strict=True):
+        # As a full or failing disk leaves it.
+        f.write_bytes(data[: len(data) // 2] + bytes(len(data) - len(data) // 2))
+    for i in range(0, 50, 7):
+        d.s.play.seek(i)
+        d.until(lambda i=i: d.s.shown.index == i, 10, "a frame")
+    d.until(lambda: any("damaged" in w for w in words(d)), 10, "the notice")
+    d.settle()
+    assert d.s.work.coverage["share"] < 1
+    d.click("clean")
+    finish(d)
+    assert d.s.work.coverage["share"] == 1
+    assert [f.read_bytes() for f in sorted(Path(store.Library().root).rglob("*.run"))] == good
+
+    for f in files:
+        f.unlink()
+    d.s.work.check()
+    d.settle()
+    assert d.s.work.coverage["share"] == 0
+    d.until(lambda: not d.s.shown.done, 10, "the original")
+    d.click("clean")
+    finish(d)
+    assert d.s.work.coverage["share"] == 1
+
+
+def test_a_waiting_job_says_when_an_edit_overtakes_it(desk, clip):
+    d = desk(clip, ai=True)
+    d.s.prefs.set("autoplay", False)
+    q = d.s.work.queue
+    d.key("R")
+    d.drag([d.at(100, 180), d.at(320, 220)])
+    d.click("clean")
+    d.click("preview.frame")
+    d.until(lambda: len(q.tasks) == 2, 10, "two jobs")
+    painted = bitmap(d).copy()
+    d.drag([d.at(20, 20), d.at(80, 60)])  # While the first one is starting or running.
+    d.until(lambda: all(t.outdated for t in q.tasks if t.state not in ("done",)), 10, "the remark")
+    finish(d)
+    assert (bitmap(d) != painted).any(), "the edit is lost"
+    assert d.s.work.coverage["share"] < 1, "results of the old paint count for the new"
+    d.key("Ctrl+Z")
+    d.settle()
+    assert (bitmap(d) == painted).all()
+    assert d.s.work.coverage["share"] == 1, "the results of the old paint are gone"
 
 
 def test_stopping_keeps_what_is_finished_and_the_next_job_runs(desk, clip):
@@ -766,9 +822,9 @@ def test_nothing_overlaps_or_leaves_the_window_at_any_size(desk, clip):
 
 
 # -- the end
-@pytest.mark.parametrize("busy", ["playing", "cleaning", "pictures", "seeking"])
-def test_closing_in_the_middle_of_work(desk, clip, busy, answers):
-    d = desk(clip, ai=busy == "cleaning")
+@pytest.mark.parametrize("busy", ["playing", "starting", "cleaning", "exporting", "pictures", "seeking"])
+def test_closing_in_the_middle_of_work(desk, clip, busy, answers, tmp_path):
+    d = desk(clip, ai=busy in ("starting", "cleaning", "exporting"))
     d.key("R")
     d.drag([d.at(100, 180), d.at(320, 220)])
     if busy == "playing":
@@ -777,6 +833,12 @@ def test_closing_in_the_middle_of_work(desk, clip, busy, answers):
     elif busy == "cleaning":
         d.click("clean")
         d.until(lambda: d.s.work.queue.running() is not None, 30, "start")
+    elif busy == "exporting":
+        d.click("clean")
+        finish(d)
+        d.s.work.export(str(tmp_path / "out.mp4"), ExportSettings(), True)
+        d.until(lambda: d.s.work.queue.running() is not None, 30, "export")
+        d.spin(0.1)
     elif busy == "pictures":
         d.s.line.zoomBy(20)
         d.spin(0.03)
@@ -788,3 +850,5 @@ def test_closing_in_the_middle_of_work(desk, clip, busy, answers):
     d.close()
     if process is not None:
         assert process.state().value == 0
+    if (out := tmp_path / "out.mp4").exists():  # Finished before the window closed. Half a video must not be there.
+        assert len(probe(out)[1]) == 50

@@ -43,7 +43,7 @@ def _run(argv: list[str]) -> int:
     sys.excepthook = lambda *exc: log.error("Unhandled error", exc_info=exc)
     log.info("CleanFrame %s starting, %s", __version__, "packaged" if paths.frozen() else "from source")
     if sys.platform == "win32":
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID + (".Preview" if about.preview() else ""))
         if about.kind() == "installed":
             ctypes.windll.kernel32.CreateMutexW(None, False, MUTEX)  # Released when the process ends.
 
@@ -73,7 +73,8 @@ def _settings():
 def _choice(argv: list[str]) -> tuple[str, str]:
     """Which window, and the file to open. ``--new`` and ``--legacy`` go before what the user chose in the app."""
     files = [a for a in argv if a not in ("--new", "--legacy")]
-    chosen = "new" if "--new" in argv else "classic" if "--legacy" in argv else _settings().value("interface", "")
+    chosen = "new" if "--new" in argv else "classic" if "--legacy" in argv else \
+        _settings().value("interface", "new" if about.preview() else "")
     return "new" if chosen == "new" else "classic", files[0] if files else ""
 
 

@@ -2,6 +2,9 @@
 
     python packaging/build.py app | portable | installer | sources | checksums | notes | version
 
+``app`` and ``portable`` also take ``--preview``. That makes a second app, in a folder and under a name of its own, that
+opens the new window unless the classic one was chosen. It is for trying the new window next to the ordinary app.
+
 Everything goes to ``dist/``, which Git ignores. BUILDING.md explains the whole.
 """
 
@@ -26,9 +29,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HERE, BUILD, DIST = ROOT / "packaging", ROOT / "build", ROOT / "dist"
-APP = DIST / "CleanFrame"
+PREVIEW = "--preview" in sys.argv
+APP = DIST / ("CleanFrame-UI-Preview" if PREVIEW else "CleanFrame")
+WORK = BUILD / ("pyinstaller-preview" if PREVIEW else "pyinstaller")
 VERSION = re.search(r'^__version__ = "(.+)"$', (ROOT / "src/cleanframe/__init__.py").read_text("utf-8"), re.M)[1]
-NAMES = {"portable": f"CleanFrame-Portable-{VERSION}-x64.zip", "installer": f"CleanFrame-Setup-{VERSION}-x64.exe",
+NAMES = {"portable": f"{APP.name}-Portable-{VERSION}-x64.zip", "installer": f"CleanFrame-Setup-{VERSION}-x64.exe",
          "sources": f"CleanFrame-ThirdParty-Sources-{VERSION}.zip"}
 LIMIT = 2 << 30  # GitHub's for one file of a release.
 # Everything of these ends up in the app. Their licence files are copied from the installed packages.
@@ -48,7 +53,8 @@ def build_info() -> dict:
     changed = bool(git("status", "--porcelain", "--untracked-files=no"))
     when = datetime.datetime.fromtimestamp(commit_time(), datetime.UTC)
     return {"commit": git("rev-parse", "HEAD")[:12] + (" with local changes" if changed else ""),
-            "date": when.strftime("%Y-%m-%d"), "number": os.environ.get("GITHUB_RUN_NUMBER", "local")}
+            "date": when.strftime("%Y-%m-%d"), "number": os.environ.get("GITHUB_RUN_NUMBER", "local"),
+            **({"preview": True} if PREVIEW else {})}
 
 
 def app() -> None:
@@ -67,12 +73,13 @@ def app() -> None:
     env = {**os.environ, "CLEANFRAME_VERSION": VERSION, "PYTHONHASHSEED": "1",
            # PyInstaller also looks for DLLs in the search path and would take those of Git and other programs.
            "PATH": os.pathsep.join([str(python / "DLLs"), str(python), f"{windows}\\System32", windows]),
+           "CLEANFRAME_PREVIEW": "1" if PREVIEW else "",
            "SOURCE_DATE_EPOCH": str(commit_time()),  # So that the same source gives the same programs.
            "CLEANFRAME_COPYRIGHT": re.search(r"^Copyright.*$", licence, re.M)[0]}
     BUILD.mkdir(exist_ok=True)
     try:
         subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--log-level", "WARN",
-                        "--distpath", str(DIST), "--workpath", str(BUILD / "pyinstaller"),
+                        "--distpath", str(DIST), "--workpath", str(WORK),
                         str(HERE / "windows/cleanframe.spec")], env=env, check=True)
     finally:
         (installed / "build.json").unlink()
@@ -96,9 +103,9 @@ def sign(file: Path) -> None:
 
 def check_origin(python: Path) -> None:
     """Every file has to come from the pinned Python and packages, never from another program on this computer."""
-    collected = ast.literal_eval((BUILD / "pyinstaller/cleanframe/COLLECT-00.toc").read_text("utf-8"))
+    collected = ast.literal_eval((WORK / "cleanframe/COLLECT-00.toc").read_text("utf-8"))
     files = {Path(entry[1]).resolve() for part in collected if isinstance(part, list) for entry in part}
-    places = [p.resolve() for p in (python, Path(sys.prefix), BUILD / "pyinstaller")]
+    places = [p.resolve() for p in (python, Path(sys.prefix), WORK)]
     strange = [str(f) for f in files if not any(p in f.parents for p in places)]
     if len(files) < 100 or strange:
         sys.exit(f"Files from other places would be included: {strange or 'the list could not be read'}")
@@ -135,6 +142,8 @@ def licenses() -> None:
             target = out / found.metadata["Name"] / inner
             target.parent.mkdir(exist_ok=True)
             shutil.copy2(text.locate(), target.with_suffix(".txt") if target.suffix == "" else target)
+    for name in ("INTER", "LUCIDE"):  # The new window's letters and icons.
+        shutil.copy2(ROOT / f"src/cleanframe/quick/assets/{name}-LICENSE.txt", out / f"{name.title()} font.txt")
     python = Path(sys.base_prefix) / "LICENSE.txt"
     (out / "Python").mkdir()
     shutil.copy2(python, out / "Python/LICENSE.txt")
@@ -265,5 +274,8 @@ def notes() -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("what", choices=["app", "portable", "installer", "sources", "checksums", "notes", "version"])
+    parser.add_argument("--preview", action="store_true", help="build the app that opens the new window")
     what = parser.parse_args().what
+    if PREVIEW and what not in ("app", "portable"):
+        parser.error("--preview is only for app and portable")
     print(VERSION) if what == "version" else globals()[what]()

@@ -28,7 +28,7 @@ PARTS = (
     ("libvpl", "libvpl", ("LICENSE",)), ("libiconv", "libiconv", ()),
 )
 # Qt modules whose third-party parts are in the files that the app contains.
-QT_MODULES = {"qtcore", "qtgui", "qtwidgets", "qtsvg"}
+QT_MODULES = {"qtcore", "qtgui", "qtwidgets", "qtsvg", "qtqml", "qtquick"}
 
 
 def members(archive: Path) -> dict[str, bytes]:
@@ -70,13 +70,13 @@ def ffmpeg(files: dict[str, Path], listing: dict[str, dict]) -> None:
     (OUT / "FFmpeg.txt").write_text("\n".join(out), "utf-8", newline="\n")
 
 
-def qt(base: Path, svg: Path) -> None:
+def qt(*archives: Path) -> None:
     out = ["# Third-party parts of Qt", "",
            "Qt and PySide6 are used under the GNU Lesser General Public License, version 3. They are separate",
            "DLL files, which you may replace. Their source code is part of CleanFrame-ThirdParty-Sources. Qt",
            "itself contains the following, as recorded in its source code. Not all of it is used on Windows.", ""]
     texts, names = {}, set()
-    for archive in (base, svg):
+    for archive in archives:
         files = members(archive)
         texts |= {Path(n).stem: text(d) for n, d in files.items() if n.startswith("LICENSES/")}
         for name, data in sorted(files.items()):
@@ -87,6 +87,8 @@ def qt(base: Path, svg: Path) -> None:
             for part in found if isinstance(found, list) else [found]:
                 if part.get("QDocModule") not in QT_MODULES or part["Name"] in names:
                     continue
+                if re.search(r"\bexample\b", part.get("QtUsage", ""), re.IGNORECASE):
+                    continue  # In Qt's source code, but in none of its libraries.
                 names.add(part["Name"])
                 notice = part.get("Copyright", "")
                 notice = "\n".join(notice) if isinstance(notice, list) else notice
@@ -106,4 +108,4 @@ if __name__ == "__main__":
     sources = {a["name"]: a for a in json.loads((ROOT / "packaging/sources.json").read_text("utf-8"))["archives"]}
     where = {name: Path(sys.argv[1]) / a["file"] for name, a in sources.items()}
     ffmpeg(where, sources)
-    qt(where["Qt Base"], where["Qt SVG"])
+    qt(where["Qt Base"], where["Qt SVG"], where["Qt Declarative (Qt Quick)"])

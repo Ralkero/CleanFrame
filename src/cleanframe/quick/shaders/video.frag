@@ -19,7 +19,8 @@ const int ORIGINAL = 0, CLEANED = 1, BESIDE = 2, ABOVE = 3, SIDES = 4, DIFFERENC
 vec3 rgb(vec3 s) {
     float l = (s.x - u.yuv.x) / u.yuv.y, b0 = (s.y - u.yuv.z) / u.yuv.w, r0 = (s.z - u.yuv.z) / u.yuv.w;
     float r = l + 2.0 * (1.0 - u.k.x) * r0, b = l + 2.0 * (1.0 - u.k.y) * b0;
-    return vec3(r, (l - u.k.x * r - u.k.y * b) / (1.0 - u.k.x - u.k.y), b);
+    // Colours that no screen can show must not count as a difference.
+    return clamp(vec3(r, (l - u.k.x * r - u.k.y * b) / (1.0 - u.k.x - u.k.y), b), 0.0, 1.0);
 }
 vec2 video(vec2 shown) { return vec2(dot(u.across.xyz, vec3(shown, 1.0)), dot(u.down.xyz, vec3(shown, 1.0))); }
 bool outside(vec2 at) { return any(lessThan(at, vec2(0.0))) || any(greaterThanEqual(at, u.size.xy)); }
@@ -63,7 +64,7 @@ vec3 shown(vec2 at, float unit, bool clean, bool difference) {
         vec2 q = video(at + ((vec2(float(i % n), float(i / n)) + 0.5) / float(n) - 0.5) * unit);
         if (outside(q)) { sum += AROUND; continue; }
         if (difference) sum += clamp(abs(picture(q, true, sharp) - picture(q, false, sharp)) * u.k.z, 0.0, 1.0);
-        else sum += clamp(picture(q, clean, sharp), 0.0, 1.0);
+        else sum += picture(q, clean, sharp);
         if (view == 5) strength += texelFetch(masks, ivec2(floor(q)), 0).b;
         else if (view >= 0) marks += mark(q);
     }

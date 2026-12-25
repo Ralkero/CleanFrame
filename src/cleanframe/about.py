@@ -41,6 +41,15 @@ def channel() -> str:
     return "Beta" if "-" in __version__ else "Stable"
 
 
+def preview() -> bool:
+    """A build for trying the new window. It opens that one unless the classic window was chosen."""
+    return bool(build().get("preview"))
+
+
+def name() -> str:
+    return "CleanFrame UI Preview" if preview() else "CleanFrame"
+
+
 def kind() -> str:
     """How this copy was installed. The update checker offers the matching file."""
     if not paths.frozen():
