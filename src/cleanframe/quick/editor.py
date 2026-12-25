@@ -285,6 +285,7 @@ class Editor(QObject):
     @Slot(int, int)
     def reorder(self, n: int, to: int) -> None:
         if self.document and 0 <= to < len(self.document.layers) and n != to:
+            self.document.checkpoint()
             self.document.move_layer(n, to)
             self.edited()
 
@@ -308,7 +309,7 @@ class Editor(QObject):
             return
         kept = changes.change_settings(self.document, now, self.s.work.has_results)
         if self.document.layer.settings is None:
-            self.s.prefs.set("backend", now.backend)
+            self.s.store.setValue("backend", now.backend)
         self.edited()
         if kept:
             self.s.say(changes.kept_text(kept))

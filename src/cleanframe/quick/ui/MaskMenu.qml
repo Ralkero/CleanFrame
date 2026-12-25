@@ -6,7 +6,7 @@ Popup {
     id: p
     width: 268; padding: Theme.pad
     onAboutToShow: Theme.popups++
-    onClosed: Theme.popups--
+    onAboutToHide: Theme.popups--
     background: Rectangle { color: Theme.c.raised; border.color: Theme.c.control_line; radius: Theme.popupRadius }
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.fast } }
     contentItem: ColumnLayout {

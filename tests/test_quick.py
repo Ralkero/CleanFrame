@@ -1,0 +1,790 @@
+"""The new window, used the way a person would: real clicks, drags, keys and wheel turns, and the real worker."""
+
+import os
+import shutil
+import sys
+from pathlib import Path
+
+import av
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
+
+from cleanframe.desk import session
+from cleanframe.evaluation import synth
+from cleanframe.masks.refine import blend_alpha
+from cleanframe.media import FrameReader, probe
+from cleanframe.pipeline import store
+from cleanframe.project import ExportSettings, Project
+from cleanframe.quick import dialogs, playback, view
+from cleanframe.quick.timeline import TimeView
+
+
+@pytest.fixture
+def home(monkeypatch, tmp_path):
+    monkeypatch.setenv("CLEANFRAME_HOME", str(tmp_path / "home"))
+    return tmp_path / "home"
+
+
+@pytest.fixture
+def answers(monkeypatch):
+    """Dialogs that would wait for a person. What was asked, and what to say to it."""
+    said = {"ask": True, "save_first": "drop", "pick": "", "project_name": "", "seen": []}
+
+    def reply(name):
+        def answer(_self, *args, **_more):
+            said["seen"].append((name, *(str(a) for a in args[:2])))
+            return said[name]
+        return answer
+
+    for name in ("ask", "save_first", "pick", "project_name"):
+        monkeypatch.setattr(dialogs.Dialogs, name, reply(name))
+    monkeypatch.setattr(dialogs.Dialogs, "tell", lambda _s, *a, **k: said["seen"].append(("tell", *a[:2])))
+    return said
+
+
+@pytest.fixture
+def desk(home, answers):
+    """``desk(file, ai=False)``: a window with that file. All of them are closed at the end, without complaints."""
+    from quick_driver import Driver
+
+    made = []
+
+    def start(file=None, ai=False, size=(1440, 900)):
+        d = Driver(size, ai)
+        made.append(d)
+        if file:
+            d.open(file)
+            d.s.edit.setValue("backend", "opencv")
+            d.s.view.setProperty("compare", "cleaned")
+        return d
+
+    yield start
+    for d in made:
+        warnings = d.shell.warnings
+        if not d.s._closed:
+            d.close()
+        assert not warnings, "\n".join(warnings)
+
+
+def words(d) -> list[str]:
+    return [n["text"] for n in d.s._notices]
+
+
+def bitmap(d) -> np.ndarray:
+    return d.s.edit.document.layer.bitmap
+
+
+def finish(d, seconds: float = 60.0) -> None:
+    """Until nothing waits or runs. Tells a failed job apart from a finished one."""
+    q = d.s.work.queue
+    d.until(lambda: q.running() is None and not q.waiting(), seconds, "the queue")
+    d.settle()
+    failed = [t.error for t in q.tasks if t.state == "failed"]
+    assert not failed, failed
+
+
+# -- drawing
+def test_paint_lands_where_the_pointer_is_at_every_zoom(desk, clip):
+    d = desk(clip)
+    for zoom, x, y in ((None, 100, 60), (4.0, 300, 200), (0.7, 40, 30)):
+        d.key("Delete")
+        bitmap(d)[:] = 0
+        if zoom:
+            d.s.view.show_rect(x - 30, y - 20, 60, 40)
+            d.s.view.zoom_to(zoom)
+        else:
+            d.s.view.fit()
+        d.s.tools.setProperty("size", 9)
+        d.key("B")
+        d.click(d.at(x + 0.5, y + 0.5))
+        rows, columns = np.nonzero(bitmap(d))
+        assert abs(rows.mean() - y) <= 0.5 and abs(columns.mean() - x) <= 0.5, (zoom, rows.mean(), columns.mean())
+        assert 8 <= np.ptp(rows) + 1 <= 10
+
+
+def test_every_drawing_tool(desk, clip):
+    d = desk(clip)
+
+    def filled(x0, y0, x1, y1):
+        return (bitmap(d)[y0:y1, x0:x1] > 0).mean()
+
+    d.key("R")
+    d.drag([d.at(50, 50), d.at(150, 100)])
+    assert filled(52, 52, 148, 98) == 1 and filled(200, 0, 426, 240) == 0
+    d.key("E")
+    d.s.tools.setProperty("size", 30)
+    d.drag([d.at(60, 75), d.at(140, 75)])
+    assert filled(70, 70, 130, 80) == 0 and filled(70, 51, 130, 55) == 1
+    d.key("G")
+    for x, y in ((200, 40), (260, 40), (260, 100)):
+        d.click(d.at(x, y))
+    d.click(d.at(200, 40))
+    assert filled(245, 45, 258, 55) == 1 and filled(202, 85, 215, 98) == 0
+    d.key("S")
+    d.drag([d.at(300, 40), d.at(380, 40), d.at(380, 90), d.at(300, 90), d.at(300, 41)])
+    assert filled(310, 50, 370, 80) == 1
+    d.key("B")
+    d.s.tools.setProperty("size", 12)
+    d.drag([d.at(50, 200), d.at(350, 200)])
+    assert filled(60, 197, 340, 203) == 1
+    before = bitmap(d).copy()
+    for _ in range(5):
+        d.key("Ctrl+Z")
+    assert not bitmap(d).any()
+    for _ in range(5):
+        d.key("Ctrl+Shift+Z")
+    assert (bitmap(d) == before).all()
+
+
+def test_ctrl_takes_away_while_drawing(desk, clip):
+    from PySide6.QtCore import Qt
+
+    d = desk(clip)
+    d.key("R")
+    d.drag([d.at(50, 50), d.at(150, 100)])
+    d.drag([d.at(80, 60), d.at(120, 90)], modifiers=Qt.KeyboardModifier.ControlModifier)
+    assert not bitmap(d)[62:88, 82:118].any() and bitmap(d)[52, 60]
+
+
+def test_protected_paint_stays_out_of_the_mask(desk, clip):
+    d = desk(clip)
+    d.key("R")
+    d.drag([d.at(100, 100), d.at(300, 160)])
+    d.s.tools.setProperty("size", 20)
+    d.key("K")
+    d.drag([d.at(150, 130), d.at(250, 130)])
+    layer = d.s.edit.document.layer
+    assert layer.protect is not None and layer.protect[130, 200]
+    assert d.s.edit.selected["kept"] > 1000
+    d.until(lambda: d.s.edit.counts.get("protected", 0) > 0, 5, "counts")
+
+
+def test_a_locked_area_cannot_be_painted_or_changed(desk, clip):
+    d = desk(clip)
+    d.key("R")
+    d.drag([d.at(50, 50), d.at(150, 100)])
+    before = bitmap(d).copy()
+    d.key("L")
+    d.drag([d.at(200, 50), d.at(300, 100)])
+    d.s.edit.setValue("expand", 20)
+    d.s.edit.setRange(5, 10)
+    assert (bitmap(d) == before).all() and d.s.edit.document.layer.start == 0
+    assert d.s.edit.values["expand"] != 20
+    d.key("L")
+    d.drag([d.at(200, 50), d.at(300, 100)])
+    assert (bitmap(d) != before).any()
+
+
+def test_precision_is_one_pixel_of_each_and_only_for_this_area(desk, clip):
+    d = desk(clip)
+    d.key("R")
+    d.drag([d.at(50, 50), d.at(150, 100)])
+    usual = d.s.edit.values["expand"]
+    assert usual != 1
+    d.key("Ctrl+N")
+    assert d.s.edit.number == 2
+    d.s.edit.setOwn(True)
+    d.click("Preset precision")
+    v = d.s.edit.values
+    assert (v["expand"], v["feather"], v["context"], v["window"], v["preset"]) == (1, 1, 1.0, 0, "precision")
+    d.click("area 0")
+    assert (d.s.edit.values["expand"], d.s.edit.values["own"]) == (usual, False)
+
+
+def test_own_presets_are_kept(desk, clip):
+    d = desk(clip)
+    d.s.edit.setValue("expand", 7)
+    d.s.edit.setValue("feather", 2)
+    d.s.edit.savePreset("Thin lines")
+    d.s.edit.preset("standard")
+    assert d.s.edit.values["expand"] == d.s.edit.values["usual"]["expand"] != 7
+    d.s.edit.preset("Thin lines")
+    assert (d.s.edit.values["expand"], d.s.edit.values["preset"]) == (7, "Thin lines")
+    d.close()
+    again = desk(clip)
+    assert [p["name"] for p in again.s.prefs.get("presets")] == ["Thin lines"]
+
+
+def test_what_the_mask_views_show_is_what_gets_replaced(desk, clip):
+    """The numbers in the legend against the weights that the export uses."""
+    d = desk(clip)
+    d.key("R")
+    d.drag([d.at(100, 100), d.at(200, 140)])
+    d.until(lambda: d.s.edit.counts.get("paint"), 5, "counts")
+    counts, layer = dict(d.s.edit.counts), d.s.edit.document.layer
+    e = blend_alpha(layer.bitmap > 127, d.s.edit.settings().refine)
+    assert counts["paint"] == int((layer.bitmap > 0).sum())
+    assert counts["feather"] > 0 and counts["paint"] + counts["expansion"] + counts["feather"] == int((e > 0).sum())
+
+
+# -- looking
+def test_zooming_keeps_the_point_under_the_pointer(desk, clip):
+    from PySide6.QtCore import Qt
+
+    d = desk(clip)
+    p = d.at(320, 60)
+    for steps in (3, 4, -2):
+        d.wheel(p, steps, Qt.KeyboardModifier.ControlModifier)
+        d.spin(0.02)
+        q = d.at(320, 60)
+        assert abs(q.x() - p.x()) < 1.5 and abs(q.y() - p.y()) < 1.5
+    zoom = d.s.view.zoom
+    d.key("H")
+    d.drag([d.at(320, 60), d.at(320, 60) + (d.at(330, 70) - d.at(320, 60))])
+    assert d.s.view.zoom == zoom
+    d.key("0")
+    assert d.s.view.isFitted
+
+
+def test_the_original_is_shown_while_the_key_is_held(desk, clip):
+    d = desk(clip)
+    assert not d.s.view.held
+    d.key("Q", release=False)
+    assert d.s.view.held
+    d.let_go("Q")
+    assert not d.s.view.held
+
+
+def test_the_view_maths_is_exact():
+    from cleanframe.media import MediaInfo
+
+    v = view.View()
+    info = MediaInfo.__new__(MediaInfo)
+    object.__setattr__(info, "__dict__", {"width": 1920, "height": 1080, "rotation": 90, "sar": (1, 1)})
+    v.open(info)
+    v.resize(900, 700, 1.5)
+    for mode in ("cleaned", "side"):
+        v.setProperty("compare", mode)
+        for zoom, places in ((0.2, ((0, 0), (1919, 1079), (400.25, 800.75))), (7.0, ((960, 540), (965.5, 533.25)))):
+            v.zoom_to(zoom)
+            for x, y in places:
+                p = v.item_at(x, y)
+                back = v.video_at(p.x(), p.y())
+                assert abs(back[0] - x) < 1e-3 and abs(back[1] - y) < 1e-3, (mode, zoom, x, y, back)
+
+
+# -- time
+def test_times_and_frames_can_be_typed():
+    assert playback.read_time("1:23.5") == 83.5
+    assert playback.read_time("2") == 2
+    assert playback.read_time("1:02:03") == 3723
+    assert playback.read_time("nonsense") is None
+
+
+def test_going_to_a_shown_time_finds_the_same_frame_again(desk, clip):
+    d = desk(clip)
+    for frame in range(len(d.s.index)):
+        d.s.play.position = frame
+        assert d.s.play.read(d.s.play.timeText) == frame
+    assert d.s.play.read("f1") == 0 and d.s.play.read("F20") == 19 and d.s.play.read("x") is None
+
+
+def test_keys_move_by_frames_seconds_and_marks(desk, clip):
+    d = desk(clip)
+    play = d.s.play
+    for key, frame in (("Right", 1), ("Right", 2), ("Left", 1), ("Shift+Right", 31), ("Home", 0), ("End", 49)):
+        d.key(key)
+        assert play.position == frame, key
+    d.key("Home")
+    d.s.go("f11")
+    d.key("Ctrl+M")
+    d.key("Escape")
+    d.s.go("f31")
+    d.key("Ctrl+M")
+    d.key("Escape")
+    d.key("Home")
+    d.key("Shift+PgDown")
+    assert play.position == 10
+    d.key("Shift+PgDown")
+    assert play.position == 30
+    d.key("Shift+PgUp")
+    assert play.position == 10
+    d.until(lambda: d.s.shown.index == 10, 5, "the picture")
+
+
+def test_variable_frame_rates_keep_their_times(desk, tmp_path):
+    frames = synth.moving_camera(24, 120, 160)
+    pts = [int(t) for t in np.cumsum([0] + [1, 3, 2] * 7 + [1, 1])]
+    d = desk(synth.write_video(tmp_path / "vfr.mp4", frames, pts=pts))
+    index = d.s.index
+    d.s.go("f2")
+    d.key("Right")
+    assert d.s.play.position == 2 and d.s.play.seconds == pytest.approx(index.time(2))
+    assert index.time(2) - index.time(1) == pytest.approx(3 * (index.time(1) - index.time(0)))
+    line = d.s.line
+    for frame in range(24):  # The middle of each frame's cell is that frame.
+        assert line.frame_at((line.x(frame) + line.x(frame + 1)) / 2) == frame
+
+
+def test_playback_keeps_time_at_every_speed(desk, clip):
+    import time
+
+    d = desk(clip)
+    play = d.s.play
+    play.setLoop("video")
+    for speed in (0.5, 1.0, 2.0):
+        play.setSpeed(speed)
+        play.seek(0)
+        d.until(lambda: d.s.shown.index == 0, 5, "the start")
+        d.key("Space")
+        d.until(lambda: play.position > 0, 5, "playing")
+        began, first = time.perf_counter(), play.position
+        d.spin(0.5)
+        moved, passed = (play.position - first) % 50, time.perf_counter() - began
+        play.halt()
+        assert moved == pytest.approx(30 * speed * passed, abs=4), speed
+
+
+# -- the timeline
+def test_the_time_view_zooms_around_a_point_and_never_leaves_the_video():
+    v = TimeView()
+    v.duration, v.frame, v.width = 100.0, 1 / 24, 1000.0
+    v.fit()
+    assert v.at(0) == pytest.approx(0) and v.at(100) == pytest.approx(1000)
+    t = v.time(300)
+    v.zoom(8, 300)
+    assert v.time(300) == pytest.approx(t)
+    v.scroll(1e9)
+    assert v.at(100) == pytest.approx(1000)
+    v.scroll(-1e9)
+    assert v.begin == 0
+    v.zoom(1e9, 0)
+    assert v.frame * v.density <= 400  # Never closer than makes sense.
+
+
+def test_edges_can_be_dragged_and_snap(desk, clip):
+    d = desk(clip)
+    d.key("R")
+    d.drag([d.at(50, 50), d.at(150, 100)])
+    d.s.go("f21")
+    d.film()
+    line, canvas = d.s.line, d.find("timeline")
+    lanes = line.lanes()
+    y = lanes.tracks + lanes.row / 2
+    start = d.place(canvas, line.x(0) + 2, y)
+    target = d.place(canvas, line.x(20) + 4, y)  # Near the playhead, which catches it.
+    d.drag([start, target])
+    layer = d.s.edit.document.layer
+    assert (layer.start, layer.stop) == (20, 50)
+    d.key("Ctrl+Z")
+    assert d.s.edit.document.layer.start == 0
+    d.drag([d.place(canvas, line.x(50) - 2, y), d.place(canvas, line.x(35), y)])
+    assert d.s.edit.document.layer.stop == 35
+
+
+def test_areas_split_and_can_be_put_in_another_order(desk, clip):
+    d = desk(clip)
+    d.key("R")
+    d.drag([d.at(50, 50), d.at(150, 100)])
+    d.s.go("f21")
+    d.key("Ctrl+B")
+    spans = [(x.start, x.stop) for x in d.s.edit.document.layers]
+    assert spans == [(0, 20), (20, 50)]
+    assert (d.s.edit.document.layers[0].bitmap == d.s.edit.document.layers[1].bitmap).all()
+    ids = [x.id for x in d.s.edit.document.layers]
+    d.s.edit.reorder(1, 0)
+    assert [x.id for x in d.s.edit.document.layers] == ids[::-1]
+    d.key("Ctrl+Z")
+    assert [x.id for x in d.s.edit.document.layers] == ids
+
+
+def test_markers_can_be_made_named_moved_and_undone(desk, clip):
+    d = desk(clip)
+    d.s.go("f11")
+    d.key("Ctrl+M")
+    d.type("eye")
+    d.click("Artifact")
+    d.click("Save")
+    [m] = d.s.line.markers
+    assert (m["name"], m["kind"], m["frame"]) == ("eye", "artifact", 10)
+    d.s.line.moveMarker(m["id"], 20)
+    assert d.s.line.markers[0]["frame"] == 20
+    d.key("Ctrl+Z")
+    assert d.s.line.markers[0]["frame"] == 10
+    d.s.line.deleteMarker(m["id"])
+    assert d.s.line.markers == []
+
+
+def test_a_loop_range_repeats(desk, clip):
+    d = desk(clip)
+    d.s.go("f11")
+    d.s.cmd.run("range.start")
+    d.s.go("f20")
+    d.s.cmd.run("range.stop")
+    assert tuple(d.s.loop) == (10, 20)
+    d.s.play.setLoop("custom")
+    d.s.go("f15")
+    d.key("Space")
+    seen = set()
+    for _ in range(60):
+        d.spin(0.015)
+        seen.add(d.s.play.position)
+    d.s.play.halt()
+    assert seen <= set(range(10, 20)) and len(seen) >= 8
+
+
+def test_pictures_on_the_timeline_are_the_right_ones(desk, clip):
+    d = desk(clip)
+    d.film()
+    info, index = probe(clip)
+    from cleanframe.quick.film import HEIGHT, small
+
+    tiles = d.s.line.tiles()
+    assert tiles[0][0] == 0 and tiles[-1][1] == 50 and all(a[1] == b[0] for a, b in zip(tiles, tiles[1:], strict=False))
+    with FrameReader(info, index) as reader:
+        for _a, _b, frame in tiles[:6]:
+            assert d.s.film.picture(frame) == small(reader.frame(frame), info, HEIGHT)
+
+
+def test_the_timeline_is_drawn_quickly_whatever_it_shows(desk, clip):
+    d = desk(clip, size=(1920, 1080))
+    for _ in range(5):
+        d.key("Ctrl+N")
+    d.film()
+    canvas, took = d.find("timeline"), []
+    for _ in range(30):
+        d.s.line.zoomBy(1.15)
+        d.spin(0.01)
+        took.append(canvas.took)
+    assert np.percentile(took, 95) < 33
+
+
+# -- the queue and results, with the real worker
+def test_previews_of_two_places_wait_for_each_other_and_stay(desk, clip):
+    d = desk(clip, ai=True)
+    d.key("R")
+    d.drag([d.at(100, 180), d.at(320, 220)])
+    d.s.prefs.set("clip", 1)
+    d.s.prefs.set("autoplay", False)
+    d.click("preview")
+    d.s.go("f41")
+    d.click("preview")
+    assert len(d.s.work.queue.tasks) == 2
+    finish(d)
+    assert [t.state for t in d.s.work.queue.tasks] == ["done", "done"]
+    assert len(d.s.work.previews) == 2
+    d.key("Ctrl+Left")
+    assert d.s.play.position == 20  # One second that ends with the video.
+    d.key("Ctrl+Left")
+    assert d.s.play.position == 0
+    made = d.s.work.found.compositor
+    info, index = probe(clip)
+    with FrameReader(info, index) as reader:
+        frame = reader.frame(0)
+    from cleanframe.media.color import to_display_rgb
+
+    before = to_display_rgb(frame).copy()  # ``apply`` works in the frame itself.
+    changed = (to_display_rgb(made.apply(frame, 0).frame) != before).any(axis=2)
+    rows, columns = np.nonzero(changed)
+    assert rows.min() >= 170 and rows.max() < 230 and columns.min() >= 90 and columns.max() < 330
+
+
+def test_a_second_area_reuses_the_first_and_a_lock_keeps_it(desk, clip):
+    d = desk(clip, ai=True)
+    d.s.prefs.set("autoplay", False)
+    d.key("R")
+    d.drag([d.at(100, 180), d.at(320, 220)])
+    d.click("clean")
+    finish(d)
+    assert d.s.work.coverage["share"] == 1
+    first = d.s.edit.document.layer.id
+    results = {p: p.read_bytes() for p in Path(store.Library().root).rglob("*") if p.is_file()}
+    d.key("L")
+    d.key("Ctrl+N")
+    d.drag([d.at(40, 20), d.at(120, 60)])
+    d.s.edit.setOwn(True)
+    d.click("Preset precision")
+    assert d.s.work.why_not() == ""
+    d.settle()
+    assert d.s.work.coverage["share"] < 1
+    d.click("clean")
+    finish(d)
+    assert d.s.work.coverage["share"] == 1
+    task = d.s.work.queue.tasks[-1]
+    assert task.reply["summary"]["frames_rendered"] == 50  # Of 100 for both areas.
+    assert d.s.work.has_results(first)
+    for path, content in results.items():
+        if path.suffix in (".mkv", ".npz", ".bin"):
+            assert path.read_bytes() == content
+
+
+def test_stopping_keeps_what_is_finished_and_the_next_job_runs(desk, clip):
+    d = desk(clip, ai=True)
+    d.s.prefs.set("autoplay", False)
+    d.key("R")
+    d.drag([d.at(100, 180), d.at(320, 220)])
+    q = d.s.work.queue
+    d.click("clean")
+    d.until(lambda: q.running() is not None, 30, "start")
+    d.click("preview.frame")
+    d.s.cmd.run("queue.cancel")
+    d.until(lambda: q.tasks[0].state in ("stopped", "done"), 30, "stop")
+    d.until(lambda: q.running() is None and not q.waiting() or q.held, 30, "the second")
+    if q.held:
+        d.s.work.act("release", "")
+    finish(d)
+    assert q.tasks[-1].state == "done"
+
+
+def test_a_worker_that_dies_is_started_again(desk, clip):
+    d = desk(clip, ai=True)
+    d.s.prefs.set("autoplay", False)
+    d.until(lambda: d.s.engine.hardware, 40, "hardware")
+    d.key("R")
+    d.drag([d.at(100, 180), d.at(320, 220)])
+    d.click("clean")
+    d.until(lambda: d.s.work.queue.running() is not None, 30, "start")
+    d.s.engine.process.kill()
+    d.until(lambda: d.s.work.queue.running() is None, 30, "end")
+    [task] = d.s.work.queue.tasks
+    if task.state != "done":
+        assert task.state == "failed" and task.error
+        d.s.work.act("retry", task.id)
+        d.until(lambda: d.s.work.queue.running() is not None, 40, "retry")
+        d.until(lambda: d.s.work.queue.running() is None, 60, "the retry")
+    assert d.s.work.queue.tasks[-1].state == "done", d.s.work.queue.tasks[-1].error
+
+
+def test_export_keeps_frames_times_and_sound(desk, clip, tmp_path):
+    d = desk(clip, ai=True)
+    d.s.prefs.set("autoplay", False)
+    d.key("R")
+    d.drag([d.at(100, 180), d.at(320, 220)])
+    target = tmp_path / "done.mp4"
+    d.s.work.export(str(target), ExportSettings(), True)
+    finish(d, 90)
+    assert d.s.work.last_export == str(target)
+    (_a, was), (_b, now) = probe(clip), probe(target)
+    assert len(was) == len(now) == 50
+    assert np.allclose([was.time(i) for i in range(50)], [now.time(i) for i in range(50)], atol=0.002)
+
+    def sound(path):
+        with av.open(str(path)) as c:
+            return b"".join(bytes(p) for p in c.demux(audio=0)) if c.streams.audio else None
+
+    assert sound(target) == sound(clip)
+
+
+# -- files
+def test_a_project_comes_back_as_it_was(desk, clip, tmp_path, answers):
+    d = desk(clip)
+    d.key("R")
+    d.drag([d.at(50, 50), d.at(150, 100)])
+    d.s.edit.rename(0, "Caption")
+    d.s.tools.setProperty("size", 14)
+    d.key("K")
+    d.drag([d.at(80, 75), d.at(120, 75)])
+    d.key("Ctrl+N")
+    d.key("R")
+    d.drag([d.at(200, 50), d.at(300, 100)])
+    d.s.edit.setOwn(True)
+    d.s.edit.preset("precision")
+    d.s.edit.setRange(5, 30)
+    d.s.go("f13")
+    d.key("Ctrl+M")
+    d.key("Escape")
+    d.s.cmd.run("range.start")
+    d.s.go("f20")
+    d.s.cmd.run("range.stop")
+    d.s.view.zoom_to(3.0, 100, 100)
+    d.s.line.zoomBy(4.0)
+    answers["project_name"] = str(tmp_path / "work.cleanframe")
+    d.key("Ctrl+S")
+    assert not d.s.dirty and Path(answers["project_name"]).exists()
+    before = d.s.edit.document
+    zoom, pan, density = d.s.view.zoom, d.s.view.origin(), d.s.line.view.density
+    d.close()
+
+    e = desk()
+    e.open(tmp_path / "work.cleanframe")
+    e.spin(0.2)
+    after = e.s.edit.document
+    assert [(x.id, x.name, x.start, x.stop) for x in after.layers] == [(x.id, x.name, x.start, x.stop)
+                                                                       for x in before.layers]
+    for x, y in zip(before.layers, after.layers, strict=True):
+        assert (x.bitmap == y.bitmap).all() and x.settings == y.settings
+        assert (x.protect is None) == (y.protect is None)
+        assert x.protect is None or (x.protect == y.protect).all()
+    assert [m.frame for m in after.markers] == [12] and tuple(e.s.loop) == (12, 20)
+    assert e.s.play.position == 19
+    assert e.s.view.zoom == pytest.approx(zoom) and e.s.line.view.density == pytest.approx(density)
+    assert e.s.view.origin().x() == pytest.approx(pan.x(), abs=1)
+
+
+def test_the_classic_window_opens_and_saves_projects_of_the_new_one(desk, clip, tmp_path, answers, monkeypatch):
+    from cleanframe.ui import window
+
+    d = desk(clip)
+    d.key("R")
+    d.drag([d.at(50, 50), d.at(150, 100)])
+    d.s.go("f13")
+    d.key("Ctrl+M")
+    d.key("Escape")
+    answers["project_name"] = str(tmp_path / "work.cleanframe")
+    d.key("Ctrl+S")
+    paint = bitmap(d).copy()
+    d.close()
+    monkeypatch.setattr(window, "tell", lambda *a, **k: None)
+    monkeypatch.setattr(window, "ask", lambda *a, **k: True)
+    w = window.Window()
+    try:
+        w.show()
+        w.open(str(tmp_path / "work.cleanframe"))
+        d.until(lambda: w.viewport.shown, 30, "classic")
+        assert (w.document.layers[0].bitmap == paint).all()
+        w._dirty = True
+        assert w.save_project()
+    finally:
+        w._dirty = False
+        w.close()
+    project = Project.load(tmp_path / "work.cleanframe")
+    assert [m.frame for m in project.markers] == [12]
+
+
+def test_unsaved_work_can_be_recovered(desk, clip, home):
+    d = desk(clip)
+    d.key("R")
+    d.drag([d.at(50, 50), d.at(150, 100)])
+    paint = bitmap(d).copy()
+    d.settle()
+    d.until(lambda: list((home / "sessions").glob("*.cleanframe")), 10, "a copy")
+    d.settle()
+    assert session.recoverable() == []  # This window still has it open.
+    note = d.s.session.note
+    note.write_text(note.read_text("utf-8").replace(f'"pid": {os.getpid()}', '"pid": 1'), "utf-8")
+    [found] = session.recoverable()
+    copy = found.file
+    assert (Project.load(copy).document.layers[0].bitmap == paint).all()
+
+
+def test_recent_files_can_be_kept_forgotten_and_switched_off(desk, clip, tmp_path):
+    other = tmp_path / "other.mp4"
+    shutil.copy(clip, other)
+    d = desk(clip)
+    d.open(other)
+    files = d.s.recent
+    assert [f["name"] for f in files.files] == ["other.mp4", clip.name]
+    files.pin(str(clip))
+    assert files.files[0]["name"] == clip.name and files.files[0]["pinned"]
+    other_path = next(f["path"] for f in files.files if f["name"] == "other.mp4")
+    d.s.close_file()
+    other.unlink()
+    files.changed.emit()
+    assert not next(f for f in files.files if f["name"] == "other.mp4")["there"]
+    d.s.open(other_path)
+    assert any("not there any more" in t for t in words(d))
+    files.forget(other_path)
+    assert len(files.files) == 1
+    d.s.prefs.set("history", False)
+    assert files.files == []
+
+
+def test_many_files_after_each_other_leave_nothing_behind(desk, clip, tmp_path):
+    import threading
+
+    other = tmp_path / "other.mp4"
+    shutil.copy(clip, other)
+    d = desk(clip)
+    d.film()
+    d.key("Space")
+    d.spin(0.05)
+    threads = threading.active_count()  # With the decoder's own.
+    for n in range(8):
+        d.open(other if n % 2 == 0 else clip)
+        d.s.line.zoomBy(3)
+        d.key("Space")
+        d.spin(0.03)
+    d.s.play.halt()
+    d.film()
+    assert threading.active_count() <= threads + 1
+    assert d.s.film._bytes < 48 << 20
+
+
+def test_layout_and_choices_survive_a_restart(desk, clip):
+    d = desk(clip)
+    d.s.cmd.run("workspace.review")
+    d.s.prefs.set("timeline_height", 260.0)
+    d.s.prefs.set("color_paint", "#00FF00")
+    d.s.play.setLoop("off")
+    assert not d.there("area 0")
+    d.close()
+    e = desk(clip)
+    assert not e.there("area 0") and e.s.prefs.get("timeline_height") == 260.0
+    assert e.s.prefs.get("color_paint") == "#00FF00" and e.s.prefs.get("loop") == "off"
+    e.s.cmd.run("workspace.reset")
+    e.spin(0.1)
+    assert e.there("area 0") and e.s.prefs.get("timeline_height") == 208.0
+
+
+# -- commands
+def test_every_command_can_be_found_and_says_why_it_cannot_run(desk):
+    d = desk()
+    found = d.s.cmd.find("")
+    assert len(found) > 100
+    blocked = {c["id"]: c["why"] for c in found if c["why"]}
+    assert "export" in blocked and all(len(w) > 5 for w in blocked.values())
+    d.s.cmd.run("export")
+    d.s.cmd.run("preview")
+    assert d.s.work.queue.tasks == []
+    keys = [k for c in d.s.cmd.shortcuts for k in c["keys"]]
+    assert len(keys) == len(set(keys)), sorted(k for k in keys if keys.count(k) > 1)
+
+
+def test_letters_typed_right_after_the_search_opens_are_not_lost(desk, clip):
+    d = desk(clip)
+    d.key("Ctrl+K")
+    d.type("add a marker")
+    assert d.find("command search").property("text") == "add a marker"
+    d.key("Return")
+    assert len(d.s.line.markers) == 1
+    assert d.s.tools.tool == "brush"  # None of the letters reached the window behind.
+
+
+def test_tab_hides_the_panels_and_escape_brings_them_back(desk, clip):
+    d = desk(clip)
+    d.click(d.at(5, 5))
+    d.key("Ctrl+Z")
+    assert d.there("area 0")
+    d.key("Tab")
+    assert not d.there("area 0")
+    d.key("Escape")
+    assert d.there("area 0")
+
+
+def test_nothing_overlaps_or_leaves_the_window_at_any_size(desk, clip):
+    d = desk(clip)
+    for size in ((900, 560), (1280, 720), (1366, 768), (1920, 1080), (2560, 1440), (3840, 2160)):
+        d.window.resize(*size)
+        d.spin(0.15)
+        for name in ("export", "play", "preview", "queue", "guide", "timeline", "picture", "time"):
+            item = d.find(name)
+            a, b = d.place(item, 0, 0), d.place(item, item.width(), item.height())
+            assert a.x() >= -1 and a.y() >= -1 and b.x() <= size[0] + 1 and b.y() <= size[1] + 1, (size, name, a, b)
+        assert d.find("picture").height() > size[1] * 0.3
+
+
+# -- the end
+@pytest.mark.parametrize("busy", ["playing", "cleaning", "pictures", "seeking"])
+def test_closing_in_the_middle_of_work(desk, clip, busy, answers):
+    d = desk(clip, ai=busy == "cleaning")
+    d.key("R")
+    d.drag([d.at(100, 180), d.at(320, 220)])
+    if busy == "playing":
+        d.key("Space")
+        d.until(lambda: d.s.play.position > 2, 10, "playing")
+    elif busy == "cleaning":
+        d.click("clean")
+        d.until(lambda: d.s.work.queue.running() is not None, 30, "start")
+    elif busy == "pictures":
+        d.s.line.zoomBy(20)
+        d.spin(0.03)
+    else:
+        for n in range(20):
+            d.s.play.seek(n * 2)
+    process = d.s.engine.process if d.s.engine else None
+    assert d.s.mayClose()
+    d.close()
+    if process is not None:
+        assert process.state().value == 0

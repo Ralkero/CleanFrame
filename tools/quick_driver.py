@@ -19,9 +19,9 @@ from cleanframe.quick.app import Shell, colours, prepare  # noqa: E402
 
 prepare()
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QTimer  # noqa: E402
 from PySide6.QtGui import QFocusEvent, QGuiApplication, QKeyEvent, QKeySequence, QMouseEvent, QWheelEvent  # noqa: E402
-from PySide6.QtQuick import QQuickItem  # noqa: E402
+from PySide6.QtQuick import QQuickItem, QSGRendererInterface  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 NONE, LEFT = Qt.KeyboardModifier.NoModifier, Qt.MouseButton.LeftButton
@@ -42,6 +42,10 @@ class Driver:
         self.spin(0.3)
         if not self.window.isActive():  # Not every desktop gives windows the keyboard.
             self.app.sendEvent(self.window, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.ActiveWindowFocusReason))
+        if self.window.rendererInterface().graphicsApi() == QSGRendererInterface.GraphicsApi.Software:
+            # Without a screen the video is left out, so nobody reports that a picture was drawn.
+            self.screen = QTimer(interval=8, timeout=self.s.picture_drawn)
+            self.screen.start()
 
     # -- waiting
     def spin(self, seconds: float = 0.0) -> None:
@@ -168,7 +172,11 @@ class Driver:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         assert image.save(str(path)), path
 
+    screen = None
+
     def close(self) -> None:
+        if self.screen:
+            self.screen.stop()
         self.s._dirty = False
         self.shell.close()
         self.spin(0.1)

@@ -10,9 +10,8 @@ Popup {
     x: Math.round((parent.width - width) / 2); y: Math.round((parent.height - height) / 2)
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     onAboutToShow: Theme.popups++
-    onClosed: Theme.popups--
-    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.slow } }
-    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.fast } }
+    onAboutToHide: Theme.popups--
+    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.slow } } // No fading out: until it ends, Qt gives no key to the window.
     Overlay.modal: Rectangle { color: "#8006080b" }
     background: Rectangle { color: Theme.c.panel; border.color: Theme.c.control_line; radius: Theme.popupRadius }
 }
