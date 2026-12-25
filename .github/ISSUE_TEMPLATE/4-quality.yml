@@ -1,0 +1,32 @@
+name: "The result does not look good"
+description: "Remains, blur, flicker or invented details in the cleaned video"
+labels: [question]
+body:
+  - type: dropdown
+    id: setting
+    attributes:
+      label: "Quality setting"
+      options:
+        - "Fast (OpenCV)"
+        - "Balanced (LaMa)"
+        - "Steady (STTN)"
+        - "High quality (ProPainter)"
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: "What is wrong"
+      description: "What was removed, does the camera move, is the background ever visible? A picture helps, if you may share it."
+    validations: { required: true }
+  - type: textarea
+    id: video
+    attributes:
+      label: "Resolution, frame rate and length of the video"
+    validations: { required: true }
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnostics
+      description: In the app, choose More, About, Diagnostics, Copy report. It has no user name, folders or file names. If the app does not start, say which Windows and which file you used.
+      render: text
+    validations: { required: false }

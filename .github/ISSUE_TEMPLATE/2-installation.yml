@@ -1,0 +1,39 @@
+name: "Installing or starting fails"
+description: "Setup, the portable version, the first start or a download fails"
+labels: [bug]
+body:
+  - type: dropdown
+    id: step
+    attributes:
+      label: "Where"
+      options:
+        - "Windows or a virus scanner blocks it"
+        - "Setup"
+        - "CleanFrame does not start"
+        - "Downloading AI components"
+        - "Testing AI components"
+        - "Updating"
+        - "Removing"
+    validations: { required: true }
+  - type: dropdown
+    id: kind
+    attributes:
+      label: "Which CleanFrame"
+      options:
+        - "Installer"
+        - "Portable version"
+        - "From source"
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: "What happened"
+      description: "The exact text of the message helps most."
+    validations: { required: true }
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnostics
+      description: In the app, choose More, About, Diagnostics, Copy report. It has no user name, folders or file names. If the app does not start, say which Windows and which file you used.
+      render: text
+    validations: { required: false }

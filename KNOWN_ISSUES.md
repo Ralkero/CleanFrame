@@ -2,16 +2,30 @@
 
 ## Not tested
 
+- **Any graphics card other than the RX 9070 XT**, and any driver other than 26.11.2. The RX 9070 uses the same AMD package.
+- **Windows 10**, and Windows 11 on other computers. The app was tested on one Windows 11 computer and, without a graphics
+  card, in a bare Windows Server 2025 container and on GitHub's machines.
+- **The 0.3 windows in front of a person.** They were operated by a program, with real mouse messages, on a hidden desktop.
+  That covers what buttons do and how windows look, but not drag and drop, native file dialogs, several displays with
+  different scaling, or how it feels.
+- **Installing for all users** (`/ALLUSERS`).
 - **Linux, including CachyOS.** Dependencies resolve for it, and nothing in the code is known to be Windows-only, but it
   has never been run there.
-- Any graphics card other than the RX 9070 XT.
-- The 0.2 window on a real screen. Its tests and the 4K workflow ran with the window drawn off screen.
 - Videos longer than a few minutes. Matching results with a 6,190 frame project was measured, but not rendering one.
 - A disk that really fills up. The tests only pretend that it is full.
-- Moving the results folder to another physical drive.
+- Moving the results or the AI components to another physical drive.
 - Two CleanFrame windows working on the same project at the same time.
 - Real downloaded videos with burnt-in captions. Quality was measured on real footage with a caption added by a test
   tool, because that is the only way to know the true background.
+
+## The Windows app
+
+- **Windows warns before the first start**, because the files are not signed. See [INSTALLATION.md](INSTALLATION.md).
+- **AI components need a short path.** Folders longer than about 80 letters are refused with an explanation.
+- **AI engines come from AMD's, PyTorch's and PyPI's servers.** If they remove a file, that engine can no longer be
+  installed until a new CleanFrame version. What is installed keeps working.
+- **From source only:** AI on the graphics card fails if a folder on the way has letters that are not in the system's own
+  language. The Windows app does not have this problem.
 
 ## Limits
 

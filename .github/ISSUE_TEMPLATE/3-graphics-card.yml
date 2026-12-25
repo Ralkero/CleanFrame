@@ -1,0 +1,22 @@
+name: "Graphics card"
+description: "AI does not run on your graphics card, or it does on one that is not listed"
+labels: [bug]
+body:
+  - type: textarea
+    id: card
+    attributes:
+      label: "Card and driver version"
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: "What happened"
+      description: "Also welcome: it works on a card that nobody has tested yet."
+    validations: { required: true }
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnostics
+      description: In the app, choose More, About, Diagnostics, Copy report. It has no user name, folders or file names. If the app does not start, say which Windows and which file you used.
+      render: text
+    validations: { required: true }

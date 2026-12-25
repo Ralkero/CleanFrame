@@ -20,6 +20,8 @@ Fixed:
 - AI on the graphics card failed when the Windows user name or a data folder had letters that are not in the system's own
   language, such as a Japanese name on an English Windows. This is fixed in the Windows app, not when running from source.
 - Switches and tools did not react to screen readers and other assistive tools.
+- On low screens, or with strong scaling, windows were larger than the screen. They fit now, and the preview buttons stay in
+  view while the steps above them scroll.
 - Without an AI engine, new videos start with the Fast setting, which works, instead of one that does not.
 
 Results, projects, settings and models of 0.1 and 0.2 are used as they are.

@@ -2,9 +2,10 @@
 
 For whoever picks this up next, person or AI. Read this, then ARCHITECTURE.md and KNOWN_ISSUES.md.
 
-**As of 24 December 2026: Phases 0, 1 and 1.2 are done.** 0.1.0 is on `main` and published at
-<https://github.com/Ralkero/CleanFrame>. 0.2.0 (Phase 1.2: finished areas stay finished) is on branch `phase-1.2`, not
-merged, pushed or released yet.
+**As of 24 December 2026: Phases 0, 1, 1.2 and 1.3 are done.** 0.1.0 is on `main` and published at
+<https://github.com/Ralkero/CleanFrame>. Phase 1.2 (finished areas stay finished) and 1.3 (Windows app, installer, setup,
+releases) are on the branch `phase-1.3`, pushed but not merged. `0.3.0-beta.1` is ready to be tagged; nobody has tagged or
+published it. RELEASING.md has the steps.
 
 ## Goal
 
@@ -24,9 +25,13 @@ time. AMD GPUs come first: an RX 9070 XT, on Windows 11 and CachyOS. No cloud, n
 | Timing, audio, subtitles, chapters, HDR10, rotation kept | `tests/test_media.py` |
 | AMD H.264 and H.265 encoding, 8 and 10 bit | `test_gpu_encoders` |
 | Resume, cancel, pause, worker crash, running out of GPU memory | `test_pipeline.py`, `test_worker.py`, `test_ui.py`, `test_gpu.py` |
+| Installer, portable version, update, removal, on paths with spaces and foreign letters | `packaging/test_app.py`, here and on GitHub |
+| Setup with real downloads, stopped and continued; repair of damaged engines and models | By a program operating the packaged app, 24 December 2026 |
+| Installing and using it without Python, Git or Visual C++ libraries | GitHub workflow, in a bare Windows container, AI on the processor |
+| LaMa, STTN, ProPainter on the GPU in the packaged app; 4K with three areas; same speed and identical files as from source | RX 9070 XT, driver 26.11.2, 25 December 2026 |
 
-**Not checked:** Linux, other GPUs, long videos, a disk that is really full, real captioned downloads, and the 0.2 window on a
-real screen (it was tested drawn off screen).
+**Not checked:** see the first part of KNOWN_ISSUES.md. Most important: other graphics cards, Windows 10, Linux, and a person
+using the 0.3 windows on a real screen.
 
 ## Decisions to keep
 
@@ -38,7 +43,16 @@ real screen (it was tested drawn off screen).
 - Restricted models are downloaded by the user, never bundled. ProPainter is non-commercial.
 - Samples outside the repaired area are never converted.
 - Quality is measured on footage with an added caption, so the true picture is known.
+- The Windows app never contains PyTorch, ROCm or models. It downloads pinned packages from their publishers.
+- Nothing downloaded is executed while installing, and an engine counts as working only after a test on that computer.
+- The app as a whole is under GPL-3.0 because of FFmpeg; the source code stays MIT.
+- Releases are drafts until a person publishes them.
 - GPU memory has a hard cap below what is physically free (`hardware.memory_budget`).
+
+## Before a stable 0.3.0
+
+Feedback from people with other computers, a signature (SignPath, see RELEASING.md), and an answer to the open questions in
+THIRD_PARTY_LICENSES.md.
 
 ## Next: Phase 2, text detection
 
@@ -51,4 +65,5 @@ real screen (it was tested drawn off screen).
 
 - Models, results, logs, settings, recovery copies: `%USERPROFILE%\.cleanframe` or `~/.local/share/cleanframe`.
 - `local/` in this folder is ignored by git: test clips, benchmark output, screenshots.
+- `dist/`: built files. `build/`: environments, logs and test reports. Both are ignored by git.
 - Commits use the repository's own git identity (`git config --local user.name`).

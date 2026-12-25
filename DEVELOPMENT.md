@@ -9,7 +9,7 @@ uv sync --extra rocm
 ```
 
 ```powershell
-.venv\Scripts\ruff check src tests tools
+.venv\Scripts\ruff check src packaging tools tests
 ```
 
 `pytest -m "not gpu"` skips the AI engines. The UI tests run without showing a window and use the real worker process.
@@ -24,7 +24,14 @@ On Windows set `PYTHONUTF8=1` if you print file names.
 | `test_incremental.py` | Reuse of finished results. An engine that records its calls proves what was really run |
 | `test_worker.py` | The process protocol, cancelling queued jobs |
 | `test_ui.py` | The app driven by mouse events: areas, previews, undo, export, storage, recovery of unsaved work |
+| `test_components.py` | Engines from a local test server: stopped downloads, wrong files, repair, moving, failed tests |
+| `test_setup.py` | The setup and components windows, on made-up hardware |
+| `test_updates.py` | Version order, betas, wrong or missing answers, the report without private details |
 | `test_gpu.py` | Each engine on the GPU, and that ProPainter is steadier than LaMa |
+
+The finished Windows files have their own tests, see [BUILDING.md](BUILDING.md).
+
+To use the app's own AI engines instead of the ones in `.venv`, set `CLEANFRAME_MANAGED=1`.
 
 ## Changing what is stored
 
@@ -51,6 +58,12 @@ their size.
 `tools/watch.ps1 -Log <file>` shows its progress in a window if you redirect its output to a file.
 
 ## Things that cost time to find
+
+- **AMD's libraries cannot open files in folders with foreign letters** unless the program's manifest sets UTF-8. Python's
+  own `python.exe` does not, so this remains a problem when running from source.
+- **PyTorch needs `vcruntime140_threads.dll` and `msvcp140_atomic_wait.dll`**, which a new Windows does not have.
+- **PyInstaller looks for DLLs in the search path** and finds those of Git and other programs.
+- **Pressing a button through UI Automation is not a click.** Qt then sends `toggled` but not `clicked`.
 
 - **Never read standard input directly in the worker.** On Windows, loading numpy waits forever while another thread is
   reading a pipe on it. `worker.main` reads from a private copy.

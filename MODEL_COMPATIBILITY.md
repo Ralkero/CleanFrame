@@ -15,6 +15,18 @@ ProPainter's downloaded Python files run on your computer. They were read before
 extracted, and a hash check rejects anything that differs. Weights load with PyTorch's `weights_only` mode where
 CleanFrame loads them itself (LaMa, STTN).
 
+## Hardware
+
+| Hardware | AI | Tested |
+|---|---|---|
+| AMD RX 9070 XT (`gfx1201`), Windows 11 | On the graphics card, all models | Yes, from source and in the Windows app |
+| AMD RX 9070 | The same package from AMD | No |
+| Processors | All models, but only LaMa is practical | Yes, here and in a bare Windows |
+| Other AMD cards | AMD offers packages for more of them. An engine could be added | No |
+| NVIDIA, Intel | PyTorch has builds for them. An engine could be added | No |
+
+The app offers an engine only for cards it was made for, and calls it working only after a test on that computer.
+
 ## Why PyTorch for ROCm
 
 | Route | Finding |

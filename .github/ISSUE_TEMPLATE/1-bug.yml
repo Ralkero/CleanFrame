@@ -1,0 +1,32 @@
+name: "Something does not work"
+description: "The app does something wrong, stops or shows an error"
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: "What happened"
+      description: "What did you do, what did you expect, and what happened instead?"
+    validations: { required: true }
+  - type: dropdown
+    id: kind
+    attributes:
+      label: "Which CleanFrame"
+      options:
+        - "Installer"
+        - "Portable version"
+        - "From source"
+    validations: { required: true }
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnostics
+      description: In the app, choose More, About, Diagnostics, Copy report. It has no user name, folders or file names. If the app does not start, say which Windows and which file you used.
+      render: text
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: "End of the log"
+      description: "More, Open the logs folder, app.log. Look for private file names before you paste it."
+    validations: { required: false }

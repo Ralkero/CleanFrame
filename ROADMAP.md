@@ -5,6 +5,8 @@
 - **Phase 0:** research, hardware checks, architecture.
 - **Phase 1:** static masks over a time range, four engines, previews, export, projects.
 - **Phase 1.2:** areas that are rendered, kept and reused separately; per-area settings and locks; storage management.
+- **Phase 1.3:** Windows installer and portable version, first-launch setup, AI engines managed by the app, update check,
+  automatic builds on GitHub.
 
 ## Next: Phase 2, text
 
@@ -20,4 +22,4 @@
 - **Phase 4:** tracked masks for moving logos and objects, with SAM 2.1 or EfficientTAM, and correction by painting.
 - **Phase 5:** shadows and reflections, frequency-aware detail restoration, grain matching.
 - **Phase 6:** a queue for several videos, 10-bit processing inside the engines, faster long jobs.
-- **Phase 7:** installers, sound during playback, translation, updates.
+- **Phase 7:** Linux packages, engines for more graphics cards, a signature for the Windows files, sound during playback, translation.

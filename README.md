@@ -1,27 +1,46 @@
 # CleanFrame
 
-Paint over something in a video, and CleanFrame rebuilds what was behind it. It runs entirely on your computer, with
-AMD graphics cards as the first-class target. There is no account, no upload and no fee.
+Paint over something in a video, and CleanFrame rebuilds what was behind it: captions, logos, watermarks you have the right
+to remove, small objects. It runs entirely on your own Windows computer. There is no account, no upload and no fee.
+
+| Paint over it | Cleaned |
+|---|---|
+| ![A caption painted over in CleanFrame](docs/window.png) | ![The preview without the caption](docs/result.png) |
+
+A generated clip with High quality, in 88 s on an RX 9070 XT, unretouched. The repair is softer than its surroundings, which
+is typical for places that no frame ever showed.
+
+> **Beta.** It works, but it has only been tested on a few computers. Keep your originals. CleanFrame never changes them.
+
+## Install
+
+**[Download the newest version](https://github.com/Ralkero/CleanFrame/releases)** for Windows 10 or 11, 64-bit:
+
+- **CleanFrame-Setup-…-x64.exe** installs it. No administrator rights are needed.
+- **CleanFrame-Portable-…-x64.zip** runs from any folder and keeps its data there.
+
+Windows warns about the file, because it has no paid signature yet.
+[What to do then](INSTALLATION.md#windows-warns-about-the-file), and how to check that it is the right file.
+
+At the first start, CleanFrame looks at your computer, shows which AI parts fit and how big they are, and downloads only
+what you choose. After that it works offline.
+
+| Your computer | What you get |
+|---|---|
+| AMD RX 9070 or 9070 XT | All quality settings at full speed. 2.1 GB to download. **Tested on the 9070 XT** |
+| Another graphics card, or none | The Fast setting right away. AI on the processor: slow, only LaMa is practical |
+
+Your graphics driver and the rest of your system are never changed. NVIDIA, Intel and older AMD cards are not used for AI
+yet. More in [INSTALLATION.md](INSTALLATION.md).
+
+## First steps
 
 1. Open or drop a video.
-2. Move to a frame where the text or logo is visible and paint over it.
+2. Move to a frame where the text or logo is visible and paint over it, outline and shadow included.
 3. Set when it appears, if that is not the whole video.
-4. Preview a clip. It repeats, so you can judge how steady it looks.
+4. **Preview clip.** It repeats, so you can judge how steady it looks.
 5. Happy with it? Add the next area. What is finished stays finished: only the new area is rendered.
-6. Export. Everything you previewed is reused, and audio, timing, chapters and other tracks are carried over.
-
-## Install on Windows 11
-
-You need an RX 9070 or 9070 XT for full speed, and about 6 GB of disk space.
-
-1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), which fetches Python and the rest.
-2. Download the source code (zip) from the [latest release](https://github.com/Ralkero/CleanFrame/releases/latest) and
-   unpack it where it may stay.
-3. Double-click `CleanFrame.cmd`. The first start downloads several GB; later starts take seconds.
-4. In the app, open **Models** and install the ones you want.
-
-There is a `cleanframe.sh` for Linux, but **it has not been tested there yet**. [INSTALLATION.md](INSTALLATION.md) has
-the details, including other graphics cards.
+6. **Export.** Everything you previewed is reused, and audio, timing, chapters and other tracks are carried over.
 
 ## Quality settings
 
@@ -57,9 +76,20 @@ Every area is rendered and kept on its own, so you can finish one, then take you
 Masks do not move: one painted shape covers a chosen stretch of time. There is no automatic text detection, tracking
 or sound during playback. [KNOWN_ISSUES.md](KNOWN_ISSUES.md) lists the limits and [ROADMAP.md](ROADMAP.md) what is next.
 
-## More
+## Help
 
-[ARCHITECTURE](ARCHITECTURE.md) · [BENCHMARKS](BENCHMARKS.md) · [DEVELOPMENT](DEVELOPMENT.md) ·
-[CHANGELOG](CHANGELOG.md) · [PROJECT_STATE](PROJECT_STATE.md) · [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES.md)
+[TROUBLESHOOTING](TROUBLESHOOTING.md) answers the usual questions. For a problem or an idea,
+[open an issue](https://github.com/Ralkero/CleanFrame/issues/new/choose). **More → About** in the app has a report to paste
+there, without your name or file names.
 
-CleanFrame's own code is under the MIT License.
+## Licence
+
+CleanFrame's own code is under the MIT License. The Windows app contains FFmpeg with GPL parts, so the app as a whole is
+passed on under the GPL, version 3. **ProPainter, the High quality setting, may only be used for non-commercial purposes**;
+the app asks before downloading it. Everything is listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+## For developers
+
+[DEVELOPMENT](DEVELOPMENT.md) · [ARCHITECTURE](ARCHITECTURE.md) · [BUILDING](BUILDING.md) · [RELEASING](RELEASING.md) ·
+[BENCHMARKS](BENCHMARKS.md) · [MODEL_COMPATIBILITY](MODEL_COMPATIBILITY.md) · [CHANGELOG](CHANGELOG.md) ·
+[PROJECT_STATE](PROJECT_STATE.md)

@@ -124,6 +124,43 @@ Register it in `backends/registry.py` and describe its download and licence in `
 detected masks are new subclasses; the planner, engines and compositor already ask per frame. The project file has a
 version number and a `migrate` step.
 
+## The Windows app
+
+```
+CleanFrame.exe ──starts──► CleanFrameWorker.exe ──adds to its path──► <data>/runtime/<revision>/
+   window, no console         worker, terminal commands                  PyTorch and ROCm, downloaded
+            └──────────── _internal: Python, Qt, FFmpeg, OpenCV, NumPy ─────────┘
+```
+
+**The AI engine is not part of the app.** It is ten times as large, belongs to AMD and PyTorch, depends on the graphics
+card, and changes on its own schedule. The app stays 67 MB, works without it, and an update of the app keeps it.
+
+`components/runtimes.json` names each engine by a *revision*, a hash over its exact packages, and lists every package with
+address, size and SHA-256. `components/runtimes.py` installs one:
+
+1. Download each package (`components/downloads.py`: continues where it stopped, checks size and hash).
+2. Unpack it into the final folder, only paths that stay inside it. Nothing from a package is executed: no `pip`, no
+   setup scripts.
+3. Write `installed.json` last. A folder without it is unfinished and is never used.
+4. The worker restarts with the new engine and runs every model on a few frames (`selftest.py`). If that fails, the
+   engine used before is put back into use. It is only deleted after its replacement has passed.
+
+A packaged Python does not keep compiled code by itself. `runtimes.activate` turns that on for the engine's folder;
+otherwise PyTorch's thousands of files are compiled at every start of the worker. `check` deletes it, as it may be damaged
+too.
+
+So "installed", "in use" and "works on the graphics card" are three different things, and the app shows which one is true.
+A second app version, or a portable copy that shares the folder, finds the same revision and downloads nothing.
+
+**To support other hardware**, add an engine to `runtimes.json` with `tools/pin_runtime.py` and say in `hardware.advise`
+which cards it is for. The setup, downloads, tests and repair need no change.
+
+**Data folders** are decided in `paths.py`: `CLEANFRAME_HOME`, else `Data` next to a portable app, else
+`%USERPROFILE%\.cleanframe`. The setup and `forget.py` delete only files that CleanFrame itself made.
+
+**Updates** (`updates.py`) read GitHub's public list of releases, at most once a day and only if allowed. A download is
+checked against GitHub's hash, and starting the setup is always a click by the user.
+
 ## Files
 
 | Path | Role |
@@ -133,6 +170,8 @@ version number and a `migrate` step.
 | `backends/` | The engines behind one interface |
 | `models/` | Pinned downloads, checksums, licences |
 | `pipeline/` | Planning, finished results, reconstruction, blending, export |
+| `components/` | AI engines: the list, downloads, installing, repairing |
+| `updates.py`, `about.py` | Looking for new versions; version details and the report for bug reports |
 | `evaluation/` | Test footage and metrics |
 | `ui/` | The desktop app: `chrome.py` is layout, `window.py` behaviour |
 | `worker.py` | The inference process |

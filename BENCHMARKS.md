@@ -146,3 +146,58 @@ the AMD GPU works in 8 and 10 bits (tested for correctness), but its speed was n
 A 3 second 1080p clip, painted and exported in the app with High quality and the AMD H.265 encoder: 47 s in total. FFmpeg
 confirms 90 frames, the same duration, and an audio track identical bit for bit. The window never paused for longer than
 18 ms.
+
+## The Windows app (0.3)
+
+Measured on 24 and 25 December 2026 on the same computer. "Source" is the same code run with Python from its development
+environment, with the same engine versions.
+
+**Speed.** `clean` from start to finish, including loading the model and encoding with x264, with nothing reused. After one
+run to warm up, four runs each, taking turns. Median, and the highest RAM.
+
+| | Source | App | Output |
+|---|---|---|---|
+| LaMa, 1080p, 120 frames | 42.9 s, 2.4 GB | 41.7 s, 2.4 GB | identical files |
+| ProPainter, 1080p, 120 frames | 131.0 s, 3.1 GB | 129.9 s, 3.2 GB | identical files |
+| ProPainter, 4K, first 4 s | 152.3 s, 4.1 GB | 151.6 s, 4.2 GB | identical files |
+| Loading the AI engine (`doctor`) | 2.8 s | 2.5 s | |
+
+- A first measurement found the app 2 to 3% slower (44.5, 135.0 and 156.5 s; engine 4.2 s), because a packaged Python
+  compiled PyTorch's files again at every start. That was fixed, and the table is from after it. STTN was only measured
+  before: 77.6 s from source, 78.8 s in the app, identical files.
+- In the first measurement, the files of source and app differed in two of four pairs of ProPainter at 1080p, and later once
+  in eight runs. In that last case less graphics memory had been free, as tests were running, so the video was split into
+  seven runs of frames instead of six. The two pairs were not looked into; a cause in the packaging is unlikely, because
+  15 of 16 runs since then gave one and the same file on both sides.
+
+**Starting**, with the files already in Windows' cache:
+
+| | |
+|---|---|
+| Window visible, no AI installed | 1.1 to 1.2 s here, 2.9 s the first time on GitHub's computer |
+| Window visible, AI installed | 2.0 s, measured once |
+| Graphics card ready | 13 s after the start, in the background. 12 s of it is the first use of AMD's libraries; from source 14 to 16 s |
+| Self-test of all three models with empty caches | 65 s |
+
+A start right after switching the computer on was not measured.
+
+**Memory while idle**
+
+| | RAM | Graphics memory |
+|---|---|---|
+| Window, nothing open / a 1080p video open | 186 / 323 MB | 0 |
+| Worker with the AMD engine, before the first use | 1.55 GB | 0.3 GB |
+| Worker after running all three models | 2.4 GB | 2.6 GB, until CleanFrame is closed |
+
+**Sizes**
+
+| | Download | On disk |
+|---|---|---|
+| Installer | 67 MB | 256 MB, of which `CleanFrame.exe` is 7 MB |
+| Portable version | 103 MB | 256 MB |
+| AI engine for AMD cards | 1.67 GB | 2.37 GB, and 50 MB after the first use |
+| AI engine for processors | 183 MB | 613 MB |
+| LaMa, STTN, ProPainter | 206, 66, 199 MB | the same |
+
+Installing the app takes 5 to 6 s and updating it 5 s. Installing the AMD engine and all models needs up to 3.4 GB while it
+runs. Preparing them took about 2 minutes after 290 MB had been downloaded before, on a fast connection.
