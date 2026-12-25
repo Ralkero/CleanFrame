@@ -101,6 +101,9 @@ jobs:
         with: { name: CleanFrame-Windows, path: dist }
       - name: In a container without Python, Git, Visual C++ libraries or anything else
         run: |
+          Start-Service docker  # It is not always running yet.
+          foreach ($Try in 1..30) { docker version *> $null; if (-not $LASTEXITCODE) { break }; Start-Sleep 2 }
+          if ($LASTEXITCODE) { throw 'Docker does not start on this computer, so nothing was tested.' }
           docker run --rm -v "${PWD}\dist:C:\dist:ro" -v "${PWD}\packaging:C:\packaging:ro" `
             mcr.microsoft.com/windows/server:ltsc2025 `
             powershell -NoProfile -ExecutionPolicy Bypass -File C:\packaging\test_clean_windows.ps1
