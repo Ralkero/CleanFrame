@@ -168,12 +168,13 @@ class Window:
         check(found, f"no window at {x}, {y}")
         return found[0]
 
-    def choose(self, box: str, entry: str) -> None:
-        control = self.find(box, "ComboBox")
-        names = [i for i in control.texts()]
-        check(any(n.startswith(entry) for n in names), f"“{box}” has no “{entry}”: {names}")
-        control.select(next(n for n in names if n.startswith(entry)))
-        time.sleep(0.3)
+    def choose(self, box, entry: str) -> str:
+        """Open a list, given by name or as a control, and click on the entry that starts like this."""
+        r = (self.find(box, "ComboBox") if isinstance(box, str) else box).rectangle()
+        self.mouse([((r.left + r.right) // 2, (r.top + r.bottom) // 2)])
+        names = until(lambda: [n for n in self.names("ListItem") if n.startswith(entry)], 10, f"“{entry}” in the list")
+        self.press(names[0])
+        return names[0]
 
     def names(self, kind: str) -> list[str]:
         try:

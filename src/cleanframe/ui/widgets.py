@@ -24,6 +24,15 @@ def label(text: str = "", name: str = "", wrap: bool = False) -> QLabel:
     return out
 
 
+def size_window(window: QWidget, size: tuple[int, int], least: tuple[int, int]) -> None:
+    """The size to open with, never more than the screen has left beside the task bar. Large scaling makes that little:
+    a 1080p laptop at 150% has 1280 by 672."""
+    room = (window.parentWidget() or window).screen().availableGeometry().size()
+    width, height = room.width() - 16, room.height() - 40  # For the frame and the title.
+    window.setMinimumSize(min(least[0], width), min(least[1], height))
+    window.resize(min(size[0], width), min(size[1], height))
+
+
 def set_quietly(control: QAbstractButton, on: bool) -> None:
     """Show a state without reporting it as a choice of the user. Toggles listen to ``toggled`` rather than ``clicked``,
     because screen readers and other assistive tools change them without a click."""

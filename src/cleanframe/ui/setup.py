@@ -32,7 +32,7 @@ from .components import describe_result
 from .dialogs import ask, tell
 from .engine import Engine
 from .installer import Installer, Step, Switch
-from .widgets import button, label, link
+from .widgets import button, label, link, size_window
 
 HARDWARE, CHOICE, STORAGE, INSTALL, READY = range(5)
 TITLES = ("Welcome to CleanFrame", "What should it be able to do?", "Where to keep it", "Installing", "Ready")
@@ -53,8 +53,7 @@ class SetupDialog(QDialog):
     def __init__(self, parent: QWidget | None, engine: Engine, settings: QSettings, computer=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("CleanFrame setup")
-        self.setMinimumSize(700, 560)
-        self.resize(740, 700)
+        size_window(self, (740, 700), (700, 560))
         self.engine, self.settings = engine, settings
         self.computer = computer or inspect()
         self.advice = advise(self.computer)

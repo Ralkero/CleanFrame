@@ -25,14 +25,14 @@ from ..hardware import inspect
 from ..models import CATALOG, installed
 from . import theme
 from .engine import Engine
-from .widgets import button, label, link
+from .widgets import button, label, link, size_window
 
 
 class AboutDialog(QDialog):
     def __init__(self, parent: QWidget | None, engine: Engine, show_updates, tab: int = 0) -> None:
         super().__init__(parent)
         self.setWindowTitle("About CleanFrame")
-        self.setMinimumSize(640, 520)
+        size_window(self, (640, 520), (640, 520))
         self.engine, self.show_updates = engine, show_updates
         box = QVBoxLayout(self)
         self.tabs = QTabWidget()

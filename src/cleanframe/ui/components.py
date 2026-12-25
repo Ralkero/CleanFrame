@@ -27,7 +27,7 @@ from ..models import CATALOG, installed, remove, verify
 from .dialogs import ask, tell
 from .engine import Engine
 from .installer import Installer, Step, Switch
-from .widgets import button, label, line, link
+from .widgets import button, label, line, link, size_window
 
 
 class Checker(QThread):
@@ -60,7 +60,7 @@ class ComponentsDialog(QDialog):
                  advice: Advice | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("AI components")
-        self.setMinimumSize(660, 560)
+        size_window(self, (660, 560), (660, 560))
         self.engine, self.locked = engine, busy
         self.advice = advice or advise(inspect())
         self.installer: Installer | None = None

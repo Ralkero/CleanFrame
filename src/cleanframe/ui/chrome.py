@@ -20,7 +20,7 @@ from . import theme
 from .panel import Panel
 from .timeline import Timeline
 from .viewport import CLEANED, ORIGINAL, SPLIT, Viewport
-from .widgets import button, label, tool
+from .widgets import button, label, size_window, tool
 
 TOOLS = (("brush", "Brush", "B"), ("eraser", "Eraser", "E"), ("rect", "Rectangle", "R"),
          ("polygon", "Polygon", "G"), ("pan", "Move picture", "H"))
@@ -41,8 +41,7 @@ class Chrome(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("CleanFrame")
-        self.resize(1360, 860)
-        self.setMinimumSize(1120, 640)
+        size_window(self, (1360, 860), (1120, 640))
         self.setAcceptDrops(True)
         self.viewport = Viewport()
         self.timeline = Timeline()

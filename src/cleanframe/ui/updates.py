@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from .. import __version__, about, updates
 from ..errors import Cancelled, CleanFrameError
-from .widgets import button, label
+from .widgets import button, label, size_window
 
 
 class Check(QThread):
@@ -74,7 +74,7 @@ class UpdateDialog(QDialog):
                  api: str = updates.API) -> None:
         super().__init__(parent)
         self.setWindowTitle("Updates")
-        self.setMinimumSize(560, 460)
+        size_window(self, (560, 460), (560, 460))
         self.settings, self.api = settings, api
         self.release: updates.Release | None = None
         self.releases = releases

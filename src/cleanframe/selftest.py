@@ -60,6 +60,9 @@ def run(report=lambda stage, fraction: None) -> dict:
         if reason := backend.unavailable_reason(use):
             out["engines"][name] = {"ok": False, "installed": False, "device": "", "problem": reason}
             continue
+        if info["problem"] and name != "opencv":  # Trying again would only say that it failed before.
+            out["engines"][name] = {"ok": False, "installed": True, "device": use, "problem": info["problem"]}
+            continue
         try:
             out["engines"][name] = {"installed": True, **_try(backend, use)}
         except Cancelled:
