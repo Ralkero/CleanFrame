@@ -7,11 +7,13 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
-from ..masks import MaskDocument
+from ..desk.marks import ALPHA, CORE, FLAG, OTHER, PAINT, PROTECTED, Marks
+from ..masks import MaskDocument, draw
 from ..media import MediaInfo
 from . import theme
 from .player import Shown
 
+EXPANSION, FEATHER, PROTECTION = (255, 154, 61), (255, 224, 74), (69, 214, 176)
 ORIGINAL, CLEANED, SPLIT = "original", "cleaned", "split"
 
 
@@ -47,6 +49,7 @@ class Viewport(QWidget):
         self._start = QPointF()
         self._polygon: list[QPointF] = []
         self._mouse: QPointF | None = None
+        self._marks = Marks()
         self._overlay: np.ndarray | None = None
         self._overlay_image: QImage | None = None
 
@@ -80,26 +83,26 @@ class Viewport(QWidget):
             self.refresh_mask()
 
     def refresh_mask(self, area: tuple[int, int, int, int] | None = None) -> None:
-        """Redraw the coloured overlay from the mask bitmaps, only where they changed."""
+        """Redraw the coloured overlay, only where it can have changed. Red is the paint; orange and yellow are what
+        expansion and the soft edge add to it."""
         if self.document is None:
             return
-        x, y, w, h = area or (0, 0, self.document.width, self.document.height)
+        x, y, w, h = self._marks.update(self.document, area, self._settled)
         if w and h:
             part = np.s_[y : y + h, x : x + w]
-            out = self._overlay[part]
+            out, marks = self._overlay[part], self._marks.data[part]
             out[:] = 0
-            for n, layer in enumerate(self.document.layers):
-                if n != self.document.current and self._paint_shown(layer):
-                    out[layer.bitmap[part] > 0] = (*theme.MASK_OTHER[::-1], 255)
-            if self._paint_shown(self.document.layer):
-                out[self.document.layer.bitmap[part] > 0] = (*theme.MASK[::-1], 255)
+            soft = marks[..., ALPHA] > 0
+            out[marks[..., FLAG] == OTHER] = (*theme.MASK_OTHER[::-1], 255)
+            share = 0.45 + 0.4 * marks[soft][:, ALPHA, None] / 255
+            out[soft] = np.concatenate([np.array(FEATHER[::-1]) * share, 255 * share], axis=1)
+            out[marks[..., CORE] > 0] = (*EXPANSION[::-1], 255)
+            out[marks[..., PAINT] > 0] = (*theme.MASK[::-1], 255)
+            out[marks[..., FLAG] == PROTECTED] = (*PROTECTION[::-1], 255)
         if area:
             self.update(self.transform().mapRect(QRectF(x, y, w, h)).toAlignedRect().adjusted(-3, -3, 3, 3))
         else:
             self.update()
-
-    def _paint_shown(self, layer) -> bool:
-        return layer.enabled and layer.visible and layer.id not in self._settled
 
     # -- geometry
     def _display_size(self) -> tuple[int, int]:
@@ -220,10 +223,14 @@ class Viewport(QWidget):
             corners = QRectF(self._start, self.to_video(self._mouse)).normalized()
             painter.drawPolygon(t.map(QPolygonF(corners)))
         elif self._mouse and self.tool in ("brush", "eraser") and not self.locked and self._drag != "pan":
+            # Drawn where the brush sits on the pixel grid and in the video's own proportions, so it shows what will be
+            # painted, also when pixels are not square.
+            middle = QPointF(*draw.spot(self.to_video(self._mouse).toTuple(), self.brush))
             for colour, extra in ((QColor(0, 0, 0, 160), 1.5), (QColor(255, 255, 255), 0)):
                 painter.setPen(QPen(colour, 1.5))
-                r = self.brush * self.zoom / 2 + extra
-                painter.drawEllipse(self._mouse, r, r)
+                r = self.brush / 2
+                box = t.mapRect(QRectF(middle.x() - r, middle.y() - r, 2 * r, 2 * r))
+                painter.drawEllipse(box.adjusted(-extra, -extra, extra, extra))
 
     # -- tools
     def set_tool(self, tool: str) -> None:
@@ -233,7 +240,7 @@ class Viewport(QWidget):
         self.update()
 
     def set_brush(self, size: int) -> None:
-        size = min(max(size, 2), 600)
+        size = min(max(size, 1), 600)
         if size != self.brush:
             self.brush = size
             self.brush_changed.emit(size)

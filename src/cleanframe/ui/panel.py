@@ -22,11 +22,11 @@ from PySide6.QtWidgets import (
 )
 
 from ..backends.registry import PRESETS
-from ..masks import AreaSettings, MaskDocument
+from ..desk.words import clock, scope
+from ..masks import AreaSettings, MaskDocument, reach_text
 from ..media import FrameIndex
 from ..project import ProcessSettings
 from . import theme
-from .timeline import clock
 from .widgets import Expander, button, label, line, set_quietly, tool
 
 STATES = {  # Shown next to each area: symbol, colour, word. The symbols differ for people who cannot rely on colour.
@@ -228,6 +228,13 @@ class Panel(QWidget):
         self.missing.hide()
         box.addWidget(self.missing)
 
+        edges = QFormLayout()  # These two decide how much hair and line art survives, so they are always in view.
+        edges.setContentsMargins(0, 4, 0, 0)
+        edges.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        box.addLayout(edges)
+        self.reach = label("", "muted", True)
+        box.addWidget(self.reach)
+
         advanced = Expander("Advanced")
         form = QFormLayout(advanced.body)
         form.setContentsMargins(6, 4, 0, 4)
@@ -263,7 +270,7 @@ class Panel(QWidget):
             w.setAccessibleName(text)
             if isinstance(w, QAbstractSpinBox):
                 w.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)  # Type, scroll or use the arrow keys.
-            form.addRow(text, w)
+            (edges if w in (self.expand, self.feather) else form).addRow(text, w)
         self.vram.setToolTip(self.vram.toolTip() + " This is for all areas, and changing it keeps finished results.")
         for w in (self.expand, self.feather, self.context, self.window, self.vram):
             w.setKeyboardTracking(False)
@@ -367,16 +374,8 @@ class Panel(QWidget):
         for w in (self.own, self.preset, self.expand, self.feather, self.context, self.window):
             w.setEnabled(not layer.locked)
         self._quiet = False
-        sharing = [x.name for x in doc.layers if x.settings is None]
-        if layer.locked:
-            text = f"“{layer.name}” is locked, so its settings are fixed."
-        elif layer.settings is not None:
-            text = f"These are used for “{layer.name}” only."
-        elif len(sharing) > 1:
-            text = f"Project defaults, shared by {len(sharing)} areas. Areas that are already rendered keep theirs."
-        else:
-            text = "Project defaults, also used for new areas."
-        self.scope.setText(text)
+        self.scope.setText(scope(doc))
+        self.reach.setText(reach_text(now.refine))
 
     def show_limits(self, process: ProcessSettings) -> None:
         self._quiet = True

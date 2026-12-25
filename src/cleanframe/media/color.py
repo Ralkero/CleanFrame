@@ -100,8 +100,13 @@ class YuvCodec:
         g = (luma - self.kr * r - self.kb * b) / kg
         return np.clip(np.stack([r, g, b], axis=-1), 0, 1)
 
-    def blend(self, yuv: list[np.ndarray], x: int, y: int, rgb: np.ndarray, alpha: np.ndarray) -> None:
-        """Write RGB (float 0..1) into the planes in place, weighted by alpha. Alpha 0 leaves samples untouched."""
+    def blend(self, yuv: list[np.ndarray], x: int, y: int, rgb: np.ndarray, alpha: np.ndarray,
+              keep: np.ndarray | None = None) -> None:
+        """Write RGB (float 0..1) into the planes in place, weighted by alpha. Alpha 0 leaves samples untouched.
+
+        Most video stores one colour sample for four pixels. One that any pixel of ``keep`` uses is left alone too, so
+        protected pixels keep exactly their samples; their neighbours then get new brightness with the old colour.
+        """
         h, w = alpha.shape
         y0, ys, c0, cs = self._scales()
         peak = (1 << self.bits) - 1
@@ -111,6 +116,9 @@ class YuvCodec:
         sx, sy = self.sub_x, self.sub_y
         cw, ch = (w + sx - 1) // sx, (h + sy - 1) // sy
         small = alpha if (sx, sy) == (1, 1) else cv2.resize(alpha, (cw, ch), interpolation=cv2.INTER_AREA)
+        if keep is not None and (sx, sy) != (1, 1):
+            whole = np.pad(keep, ((0, ch * sy - h), (0, cw * sx - w)))
+            small[whole.reshape(ch, sy, cw, sx).any((1, 3))] = 0
         for diff, scale, plane in ((b - luma, 2 * (1 - self.kb), yuv[1]), (r - luma, 2 * (1 - self.kr), yuv[2])):
             c = diff / scale * cs + c0
             if (sx, sy) != (1, 1):

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..masks import AreaSettings, blend_alpha, removal_mask
+from ..masks import AreaSettings, refined
 from .plan import Rect, crop_rects
 
 
@@ -22,6 +22,7 @@ class Region:
     used: np.ndarray  # The same pixels over ``tight``. These are what is stored.
     alpha: np.ndarray  # How strongly each is blended in, over ``tight``. Zero wherever ``used`` is false.
     digest: str  # Identifies crop and pixels.
+    keep: np.ndarray | None = None  # Protected pixels over ``tight``, if there are any.
 
     def extract(self, crop: np.ndarray) -> np.ndarray:
         x, y = self.tight.x - self.rect.x, self.tight.y - self.rect.y
@@ -58,8 +59,14 @@ def bits_digest(mask: np.ndarray, *more: object) -> str:
     return hashlib.sha256(head + np.packbits(mask).tobytes()).hexdigest()[:16]
 
 
-def make_shape(bitmap: np.ndarray, settings: AreaSettings, engine_context: float) -> Shape | None:
-    """None when nothing is left to remove, for instance after shrinking a thin stroke away."""
+def make_shape(bitmap: np.ndarray, settings: AreaSettings, engine_context: float,
+               protect: np.ndarray | None = None) -> Shape | None:
+    """None when nothing is left to remove, for instance after shrinking a thin stroke away.
+
+    Protected pixels are not part of the hole, so an engine sees them as good picture and continues from them. Nothing
+    is stored or blended there. When an engine works at a reduced size, its smaller hole may cover them, which does no
+    harm: only the pixels of the full-size hole are taken from its answer.
+    """
     height, width = bitmap.shape
     painted = bitmap > 127
     rows, columns = np.flatnonzero(painted.any(1)), np.flatnonzero(painted.any(0))
@@ -70,7 +77,9 @@ def make_shape(bitmap: np.ndarray, settings: AreaSettings, engine_context: float
     x0, y0 = max(0, int(columns[0]) - pad), max(0, int(rows[0]) - pad)
     x1, y1 = min(width, int(columns[-1]) + 1 + pad), min(height, int(rows[-1]) + 1 + pad)
     box, part = Rect(x0, y0, x1 - x0, y1 - y0), painted[y0:y1, x0:x1]
-    hole, alpha = removal_mask(part, settings.refine), blend_alpha(part, settings.refine)
+    kept = protect[y0:y1, x0:x1] > 127 if protect is not None and protect[y0:y1, x0:x1].any() else None
+    made = refined(part, settings.refine, kept)
+    hole, alpha = made.hole, made.alpha
     if not hole.any():
         return None
     rects = crop_rects(hole, settings.context * engine_context, at=(x0, y0), size=(height, width))
@@ -83,7 +92,8 @@ def make_shape(bitmap: np.ndarray, settings: AreaSettings, engine_context: float
         c, d = min(rect.w, (int(xs.max()) + 2) // 2 * 2), min(rect.h, (int(ys.max()) + 2) // 2 * 2)
         tight = Rect(rect.x + a, rect.y + b, c - a, d - b)
         regions.append(Region(rect, here, tight, here[b:d, a:c].copy(), _window(alpha, box, tight),
-                              bits_digest(here, rect.x, rect.y)))
+                              bits_digest(here, rect.x, rect.y),
+                              None if kept is None else _window(kept, box, tight)))
     return Shape(box, hole, tuple(regions))
 
 
@@ -97,7 +107,8 @@ class ShapeCache:
 
     def paint(self, layer) -> str:
         if layer.stamp not in self._paint:
-            self._paint[layer.stamp] = bits_digest(layer.bitmap > 127)
+            kept = layer.protected()
+            self._paint[layer.stamp] = bits_digest(layer.bitmap > 127, *([] if kept is None else [bits_digest(kept)]))
             if len(self._paint) > self.limit:
                 del self._paint[next(iter(self._paint))]
         return self._paint[layer.stamp]
@@ -105,7 +116,7 @@ class ShapeCache:
     def get(self, layer, settings: AreaSettings, engine_context: float) -> Shape | None:
         key = layer.stamp, settings.expand, settings.feather, settings.context * engine_context
         if key not in self._shapes:
-            self._shapes[key] = make_shape(layer.bitmap, settings, engine_context)
+            self._shapes[key] = make_shape(layer.bitmap, settings, engine_context, layer.protect)
             if len(self._shapes) > self.limit:
                 self._shapes.popitem(last=False)
         self._shapes.move_to_end(key)

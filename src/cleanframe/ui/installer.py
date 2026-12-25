@@ -12,10 +12,10 @@ from PySide6.QtCore import QObject, QThread, Signal
 
 from ..about import file_size
 from ..components import runtimes
+from ..desk.engine import Engine
 from ..errors import Cancelled, CleanFrameError
 from ..models import CATALOG
 from ..models import install as install_model
-from .engine import Engine
 
 log = logging.getLogger(__name__)
 

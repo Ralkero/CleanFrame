@@ -42,6 +42,15 @@ class AreaSettings:
         return RefineSettings(self.expand, self.feather)
 
 
+@dataclass(frozen=True, eq=False)
+class Refined:
+    """What becomes of a painted area. This is what engines and exports use, and what the viewer draws."""
+
+    core: np.ndarray  # The paint after growing or shrinking: fully replaced.
+    hole: np.ndarray  # Every pixel that is made up anew.
+    alpha: np.ndarray  # How strongly each is blended in, 0 to 1.
+
+
 def _grow(mask: np.ndarray, px: int) -> np.ndarray:
     if px == 0:
         return mask
@@ -50,16 +59,45 @@ def _grow(mask: np.ndarray, px: int) -> np.ndarray:
     return op(mask, kernel, borderType=cv2.BORDER_CONSTANT, borderValue=0)
 
 
-def removal_mask(painted: np.ndarray, settings: RefineSettings) -> np.ndarray:
-    core = _grow(painted.astype(np.uint8), settings.expand)
-    return _grow(core, max(0, settings.feather)).astype(bool)
-
-
-def blend_alpha(painted: np.ndarray, settings: RefineSettings) -> np.ndarray:
+def refined(painted: np.ndarray, settings: RefineSettings, protected: np.ndarray | None = None) -> Refined:
+    """``protected`` pixels win over everything: they are neither replaced nor blended, however far the paint grows."""
     core = _grow(painted.astype(np.uint8), settings.expand)
     if settings.feather <= 0:
-        return core.astype(np.float32)
-    distance = cv2.distanceTransform(1 - core, cv2.DIST_L2, 5)
-    alpha = np.clip(1 - distance / (settings.feather + 1), 0, 1).astype(np.float32)
-    alpha[~removal_mask(painted, settings)] = 0
-    return alpha
+        hole, alpha = core.astype(bool), core.astype(np.float32)
+    else:
+        hole = _grow(core, settings.feather).astype(bool)
+        distance = cv2.distanceTransform(1 - core, cv2.DIST_L2, 5)
+        alpha = np.clip(1 - distance / (settings.feather + 1), 0, 1).astype(np.float32)
+        alpha[~hole] = 0
+    core = core.astype(bool)
+    if protected is not None and protected.any():
+        for part in (core, hole, alpha):
+            part[protected] = 0
+    return Refined(core, hole, alpha)
+
+
+def removal_mask(painted: np.ndarray, settings: RefineSettings, protected: np.ndarray | None = None) -> np.ndarray:
+    return refined(painted, settings, protected).hole
+
+
+def blend_alpha(painted: np.ndarray, settings: RefineSettings, protected: np.ndarray | None = None) -> np.ndarray:
+    return refined(painted, settings, protected).alpha
+
+
+def reach_text(settings: RefineSettings) -> str:
+    """In words: how far past the paint the picture changes."""
+    solid, soft = settings.expand, max(0, settings.feather)
+    far = solid + soft
+
+    def px(n: int) -> str:
+        return f"{n} pixel{'s' * (n != 1)}"
+
+    if solid >= 0:
+        if not far:
+            return "Exactly the pixels you paint are replaced."
+        parts = [f"{px(solid)} fully replaced"] * (solid > 0) + [f"{px(soft)} of soft edge"] * (soft > 0)
+        return f"The picture changes up to {px(far)} beyond your paint: {' and '.join(parts)}."
+    text = f"Your paint is made {px(-solid)} smaller on every side. Thinner strokes disappear."
+    if far > 0:
+        return f"{text} With the soft edge, the picture still changes up to {px(far)} beyond your paint."
+    return f"{text} Nothing outside your paint changes."

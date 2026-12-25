@@ -23,10 +23,10 @@ from PySide6.QtWidgets import (
 
 from .. import paths
 from ..about import file_size as size_text
+from ..desk.session import Recoverable, recoverable
 from ..errors import CleanFrameError
 from ..pipeline.store import Library
 from .dialogs import ask, tell
-from .session import Recoverable, recoverable
 from .widgets import button, label, line
 
 

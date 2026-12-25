@@ -81,6 +81,6 @@ class Compositor:
             t = region.tight
             rgb = codec.crop_rgb(yuv, t.x, t.y, t.w, t.h)
             rgb[region.used] = pixels.astype(np.float32) / 255
-            codec.blend(yuv, t.x, t.y, rgb, region.alpha)
+            codec.blend(yuv, t.x, t.y, rgb, region.alpha, region.keep)
             out.changed.append(t)
         return out

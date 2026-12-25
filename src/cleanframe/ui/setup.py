@@ -25,12 +25,12 @@ from PySide6.QtWidgets import (
 from .. import __version__, about, paths
 from ..about import file_size
 from ..components import runtimes
+from ..desk.engine import Engine
 from ..hardware import advise, inspect
 from ..models import CATALOG, installed
 from . import theme
 from .components import describe_result
 from .dialogs import ask, tell
-from .engine import Engine
 from .installer import Installer, Step, Switch
 from .widgets import button, label, link, size_window
 

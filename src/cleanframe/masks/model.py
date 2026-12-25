@@ -16,6 +16,7 @@ from dataclasses import dataclass, field, replace
 import cv2
 import numpy as np
 
+from . import draw
 from .refine import AreaSettings
 
 _stamps = itertools.count(1)
@@ -54,7 +55,8 @@ class StaticMask(MaskLayer):
     """The same painted bitmap for the whole range."""
 
     bitmap: np.ndarray = None  # uint8, 0 or 255
-    stamp: int = field(default_factory=lambda: next(_stamps))  # Changes whenever the bitmap does.
+    stamp: int = field(default_factory=lambda: next(_stamps))  # Changes whenever the bitmap or the protection does.
+    protect: np.ndarray | None = None  # Like ``bitmap``: pixels that must stay as they are. None if there are none.
     kind = "static"
 
     def touch(self) -> None:
@@ -66,14 +68,21 @@ class StaticMask(MaskLayer):
     def is_empty(self) -> bool:
         return self.bitmap is None or not self.bitmap.any()
 
+    def protected(self) -> np.ndarray | None:
+        """Boolean, or None when nothing is protected."""
+        return self.protect > 127 if self.protect is not None and self.protect.any() else None
+
     def fingerprint(self) -> str:
-        return hashlib.sha256(np.packbits(self.bitmap > 127).tobytes()).hexdigest()[:16]
+        bits = np.packbits(self.bitmap > 127).tobytes()
+        if (kept := self.protected()) is not None:
+            bits += np.packbits(kept).tobytes()
+        return hashlib.sha256(bits).hexdigest()[:16]
 
 
 @dataclass(frozen=True)
 class _Snapshot:
     layers: tuple[MaskLayer, ...]
-    bitmaps: tuple[bytes, ...]
+    bitmaps: tuple[tuple[bytes, bytes], ...]  # Paint and protection. No bytes means that nothing is protected.
     current: int
     defaults: AreaSettings
 
@@ -88,7 +97,7 @@ class MaskDocument:
         self.layers: list[StaticMask] = []
         self.current = 0
         self.defaults = AreaSettings()  # For areas without settings of their own.
-        self._packed: dict[int, bytes] = {}  # Compressed bitmaps by stamp, so unchanged areas are packed once.
+        self._packed: dict[int, tuple[bytes, bytes]] = {}  # Compressed by stamp, so an unchanged area is packed once.
         self._undo: list[_Snapshot] = []
         self._redo: list[_Snapshot] = []
         self.add_layer(record=False)
@@ -116,7 +125,7 @@ class MaskDocument:
         self.checkpoint()
         src = self.layer
         copy = replace(src, name=f"{src.name} copy", id=uuid.uuid4().hex[:12], locked=False,
-                       bitmap=src.bitmap.copy())
+                       bitmap=src.bitmap.copy(), protect=None if src.protect is None else src.protect.copy())
         self.layers.insert(self.current + 1, copy)
         self.current += 1
         return copy
@@ -128,6 +137,29 @@ class MaskDocument:
             self.add_layer(record=False)
         self.current = min(self.current, len(self.layers) - 1)
 
+    def split_layer(self, i: int) -> StaticMask | None:
+        """Two areas instead of one: before frame ``i``, and from there on. Finished results of both parts still fit,
+        since neither the name nor the times decide what a result looks like."""
+        src = self.layer
+        if not src.start < i < src.stop:
+            return None
+        self.checkpoint()
+        used = {x.name for x in self.layers}
+        stem = src.name.rsplit(" part ", 1)[0]
+        name = next(n for k in itertools.count(2) if (n := f"{stem} part {k}") not in used)
+        later = replace(src, name=name, id=uuid.uuid4().hex[:12], start=i, bitmap=src.bitmap.copy(),
+                        protect=None if src.protect is None else src.protect.copy())
+        src.stop = i
+        self.layers.insert(self.current + 1, later)
+        self.current += 1
+        return later
+
+    def move_layer(self, i: int, to: int) -> None:
+        """Only the order of the list. It decides nothing about the result."""
+        here = self.layer
+        self.layers.insert(to, self.layers.pop(i))
+        self.current = self.layers.index(here)
+
     def set_range(self, start: int, stop: int) -> None:
         start = min(max(0, start), self.n_frames - 1)
         stop = min(max(start + 1, stop), self.n_frames)
@@ -136,26 +168,29 @@ class MaskDocument:
     def used_layers(self) -> list[StaticMask]:
         return [x for x in self.layers if x.enabled and not x.is_empty()]
 
-    # -- painting; coordinates are video pixels and may be fractional
-    def stroke(self, points: list[tuple[float, float]], diameter: float, erase: bool = False) -> tuple:
-        """Paint along points. Returns the changed rectangle ``x, y, w, h``."""
-        value = 0 if erase else 255
-        shift = 4  # Sub-pixel precision for smooth strokes.
-        pts = np.rint(np.asarray(points, np.float64) * (1 << shift)).astype(np.int32)
-        radius = max(0.5, diameter / 2)
-        bitmap = self.layer.bitmap
-        for p in pts:
-            cv2.circle(bitmap, tuple(int(v) for v in p), int(radius * (1 << shift)), value, -1, cv2.LINE_8, shift)
-        if len(pts) > 1:
-            cv2.polylines(bitmap, [pts.reshape(-1, 1, 2)], False, value, max(1, round(diameter)), cv2.LINE_8, shift)
+    # -- painting; coordinates are video pixels and may be fractional. See draw.py for which pixels are covered.
+    def _target(self, protect: bool) -> np.ndarray:
+        layer = self.layer
+        if not protect:
+            return layer.bitmap
+        if layer.protect is None:
+            layer.protect = np.zeros_like(layer.bitmap)
+        return layer.protect
+
+    def stroke(self, points: list[tuple[float, float]], diameter: float, erase: bool = False,
+               protect: bool = False) -> tuple:
+        """Paint along points. Returns the changed rectangle ``x, y, w, h``. ``protect`` paints on the protection."""
+        target = self._target(protect)
+        pts = [draw.spot(p, diameter) for p in points]
+        for a, b in zip(pts, pts[1:] or pts, strict=False):
+            draw.segment(target, a, b, diameter, 0 if erase else 255)
         self.layer.touch()
-        pad = radius + 2
-        xs, ys = [p[0] for p in points], [p[1] for p in points]
+        pad = draw.brush_size(diameter) / 2 + 1
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
         return self._clip(min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad)
 
-    def polygon(self, points: list[tuple[float, float]], erase: bool = False) -> tuple:
-        pts = np.rint(np.asarray(points, np.float64) * 16).astype(np.int32).reshape(-1, 1, 2)
-        cv2.fillPoly(self.layer.bitmap, [pts], 0 if erase else 255, cv2.LINE_8, 4)
+    def polygon(self, points: list[tuple[float, float]], erase: bool = False, protect: bool = False) -> tuple:
+        draw.outline(self._target(protect), points, 0 if erase else 255)
         self.layer.touch()
         xs, ys = [p[0] for p in points], [p[1] for p in points]
         return self._clip(min(xs) - 1, min(ys) - 1, max(xs) + 1, max(ys) + 1)
@@ -169,15 +204,21 @@ class MaskDocument:
         self.layer.bitmap = np.where(bitmap > 127, 255, 0).astype(np.uint8)
         self.layer.touch()
 
-    def rectangle(self, x0: float, y0: float, x1: float, y1: float, erase: bool = False) -> tuple:
+    def rectangle(self, x0: float, y0: float, x1: float, y1: float, erase: bool = False,
+                  protect: bool = False) -> tuple:
         x, y, w, h = self._clip(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-        self.layer.bitmap[y : y + h, x : x + w] = 0 if erase else 255
+        self._target(protect)[y : y + h, x : x + w] = 0 if erase else 255
         self.layer.touch()
         return x, y, w, h
 
     def clear(self) -> None:
         self.checkpoint()
         self.layer.bitmap[:] = 0
+        self.layer.touch()
+
+    def clear_protection(self) -> None:
+        self.checkpoint()
+        self.layer.protect = None
         self.layer.touch()
 
     def _clip(self, x0: float, y0: float, x1: float, y1: float) -> tuple[int, int, int, int]:
@@ -187,13 +228,22 @@ class MaskDocument:
 
     # -- undo
     def _snapshot(self) -> _Snapshot:
-        packed = {x.stamp: self._packed.get(x.stamp) or zlib.compress(np.packbits(x.bitmap > 127).tobytes(), 1)
+        def pack(bits: np.ndarray | None) -> bytes:
+            return b"" if bits is None else zlib.compress(np.packbits(bits).tobytes(), 1)
+
+        packed = {x.stamp: self._packed.get(x.stamp) or (pack(x.bitmap > 127), pack(x.protected()))
                   for x in self.layers}
         self._packed = packed
-        return _Snapshot(tuple(replace(x, bitmap=None) for x in self.layers),
+        return _Snapshot(tuple(replace(x, bitmap=None, protect=None) for x in self.layers),
                          tuple(packed[x.stamp] for x in self.layers), self.current, self.defaults)
 
     def _restore(self, snap: _Snapshot) -> None:
+        def unpack(data: bytes) -> np.ndarray | None:
+            if not data:
+                return None
+            bits = np.unpackbits(np.frombuffer(zlib.decompress(data), np.uint8), count=self.width * self.height)
+            return bits.reshape(self.height, self.width) * np.uint8(255)
+
         now = {x.id: x for x in self.layers}
         self.layers = []
         for layer, data in zip(snap.layers, snap.bitmaps, strict=True):
@@ -202,11 +252,10 @@ class MaskDocument:
                 layer = replace(layer, name=old.name, visible=old.visible, locked=old.locked,
                                 settings=old.settings if old.locked else layer.settings)
             if old and old.stamp == layer.stamp:
-                bitmap = old.bitmap
+                bitmap, protect = old.bitmap, old.protect
             else:
-                bits = np.unpackbits(np.frombuffer(zlib.decompress(data), np.uint8), count=self.width * self.height)
-                bitmap = bits.reshape(self.height, self.width) * np.uint8(255)
-            self.layers.append(replace(layer, bitmap=bitmap))
+                bitmap, protect = unpack(data[0]), unpack(data[1])
+            self.layers.append(replace(layer, bitmap=bitmap, protect=protect))
         self.current = snap.current
         self.defaults = snap.defaults
 

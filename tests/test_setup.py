@@ -8,8 +8,8 @@ from PySide6.QtCore import QObject, QProcess, QSettings, QTimer, Signal
 
 from cleanframe import hardware, paths
 from cleanframe.components import runtimes
+from cleanframe.desk import engine as engine_module
 from cleanframe.ui import components, installer, setup, updates, window
-from cleanframe.ui import engine as engine_module
 
 from .test_components import DATA, SHARED, engine, home, server, sha, torch  # noqa: F401
 from .test_ui import app, until  # noqa: F401

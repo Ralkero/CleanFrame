@@ -1,0 +1,193 @@
+"""Decoding on a thread of its own, and showing every frame at its time.
+
+Subclasses turn a decoded frame into what their window draws (``prepare``). Times always come from the video's own
+timestamps, counted from one starting moment, so neither rounding nor late frames add up.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections import deque
+from concurrent.futures import Future, ThreadPoolExecutor
+
+from PySide6.QtCore import QThread, Signal
+
+from ..errors import CleanFrameError
+from ..media import FrameIndex, FrameReader, MediaInfo
+from ..pipeline.composite import Compositor
+
+
+class Player(QThread):
+    AHEAD = 4  # Frames prepared before they are due. Each holds one full-size picture.
+    BACKLOG = 2  # Skip drawing when the window has not drawn this many.
+    THREADS = 0  # For decoding. 0 leaves it to FFmpeg, which takes one for each processor thread.
+
+    shown = Signal(object)
+    failed = Signal(str)
+    stopped = Signal()  # Playback reached the end by itself.
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._wake = threading.Condition()
+        self._request: tuple | None = None
+        self._compositor: Compositor | None = None
+        self._pending = 0  # Frames sent to the window that it has not drawn yet.
+        self._quit = False
+        self.skipped = 0  # Frames that came too late to be drawn, since the program started.
+        self.start()
+
+    def prepare(self, i: int, frame, compositor: Compositor | None, moving: bool):
+        """What the window needs to draw frame ``i``. Called on several threads during playback."""
+        raise NotImplementedError
+
+    # -- called from the window
+    def open(self, info: MediaInfo, index: FrameIndex) -> None:
+        self._ask(("open", info, index))
+
+    def unload(self) -> None:
+        self._ask(("unload",))
+
+    def show_frame(self, i: int) -> None:
+        self._ask(("seek", i))
+
+    def play(self, start: int, stop: int, speed: float, loop: bool | tuple[int, int] = False) -> None:
+        """``loop`` repeats ``start..stop``, or continues with another range once ``stop`` is reached."""
+        self._ask(("play", start, stop, speed, (start, stop) if loop is True else loop or None))
+
+    def set_compositor(self, compositor: Compositor | None) -> None:
+        """Results to blend in. Takes effect with the next frame."""
+        with self._wake:
+            self._compositor = compositor
+
+    def drawn(self) -> None:
+        with self._wake:
+            self._pending = max(0, self._pending - 1)
+
+    def close(self) -> None:
+        with self._wake:
+            self._quit = True
+            self._wake.notify_all()
+        self.wait(5000)
+
+    def _ask(self, request: tuple) -> None:
+        with self._wake:
+            # Opening must never be skipped by a later seek.
+            if self._request and self._request[0] == "open" and request[0] == "seek":
+                self._request = (*self._request[:3], request[1])
+            else:
+                self._request = request
+            self._wake.notify_all()
+
+    # -- thread
+    def run(self) -> None:
+        reader: FrameReader | None = None
+        while True:
+            with self._wake:
+                while not self._request and not self._quit:
+                    self._wake.wait()
+                if self._quit:
+                    break
+                request, self._request = self._request, None
+            try:
+                if request[0] in ("open", "unload"):
+                    if reader:
+                        reader.close()
+                        reader = None
+                    if request[0] == "open":
+                        reader = FrameReader(request[1], request[2], self.THREADS)
+                        self._show(reader, request[3] if len(request) > 3 else 0)
+                elif reader and request[0] == "seek":
+                    self._show(reader, request[1])
+                elif reader:
+                    self._play(reader, *request[1:])
+            except CleanFrameError as exc:
+                self.failed.emit(exc.full_text())
+        if reader:
+            reader.close()
+
+    def _ready(self, i: int, frame, moving: bool):
+        with self._wake:
+            compositor = self._compositor
+        return self.prepare(i, frame, compositor, moving)
+
+    def _show(self, reader: FrameReader, i: int) -> None:
+        self._send(self._ready(i, reader.frame(i), False))
+
+    def _send(self, shown) -> None:
+        with self._wake:
+            self._pending += 1
+        self.shown.emit(shown)
+
+    def _asked(self) -> bool:
+        return self._request is not None or self._quit
+
+    def _wait(self, due: float) -> bool:
+        """Until ``due``, or False as soon as something else is asked for.
+
+        Windows ends a timed wait for a signal up to 16 ms late, which makes 24 fps alternate between 31 and 47 ms.
+        Sleeping is exact, but cannot be interrupted. So the long part is a wait, and only the last part is slept."""
+        with self._wake:
+            if self._wake.wait_for(self._asked, max(0.0, due - time.perf_counter() - 0.018)):
+                return False
+        while (left := due - time.perf_counter()) > 0:
+            time.sleep(min(left, 0.008))
+            with self._wake:
+                if self._asked():
+                    return False
+        return True
+
+    def _play(self, reader: FrameReader, start: int, stop: int, speed: float, loop: tuple[int, int] | None) -> None:
+        """Frames are prepared a few ahead on two threads, since blending 4K takes longer than one frame lasts."""
+        index = reader.index
+        ahead: deque[tuple[float, Future]] = deque()
+
+        def show_next() -> bool:
+            """False if something else was asked for meanwhile."""
+            due, ready = ahead.popleft()
+            shown = ready.result()
+            if not self._wait(due):
+                return False
+            with self._wake:
+                busy = self._pending > self.BACKLOG
+            if busy:
+                self.skipped += 1
+            else:
+                self._send(shown)
+            return True
+
+        with ThreadPoolExecutor(2) as pool:
+            origin = time.perf_counter() + self.AHEAD * 0.03 - index.time(start) / speed
+            while True:
+                first = True
+                for i, frame in reader.frames(start, stop):
+                    late = time.perf_counter() - origin - index.time(i) / speed
+                    if first and late > -0.01:  # Finding the beginning took longer than the last frame lasted.
+                        origin += late + 0.01
+                        late = -0.01
+                    first = False
+                    due = origin + index.time(i) / speed
+                    with self._wake:
+                        if self._asked():
+                            return
+                    if late > 0:  # Falling behind: skip drawing rather than slow the video down.
+                        self.skipped += 1
+                        if late > 1.0:  # Decoding itself cannot keep up; carry on from here instead of skipping all.
+                            origin += late
+                        continue
+                    ahead.append((due, pool.submit(self._ready, i, frame, True)))
+                    if len(ahead) >= self.AHEAD and not show_next():
+                        return
+                if loop is None:
+                    break
+                while ahead:
+                    if not show_next():
+                        return
+                # The next round begins when the last frame has had its time. Until then, its first frames are found.
+                origin += (index.time(stop) - index.time(loop[0])) / speed
+                start, stop = loop
+            while ahead:
+                if not show_next():
+                    return
+        self._show(reader, stop - 1)
+        self.stopped.emit()

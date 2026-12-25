@@ -56,7 +56,7 @@ class Results(QThread):
         self._wake = threading.Condition()
         self._question: tuple | None = None
         self._quit = False
-        self._copies: dict[int, np.ndarray] = {}
+        self._copies: dict[int, tuple] = {}
         self._shapes = ShapeCache()
         self.bad: set[Path] = set()
         self.busy = False
@@ -70,8 +70,9 @@ class Results(QThread):
         layers: list[StaticMask] = []
         for x in doc.layers:
             if self._copies[x.stamp] is None:
-                self._copies[x.stamp] = x.bitmap.copy()
-            layers.append(replace(x, bitmap=self._copies[x.stamp]))
+                self._copies[x.stamp] = x.bitmap.copy(), None if x.protect is None else x.protect.copy()
+            bitmap, protect = self._copies[x.stamp]
+            layers.append(replace(x, bitmap=bitmap, protect=protect))
         document = object.__new__(type(doc))
         document.__dict__.update(doc.__dict__, layers=layers)
         return replace(project, document=document, previews=list(project.previews))

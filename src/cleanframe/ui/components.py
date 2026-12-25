@@ -21,11 +21,11 @@ from PySide6.QtWidgets import (
 from .. import paths
 from ..about import file_size
 from ..components import runtimes
+from ..desk.engine import Engine
 from ..errors import CleanFrameError
 from ..hardware import Advice, advise, inspect
 from ..models import CATALOG, installed, remove, verify
 from .dialogs import ask, tell
-from .engine import Engine
 from .installer import Installer, Step, Switch
 from .widgets import button, label, line, link, size_window
 

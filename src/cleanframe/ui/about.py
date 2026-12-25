@@ -21,10 +21,10 @@ from PySide6.QtWidgets import (
 
 from .. import __version__, about, paths
 from ..components import runtimes
+from ..desk.engine import Engine
 from ..hardware import inspect
 from ..models import CATALOG, installed
 from . import theme
-from .engine import Engine
 from .widgets import button, label, link, size_window
 
 

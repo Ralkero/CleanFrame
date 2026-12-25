@@ -6,9 +6,10 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QToolTip, QWidget
 
+from ..desk.results import FULL, NOTHING, PART
+from ..desk.words import clock
 from ..media import FrameIndex
 from . import theme
-from .results import FULL, NOTHING, PART
 
 EDGE = 14
 BAR = 46  # Where the coverage bar begins.
@@ -20,13 +21,6 @@ LOOK = {  # Colour, height and pattern all differ, so colour alone is never need
     BUSY: (theme.ACCENT, 9, Qt.BrushStyle.BDiagPattern, "being rendered now"),
     FAILED: ("#ef5b5b", 9, Qt.BrushStyle.DiagCrossPattern, "failed or damaged"),
 }
-
-
-def clock(seconds: float) -> str:
-    whole = int(seconds)
-    h, m, s = whole // 3600, whole // 60 % 60, whole % 60
-    tail = f"{s:02d}.{int((seconds - whole) * 100):02d}"
-    return f"{h}:{m:02d}:{tail}" if h else f"{m}:{tail}"
 
 
 class Timeline(QWidget):

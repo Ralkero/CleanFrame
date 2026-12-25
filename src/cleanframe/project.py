@@ -21,7 +21,10 @@ from . import __version__
 from .errors import CleanFrameError
 from .masks import AreaSettings, MaskDocument, RefineSettings, StaticMask
 
-FORMAT = 2  # 1: version 0.1. 2: identity, settings per area, visibility, locks and the list of previews.
+# 1: version 0.1. 2: identity, settings per area, visibility, locks and the list of previews.
+# 3: protected pixels, markers and a loop range. A project that has none of them is still written as 2, so that
+#    CleanFrame 0.3.0-beta.1 can open it. One that has them is refused there, rather than losing them without a word.
+FORMAT = 3
 
 
 @dataclass
@@ -41,6 +44,24 @@ class ExportSettings:
     keep_subtitles: bool = True
 
 
+@dataclass(frozen=True)
+class Marker:
+    """A note about one frame. It changes nothing about the result."""
+
+    frame: int
+    name: str = ""
+    note: str = ""
+    kind: str = ""  # One of ``MARKER_KINDS``, or empty.
+    color: str = ""  # Empty takes the kind's.
+    id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
+
+
+MARKER_KINDS = {  # Name and colour. All are optional.
+    "review": ("Review", "#579DFF"), "artifact": ("Artifact", "#F0646A"), "residue": ("Residual text", "#FF9A3D"),
+    "scene": ("Scene transition", "#B78CFF"), "approved": ("Approved", "#42C98A"),
+    "fix": ("Needs correction", "#E8B45B")}
+
+
 @dataclass
 class Project:
     source: dict
@@ -52,6 +73,13 @@ class Project:
     id: str = field(default_factory=lambda: uuid.uuid4().hex)  # Stays the same when the file is moved or renamed.
     previews: list[tuple[int, int]] = field(default_factory=list)
     opened_format: int = FORMAT
+    markers: list[Marker] = field(default_factory=list)
+    loop: tuple[int, int] | None = None  # What playback repeats, if the user chose a range.
+    extra: dict = field(default_factory=dict)  # Entries this version does not know. They are written back unchanged.
+
+    def format(self) -> int:
+        """The oldest format that can hold everything in this project."""
+        return 3 if self.markers or self.loop or any(x.protected() is not None for x in self.document.layers) else 2
 
     def defaults(self) -> AreaSettings:
         p, r = self.process, self.refine
@@ -61,18 +89,21 @@ class Project:
         return layer.settings or self.defaults()
 
     def save(self, path: Path) -> None:
-        if self.opened_format < FORMAT and path.exists():
+        new = self.format()
+        if self.opened_format < new and path.exists():
             # The older app cannot open the new format, so leave it a copy it can.
-            keep = path.with_name(f"{path.stem} (before update){path.suffix}")
+            which = "before update" if self.opened_format < 2 else "for CleanFrame 0.3"
+            keep = path.with_name(f"{path.stem} ({which}){path.suffix}")
             if not keep.exists():
                 shutil.copy2(path, keep)
         self._write(path)
-        self.opened_format = FORMAT
+        self.opened_format = new
 
     def _write(self, path: Path) -> None:
-        doc = self.document
+        doc, new = self.document, self.format()
         data = {
-            "format": FORMAT,
+            **self.extra,
+            "format": new,
             "id": self.id,
             "app_version": __version__,
             "source": self.source,
@@ -82,13 +113,20 @@ class Project:
             "layers": [{"id": x.id, "kind": x.kind, "name": x.name, "start": x.start, "stop": x.stop,
                         "enabled": x.enabled, "visible": x.visible, "locked": x.locked,
                         "settings": asdict(x.settings) if x.settings else None,
-                        "mask": f"masks/{x.id}.png"} for x in doc.layers],
+                        "mask": f"masks/{x.id}.png",
+                        **({"protect": f"protect/{x.id}.png"} if x.protected() is not None else {})}
+                       for x in doc.layers],
         }
+        if new >= 3:
+            data["markers"] = [asdict(m) for m in self.markers]
+            data["loop"] = list(self.loop) if self.loop else None
         partial = path.with_name(path.name + ".part")
         with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("project.json", json.dumps(data, indent=1))
             for x in doc.layers:
                 z.writestr(f"masks/{x.id}.png", cv2.imencode(".png", x.bitmap)[1].tobytes())
+                if x.protected() is not None:
+                    z.writestr(f"protect/{x.id}.png", cv2.imencode(".png", x.protect)[1].tobytes())
         partial.replace(path)
 
     @classmethod
@@ -98,31 +136,45 @@ class Project:
                 raw = json.loads(z.read("project.json"))
                 opened = raw.get("format", 0)
                 data = migrate(raw)
+
+                def picture(name: str) -> np.ndarray:
+                    bitmap = cv2.imdecode(np.frombuffer(z.read(name), np.uint8), cv2.IMREAD_GRAYSCALE)
+                    if bitmap is None or bitmap.shape != (doc.height, doc.width):
+                        raise ValueError("mask does not match the video size")
+                    return bitmap
+
                 doc = MaskDocument(data["width"], data["height"], data["frames"])
                 doc.layers = []
                 for x in data["layers"]:
                     if x["kind"] != "static":
                         raise CleanFrameError(f"This project uses “{x['kind']}” masks, which this version of "
                                               "CleanFrame does not support.", "Update CleanFrame and try again.")
-                    bitmap = cv2.imdecode(np.frombuffer(z.read(x["mask"]), np.uint8), cv2.IMREAD_GRAYSCALE)
-                    if bitmap is None or bitmap.shape != (doc.height, doc.width):
-                        raise ValueError("mask does not match the video size")
                     doc.layers.append(StaticMask(name=x["name"], start=x["start"], stop=x["stop"],
-                                                 enabled=x["enabled"], id=x["id"], bitmap=bitmap,
+                                                 enabled=x["enabled"], id=x["id"], bitmap=picture(x["mask"]),
+                                                 protect=picture(x["protect"]) if x.get("protect") else None,
                                                  visible=x["visible"], locked=x["locked"],
                                                  settings=_known(AreaSettings, x["settings"]) if x["settings"]
                                                  else None))
                 if not doc.layers:
                     doc.add_layer(record=False)
                 doc.current = min(max(0, data.get("current", 0)), len(doc.layers) - 1)
+                markers = [_known(Marker, m) for m in data.get("markers") or [] if 0 <= m["frame"] < doc.n_frames]
+                loop = tuple(int(v) for v in data["loop"]) if data.get("loop") else None
+                if loop and not 0 <= loop[0] < loop[1] <= doc.n_frames:
+                    loop = None
         except (OSError, KeyError, ValueError, TypeError, zipfile.BadZipFile, zlib.error) as exc:
             raise CleanFrameError(f"“{Path(path).name}” is not a readable CleanFrame project.",
                                   f"Details: {exc}") from exc
         project = cls(data["source"], (doc.width, doc.height), doc, _known(RefineSettings, data["refine"]),
                       _known(ProcessSettings, data["process"]), _known(ExportSettings, data["export"]), data["id"],
-                      [tuple(r) for r in data["previews"]], opened)
+                      [tuple(r) for r in data["previews"]], opened, markers, loop,
+                      {k: v for k, v in data.items() if k not in KNOWN})
         doc.defaults = project.defaults()
         return project
+
+
+KNOWN = {"format", "id", "app_version", "source", "width", "height", "frames", "refine", "process", "export", "current",
+         "previews", "layers", "markers", "loop"}
 
 
 def _known(kind, values: dict):

@@ -23,8 +23,8 @@ from cleanframe.masks.refine import blend_alpha
 from cleanframe.media import FrameReader, YuvCodec, probe
 from cleanframe.media.color import to_display_rgb, to_planar
 from cleanframe.project import ProcessSettings, Project
-from cleanframe.ui.engine import Engine
-from cleanframe.ui.results import Found, Results
+from cleanframe.desk.engine import Engine
+from cleanframe.desk.results import Found, Results
 
 log = logging.getLogger(__name__)
 METHODS = [("propainter", "High quality"), ("sttn", "Steady"), ("lama", "Balanced"), ("opencv", "Fast")]

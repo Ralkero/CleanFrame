@@ -9,37 +9,32 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PySide6.QtCore import QSettings, QThread, QTimer, Signal
+from PySide6.QtCore import QEvent, QSettings, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from .. import paths, updates
 from ..backends.registry import BACKENDS
 from ..components import runtimes
+from ..desk import changes, opening, previews
+from ..desk.engine import Engine
+from ..desk.opening import PICTURE_FILTER, PROJECT_FILTER, VIDEO_FILTER, Opened, VideoMissing, usable
+from ..desk.results import Found, Results
+from ..desk.session import Session, recoverable
+from ..desk.words import area_state, clock
 from ..errors import CleanFrameError
-from ..masks import AreaSettings, MaskDocument, RefineSettings
-from ..media import FrameIndex, MediaInfo, planar_format, probe
-from ..models import installed
-from ..pipeline.resolve import runs_of
-from ..pipeline.store import Library, read_json, write_json
+from ..masks import MaskDocument
+from ..media import FrameIndex, MediaInfo, planar_format
 from ..project import ProcessSettings, Project
 from . import setup, theme
 from .about import AboutDialog
 from .chrome import TOOLS, Chrome
 from .components import ComponentsDialog
 from .dialogs import ExportDialog, ask, reveal, tell
-from .engine import Engine
 from .player import Player, Shown
-from .results import Found, Results
-from .session import Session, recoverable, saved_as_of
 from .storage import RecoverDialog, StorageDialog, size_text
-from .timeline import BUSY, FAILED, clock
+from .timeline import BUSY, FAILED
 from .updates import Check, UpdateDialog, use_betas
-
-VIDEO_FILTER = ("Videos and projects (*.cleanframe *.mp4 *.mkv *.mov *.avi *.webm *.m4v *.ts *.m2ts *.mpg *.mpeg "
-                "*.wmv *.flv);;All files (*)")
-PROJECT_FILTER = "CleanFrame project (*.cleanframe)"
-
 
 SHORTCUTS = (
     ("Ctrl+O, Ctrl+S, Ctrl+E", "Open, save project, export"),
@@ -51,6 +46,7 @@ SHORTCUTS = (
     ("Shift+P", "Preview only the selected area"), ("Ctrl+P", "Update every preview that is out of date"),
     ("Ctrl+← →", "Previous, next preview"), ("L", "Lock or unlock the selected area"),
     ("V", "Show or hide the selected area"), ("C", "Cleaned, original, compare"),
+    ("Q", "Hold to see the original"),
     ("M", "Show or hide paint"), ("F, 1", "Fit to window, full size"), ("Mouse wheel", "Zoom"),
     ("Esc", "Cancel"),
 )
@@ -59,7 +55,7 @@ SHORTCUTS = (
 class Loader(QThread):
     """Reads a video's details without blocking the window."""
 
-    loaded = Signal(object, object, object)
+    loaded = Signal(object)
     failed = Signal(str)
     missing = Signal(str)  # The project's video is not where it was.
 
@@ -69,35 +65,13 @@ class Loader(QThread):
 
     def run(self) -> None:
         try:
-            project, path = None, self.path
-            if path.lower().endswith(".cleanframe"):
-                project = Project.load(Path(path))
-                path = self.video or self._find(project)
-                if not path:
-                    return self.missing.emit(project.source["path"])
-            info, index = probe(path)
-            if project:
-                self._check(project, info, index)
-            self.loaded.emit(info, index, project)
+            self.loaded.emit(opening.open_file(self.path, self.video))
+        except VideoMissing as exc:
+            self.missing.emit(str(exc))
         except CleanFrameError as exc:
             self.failed.emit(exc.full_text())
         except Exception as exc:
             self.failed.emit(f"This file could not be opened.\n\nDetails: {type(exc).__name__}: {exc}")
-
-    def _find(self, project: Project) -> str:
-        """Where the video was, or next to the project if both were moved."""
-        old = Path(project.source["path"])
-        return next((str(p) for p in (old, Path(self.path).with_name(old.name)) if p.is_file()), "")
-
-    @staticmethod
-    def _check(project: Project, info: MediaInfo, index: FrameIndex) -> None:
-        before = project.source.get("fingerprint")
-        # Projects of version 0.1 only knew the size, so the number of frames and the picture size have to do.
-        same = before == info.fingerprint if before else project.source["size"] == info.size_bytes
-        if not same or project.document.n_frames != len(index) or project.size != (info.width, info.height):
-            raise CleanFrameError("This is not the video that the project was made with.",
-                                  f"Its content is different:\n{info.path}\n\nRestore the original file. The project "
-                                  "and its finished results have not been changed.")
 
 
 class Window(Chrome):
@@ -110,6 +84,7 @@ class Window(Chrome):
         self.position = 0
         self.playing = False
         self.limits: dict = {}  # Device and memory limit, for all areas.
+        self.carried: dict = {}  # Markers and the like, which only the new window shows. Saved again unchanged.
         self.previews: list[tuple[int, int]] = []  # Every range that was previewed, oldest first.
         self.preview: tuple[int, int] | None = None  # The one that was made last.
         self.found = Found()
@@ -122,6 +97,7 @@ class Window(Chrome):
         self.job = ""
         self._releases: list | None = None
         self._update_check: Check | None = None
+        self._compare_after: int | None = None  # The view to return to when Q is released.
         self.paused = False
         self._paused_at = 0.0
         self._stage = ("", 0.0)
@@ -283,7 +259,7 @@ class Window(Chrome):
                 shortcut.activated.connect(lambda a=action: a() if always or self.info else None)
 
         def second(sign: int) -> None:
-            self.step(sign * max(1, round(self.info.frame_rate)))
+            self.seek(self.index.at_time(max(0.0, self.index.time(self.position) + sign)))
 
         on("Ctrl+O", self.choose_video, True)
         on("Ctrl+S", self.save_project)
@@ -375,19 +351,21 @@ class Window(Chrome):
             if name:
                 self.open(path, name)
 
-    def _loaded(self, info: MediaInfo, index: FrameIndex, project: Project | None) -> None:
+    def _loaded(self, got: Opened) -> None:
         path = Path(self._end_loading())
         if self.session:
             self.session.close()
-        recovered = path.parent == paths.sessions_dir()
-        self._project_path = saved_as_of(path) if recovered else path if project else None
+        info, index, project, recovered = got.info, got.index, got.project, got.recovered
+        self._project_path = got.saved_as
         self.info, self.index = info, index
         self.project_id = project.id if project else uuid.uuid4().hex
         self._opened_format = project.opened_format if project else 0
+        self.carried = {"markers": project.markers, "loop": project.loop, "extra": project.extra} if project else {}
         if project and not recovered:
-            self._tell_copies_apart(path)
+            self.project_id = opening.tell_copies_apart(self.project_id, path)
         self.session = Session(self.project_id, info.path, self._project_path)
-        self.document = project.document if project else MaskDocument(info.width, info.height, len(index))
+        backend = opening.default_backend(self.settings.value("backend", ""))
+        self.document = project.document if project else opening.new_document(info, index, backend)
         self.player.set_compositor(None)
         self.previews = [tuple(r) for r in project.previews if r[1] <= len(index)] if project else []
         self.preview = self.previews[-1] if self.previews else None
@@ -398,18 +376,14 @@ class Window(Chrome):
         self.timeline.open(index)
         if project:
             self.panel.show_limits(project.process)
-        else:
-            refine = RefineSettings.for_height(info.height)
-            self.document.defaults = AreaSettings(self._default_backend(), refine.expand, refine.feather)
         self.limits = self.panel.limits()
         w, h = info.display_size
         rate = f"about {info.frame_rate:.5g} fps, variable" if index.is_variable else f"{info.frame_rate:.5g} fps"
         self.title.setText(Path(info.path).name)
         self.title.setToolTip(f"{w}×{h}, {rate}, {info.codec}, {info.bit_depth}-bit {info.hdr}".strip())
-        notes = list(info.warnings)
-        if info.subtitles:
-            notes.append(f"This video has {len(info.subtitles)} separate subtitle track(s). If those are the text you "
-                         "want gone, no painting is needed: choose Export and untick “Keep separate subtitle tracks”.")
+        notes = opening.notes(info)
+        if project and (project.markers or project.loop):
+            notes.append("This project has markers or a loop range. They are kept, but only the new window shows them.")
         self.banner_text.setText("\n".join(notes))
         self.banner.setVisible(bool(notes))
         self.pages.setCurrentIndex(1)
@@ -421,37 +395,14 @@ class Window(Chrome):
                      "Move to a frame where the unwanted thing is visible, then paint over it.")
         self.viewport.setFocus()
 
-    def _default_backend(self) -> str:
-        """The last choice if it can run, else the best installed engine, else the one that needs nothing."""
-        for backend in (self.settings.value("backend", ""), "propainter", "sttn", "lama"):
-            if backend in BACKENDS and self._usable(backend):
-                return backend
-        return "opencv"
-
     # -- project
     def _project(self) -> Project:
         d = self.document.defaults
         process = ProcessSettings(backend=d.backend, context=d.context, window=d.window, **self.limits)
         out = Project(self.info.identity(), (self.info.width, self.info.height), self.document, d.refine, process,
-                      id=self.project_id, previews=list(self.previews))
+                      id=self.project_id, previews=list(self.previews), **self.carried)
         out.opened_format = self._opened_format or out.opened_format
         return out
-
-    def _place(self) -> Path:
-        return Library().projects / f"{self.project_id}.place"
-
-    def _tell_copies_apart(self, path: Path) -> None:
-        """A project file that was copied outside the app gets its own identity, so that clearing results in one copy
-        cannot take them from the other."""
-        try:
-            place = (read_json(self._place()) or {}).get("path")
-            if (place and Path(place) != path and Path(place).is_file()
-                    and Project.load(Path(place)).id == self.project_id):
-                old, self.project_id = self.project_id, uuid.uuid4().hex
-                Library().copy_record(old, self.project_id)
-            write_json(self._place(), {"path": str(path)})
-        except (CleanFrameError, OSError):
-            pass  # Only bookkeeping. A missing results folder is reported when results are looked up.
 
     def save_project(self, choose: bool = False) -> bool:
         path = self._project_path
@@ -462,24 +413,18 @@ class Window(Chrome):
                 return False
             path = Path(name)
         if self._project_path and path != self._project_path:  # A second project from now on.
-            old, self.project_id = self.project_id, uuid.uuid4().hex
-            try:
-                Library().copy_record(old, self.project_id)
-            except (CleanFrameError, OSError):
-                pass
+            self.project_id = opening.new_identity(self.project_id)
             self.session.close()
             self.session = Session(self.project_id, self.info.path, path)
+        project = self._project()
         try:
-            self._project().save(path)
+            project.save(path)
         except OSError as exc:
             self._problem("Not saved", f"The project could not be saved.\n\n{exc}")
             return False
-        self._project_path, self._dirty, self._opened_format = path, False, 0
+        self._project_path, self._dirty, self._opened_format = path, False, project.opened_format
         self.session.saved(path)
-        try:
-            write_json(self._place(), {"path": str(path)})
-        except (CleanFrameError, OSError):
-            pass
+        opening.remember_place(self.project_id, path)
         self._status(f"Saved {path.name}")
         return True
 
@@ -503,7 +448,7 @@ class Window(Chrome):
         if self._locked():
             return
         name, _ = QFileDialog.getOpenFileName(self, "Use a picture as paint: white is removed",
-                                              self.settings.value("folder", ""), "Pictures (*.png *.jpg *.bmp *.webp)")
+                                              self.settings.value("folder", ""), PICTURE_FILTER)
         if name:
             self.load_mask(name)
 
@@ -561,7 +506,7 @@ class Window(Chrome):
         self.playing = True
         self.play_button.setIcon(theme.icon("pause"))
         start, stop, loop = i, len(self.index), False
-        inside = next((r for r in reversed(self.previews) if r[0] <= i < r[1]), None)
+        inside = previews.under(self.previews, i)
         if inside and inside[1] - inside[0] < len(self.index):
             start, stop, loop = *inside, True  # Repeat a preview, so flicker is easy to judge.
         self.player.play(start, stop, self.speed.currentData(), loop)
@@ -574,11 +519,9 @@ class Window(Chrome):
 
     def _jump(self, way: int) -> None:
         """To the previous or next preview."""
-        starts = sorted({a for a, _ in self.previews})
-        there = [a for a in starts if a > self.position] if way > 0 else [a for a in reversed(starts)
-                                                                           if a < self.position]
-        if there:
-            self.seek(there[0])
+        there = previews.neighbour(self.previews, self.position, way)
+        if there is not None:
+            self.seek(there)
         else:
             self._status("There is no other preview in that direction.")
 
@@ -651,11 +594,8 @@ class Window(Chrome):
         self._document_changed()
 
     def _lock_area(self, i: int, on: bool) -> None:
-        """A lock also fixes the settings, so that changing the project's defaults cannot reach a finished area."""
+        changes.lock(self.document, i, on)
         layer = self.document.layers[i]
-        if on and layer.settings is None:
-            layer.settings = self.document.defaults
-        layer.locked = on
         self._document_changed()
         self._status(f"“{layer.name}” is locked: its paint, times, settings and results stay as they are."
                      if on else "")
@@ -696,7 +636,8 @@ class Window(Chrome):
         self._set_range(start if start <= self.position else 0, self.position + 1, record=True)
 
     def _escape(self) -> None:
-        if not self.viewport.cancel_polygon() and self.job:
+        if not self.viewport.cancel_polygon() and self.job and ask(
+                self, "Stop?", "Stop the running job? Finished work is kept.", "Stop", "Keep working") and self.job:
             self.cancel()
 
     # -- view options
@@ -716,43 +657,48 @@ class Window(Chrome):
     def _compare(self) -> None:
         self.viewport.set_mode(self.compare.currentData())
 
+    def event(self, event) -> bool:
+        """Q shows the original for as long as it is held."""
+        if event.type() in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease) and event.key() == Qt.Key.Key_Q \
+                and self.info and not event.modifiers():
+            if not event.isAutoRepeat():
+                self._hold_original(event.type() == QEvent.Type.KeyPress)
+            return True
+        if event.type() == QEvent.Type.WindowDeactivate:
+            self._hold_original(False)
+        return super().event(event)
+
+    def _hold_original(self, on: bool) -> None:
+        if on and self._compare_after is None:
+            self._compare_after = self.compare.currentIndex()
+            self.compare.setCurrentIndex(self.compare.findData("original"))
+        elif not on and self._compare_after is not None:
+            before, self._compare_after = self._compare_after, None
+            self.compare.setCurrentIndex(before)
+
     # -- settings
     def _settings_changed(self) -> None:
         doc, layer, now = self.document, self.document.layer, self.panel.settings()
         if self._locked() or now == doc.settings_of(layer):
             return
-        doc.checkpoint()
-        kept = []
-        if layer.settings is not None:
-            layer.settings = now
-        else:
-            # The defaults change for this area and for new ones. Areas with finished results keep what they had:
-            # adjusting the second watermark must not undo the first.
-            for other in doc.layers:
-                state = self.found.areas.get(other.id)
-                if other is not layer and other.settings is None and state and state.done:
-                    other.settings = doc.defaults
-                    kept.append(f"“{other.name}”")
-            doc.defaults = now
+        kept = changes.change_settings(doc, now, self._has_results)
+        if layer.settings is None:
             self.settings.setValue("backend", now.backend)
-        self._document_changed(repaint=False)
-        self._status(f"{' and '.join(kept)} {'keeps its' if len(kept) == 1 else 'keep their'} settings, because "
-                     "finished results use them." if kept else "")
+        self._document_changed()
+        self._status(changes.kept_text(kept))
+
+    def _has_results(self, area: str) -> bool:
+        state = self.found.areas.get(area)
+        return bool(state and state.done)
 
     def _own_settings(self, on: bool) -> None:
         self.document.checkpoint()
         self.document.layer.settings = self.document.defaults if on else None
-        self._document_changed(repaint=False)
+        self._document_changed()
 
     def _share_settings(self) -> None:
-        doc = self.document
-        now = doc.settings_of(doc.layer)
-        doc.checkpoint()
-        doc.defaults = now
-        for layer in doc.layers:
-            if not layer.locked:
-                layer.settings = None
-        self._document_changed(repaint=False)
+        changes.share_settings(self.document)
+        self._document_changed()
 
     def _limits_changed(self) -> None:
         """Where and with how much memory to work. Finished results stay valid."""
@@ -784,55 +730,9 @@ class Window(Chrome):
         self._status("Part of a finished result is damaged. Preview again to repair it; the rest is kept.")
         self._check_results()
 
-    def _where(self, spans: list[tuple[int, int]]) -> str:
-        t = self.index.time
-        shown = [f"{clock(t(a)).split('.')[0]}–{clock(t(b)).split('.')[0]}" if b - a > 1 else f"frame {a + 1}"
-                 for a, b in spans[:6]]
-        return ", ".join(shown) + (f" and {len(spans) - 6} more" if len(spans) > 6 else "")
-
     def _state(self, layer) -> tuple[str, str]:
-        """An area's state and an explanation in words."""
-        state = self.found.areas.get(layer.id)
-        if layer.is_empty():
-            return "empty", f"{layer.name}\nNothing is painted in this area yet."
-        lines = [layer.name]
-        if state:
-            seconds = self.index.time
-            whole = seconds(layer.stop) - seconds(layer.start)
-            done = whole * state.done / max(1, state.needed)
-            if state.done:
-                lines.append(f"Finished: {self._where(runs_of(state.ready))} ({done:.1f} of {whole:.1f} s)")
-            changed = state.changed if not state.done else ""  # An earlier version that is still here counts as done.
-            if changed:
-                lines.append(f"Not finished, because {changed} since its last preview. Undo brings it back.")
-            for name in state.blocked:
-                lines.append(f"“{name}” now touches it, so where both are active the two have to be made again "
-                             "together. Lock this area to keep it as it is.")
-            if state.damaged:
-                lines.append(f"Damaged files: {self._where(state.damaged)}. Preview again to repair.")
-        if layer.settings is not None:
-            lines.append("Has its own settings.")
-        if layer.locked:
-            lines.append("Locked.")
-        if not layer.enabled:
-            kind = "off"
-            lines.append("Switched off: left alone in previews and exports.")
-        elif layer.id in self.active_job.get("working", ()):
-            kind = "busy"
-        elif layer.id in self.active_job.get("failed", ()):
-            kind = "error"
-            lines.append("The last attempt failed. Preview again to continue.")
-        elif state is None:
-            kind = "none"
-        elif state.damaged:
-            kind = "damaged"
-        elif state.done == state.needed:
-            kind = "done"
-        elif (state.changed and not state.done) or state.blocked:
-            kind = "changed"
-        else:
-            kind = "part" if state.done else "none"
-        return kind, "\n".join(lines)
+        return area_state(layer, self.found.areas.get(layer.id), self.index, self.active_job.get("working", ()),
+                          self.active_job.get("failed", ()))
 
     def _show_states(self) -> None:
         if not self.document or self.panel.areas.count() != len(self.document.layers):
@@ -850,16 +750,7 @@ class Window(Chrome):
             return self.active_job.get("note", "")
         if self._report:
             return self._report
-        r = self.preview
-        if not r or not self.found.areas:
-            return ""
-        names = [f"“{n}”" for n in self.found.missing(*r)]
-        if not names:
-            return ""
-        have = self.found.overall[r[0] : r[1]].max(initial=0) > 1
-        text = f"{' and '.join(names)} {'is' if len(names) == 1 else 'are'} not finished in the last preview."
-        return text + (" Preview again to add the missing part; the rest is kept." if have else
-                       " Preview again to see the new result.")
+        return previews.unfinished(self.found, self.preview)
 
     def _show_coverage(self) -> None:
         if self.index is None:
@@ -903,31 +794,21 @@ class Window(Chrome):
         for layer in self.document.used_layers():
             engine = self.document.settings_of(layer).backend
             model = BACKENDS[engine].model_id
-            if model and not self._usable(engine):
+            if model and not usable(engine):
                 self.show_models(model)
-                if not self._usable(engine):
+                if not usable(engine):
                     return False
         return True
 
-    def _clip(self) -> tuple[int, int]:
-        """The range a clip preview covers: around the playhead, at its full length even near either end."""
-        half = self.panel.length.value() / 2
-        layers = self.document.used_layers()
-        low, high = (self.index.time(f) for f in (min(x.start for x in layers), max(x.stop for x in layers)))
-        middle = min(max(self.index.time(self.position), low + half), max(low + half, high - half))
-        return self.index.at_time(max(0.0, middle - half)), self.index.at_time(middle + half) + 1
-
     def _here(self) -> tuple[int, int] | None:
         """The preview under the playhead."""
-        return next((r for r in reversed(self.previews) if r[0] <= self.position < r[1]), None)
+        return previews.under(self.previews, self.position)
 
     def preview_clip(self, areas: list[str] | None = None, force: bool = False) -> None:
         if self._busy() or not self._painted() or not self._model_ready():
             return
-        again, clip = self._here(), self._clip()
-        # Inside an earlier preview of this length, stay with it: the point is usually to see it with a change.
-        if again and abs((again[1] - again[0]) - (clip[1] - clip[0])) <= 2:
-            clip = again
+        clip = previews.clip(self.index, self.position, self.panel.length.value(), self.document.used_layers(),
+                             self.previews)
         self._start_preview([clip], areas, force)
 
     def preview_everywhere(self) -> None:
@@ -948,8 +829,7 @@ class Window(Chrome):
         if not layers:
             return self._problem("Nothing to clean here", "This area is switched off or has no paint.\n\nSwitch it on "
                                                           "or paint something first.")
-        low, high = min(x.start for x in layers), max(x.stop for x in layers)
-        ranges = [(max(a, low), min(b, high)) for a, b in ranges if max(a, low) < min(b, high)]
+        ranges = previews.limited(ranges, layers)
         if not ranges:
             return self._problem("Nothing to clean here", "Nothing is marked for removal in this part of the video.\n\n"
                                                           "Move the playhead into the removal range, or change the "
@@ -960,41 +840,20 @@ class Window(Chrome):
         def done(reply: dict) -> None:
             self._end_job()
             if not quick:
-                for r in ranges:  # One that covers earlier ones takes their place.
-                    self.previews = [p for p in self.previews if not (r[0] <= p[0] and p[1] <= r[1])] + [r]
+                self.previews = previews.added(self.previews, ranges)
                 here = next((r for r in ranges if r[0] <= self.position < r[1]), ranges[0])
                 self.preview, self.position, self._dirty = here, here[0], True
             self.trouble = []
             self._check_results()
             if not quick:  # Not before the new results are known, or the first frames would show the original.
                 self._play_after = self.results.asked
-            self._report = self._preview_report(reply, quick)
+            self._report = previews.report(reply, quick)
             self._show_states()
 
         self._begin("Preparing preview", ranges)
         self.engine.request("reconstruct", project=str(path), ranges=ranges, areas=areas, force=force, quick=quick,
                             done=done, failed=self._failed, progress=self._progress, cancelled=self._cancelled,
                             event=self._job_event)
-
-    @staticmethod
-    def _preview_report(reply: dict, quick: bool) -> str:
-        s = reply["summary"]
-        took = f"Done in {max(1, reply['seconds']):.0f} s{' on the processor' if reply['device'] == 'cpu' else ''}. "
-        if quick:
-            text = took + ("This is one frame only, and not kept for the export. Preview a clip to see how steady it "
-                           "looks in motion.")
-        elif not s["runs_rendered"]:
-            text = f"{s['message']} It repeats so you can judge how steady it looks."
-        else:
-            text = took
-            if s["frames_reused"]:
-                text += f"{s['frames_reused']} finished frames were reused and {s['frames_rendered']} rendered. "
-            text += "It repeats so you can judge how steady it looks. Press C to compare with the original."
-        if s["scale"] < 1:
-            text += (f" The area is large, so it was rebuilt at {s['scale']:.0%} resolution to fit in memory "
-                     "and may look softer. If other programs were using the graphics card, close them, clear this "
-                     "area's results and preview again.")
-        return text
 
     def _job_event(self, message: dict) -> None:
         """News from the running job: what it reuses, and which frames it works on."""
@@ -1135,13 +994,7 @@ class Window(Chrome):
                             progress=self._progress, cancelled=self._cancelled, event=self._job_event)
 
     def _exported(self, reply: dict) -> None:
-        detail = f"{reply['size'] / 1e6:,.1f} MB, {reply['frames']} frames, finished in {clock(reply['seconds'])}."
-        summary = reply.get("summary") or {}
-        if summary.get("frames_reused"):
-            detail += (f"\n{summary['frames_reused']:,} repaired frames were already finished and "
-                       f"{summary['frames_rendered']:,} were rendered.")
-        if reply["notes"]:
-            detail += "\n\n" + "\n".join(reply["notes"])
+        detail = previews.exported(reply, clock)
         box = QMessageBox(QMessageBox.Icon.Information, "Export finished", f"Saved “{Path(reply['path']).name}”.",
                           QMessageBox.StandardButton.Ok, self)
         box.setInformativeText(detail)
@@ -1227,13 +1080,7 @@ class Window(Chrome):
         self.undo_button.setEnabled(bool(self.document) and self.document.can_undo())
         self.redo_button.setEnabled(bool(self.document) and self.document.can_redo())
         model = BACKENDS[self.panel.preset.currentData()].model_id
-        self.panel.missing.setVisible(bool(model) and not (installed(model) and runtimes.ready()))
-
-    @staticmethod
-    def _usable(backend: str) -> bool:
-        """Whether everything an engine needs is installed."""
-        model = BACKENDS[backend].model_id
-        return not model or (installed(model) and runtimes.ready())
+        self.panel.missing.setVisible(bool(model) and not usable(self.panel.preset.currentData()))
 
     def show_models(self, focus: str = "") -> None:
         if focus and runtimes.managed() and not runtimes.ready():  # Not just a model is missing.

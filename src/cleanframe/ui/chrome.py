@@ -165,7 +165,7 @@ class Chrome(QMainWindow):
         self.tool_buttons["brush"].setChecked(True)
         row.addSpacing(8)
         row.addWidget(label("Size", "muted"))
-        self.brush = _slider(2, 300, 40, 120, "Brush size", "Brush size ([ and ], or Shift + mouse wheel)")
+        self.brush = _slider(1, 600, 40, 120, "Brush size", "Brush size ([ and ], or Shift + mouse wheel)")
         row.addWidget(self.brush)
         row.addSpacing(8)
         self.undo_button = tool("undo", "Undo", "Undo (Ctrl+Z)")
@@ -199,7 +199,7 @@ class Chrome(QMainWindow):
         self.progress_bar.setObjectName("bar")
         self.progress_bar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         row = QHBoxLayout(self.progress_bar)
-        row.setContentsMargins(16, 8, 16, 8)
+        row.setContentsMargins(16, 3, 16, 3)
         self.progress_text = label("")
         self.progress_text.setMinimumWidth(300)
         self.progress = QProgressBar()
@@ -210,6 +210,10 @@ class Chrome(QMainWindow):
         row.addWidget(self.progress, 1)
         row.addWidget(self.pause_button)
         row.addWidget(self.cancel_button)
+        # Its place stays free, or the picture would jump whenever a job starts or ends.
+        policy = self.progress_bar.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self.progress_bar.setSizePolicy(policy)
         self.progress_bar.hide()
         return self.progress_bar
 

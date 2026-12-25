@@ -13,8 +13,10 @@ from .probe import FrameIndex, MediaInfo, open_input
 class FrameReader:
     """Decodes frames by index. Keeps one decoder open and only seeks when it has to."""
 
-    def __init__(self, info: MediaInfo, index: FrameIndex) -> None:
+    def __init__(self, info: MediaInfo, index: FrameIndex, threads: int = 0) -> None:
+        """``threads`` for decoding, 0 for as many as the processor has. Each holds a frame or two of its own."""
         self.info = info
+        self.threads = threads
         self.index = index
         self._container = None
         self._iter: Iterator[tuple[int, av.VideoFrame]] | None = None
@@ -35,7 +37,10 @@ class FrameReader:
     def _open(self) -> None:
         self.close()
         self._container = open_input(self.info.path)
-        self._container.streams[self.info.video_stream].thread_type = "AUTO"
+        stream = self._container.streams[self.info.video_stream]
+        stream.thread_type = "AUTO"
+        if self.threads:
+            stream.codec_context.thread_count = self.threads
 
     def _start(self, start: int) -> Iterator[tuple[int, av.VideoFrame]]:
         if self._container is None:

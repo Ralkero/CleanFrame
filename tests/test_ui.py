@@ -10,10 +10,11 @@ from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QDragEnterEvent, QDropEvent, QMouseEvent
 from PySide6.QtWidgets import QApplication
 
+from cleanframe.desk import results, session
 from cleanframe.media import probe
 from cleanframe.pipeline import store
 from cleanframe.project import ExportSettings
-from cleanframe.ui import results, session, storage, theme, window
+from cleanframe.ui import storage, theme, window
 from cleanframe.ui.dialogs import ExportDialog
 from cleanframe.ui.viewport import ORIGINAL
 
