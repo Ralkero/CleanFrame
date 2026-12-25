@@ -8,6 +8,7 @@ Everything goes to ``dist/``, which Git ignores. BUILDING.md explains the whole.
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime
 import hashlib
 import importlib.metadata
@@ -62,7 +63,10 @@ def app() -> None:
     (installed / "build.json").write_text(json.dumps(info), "utf-8")
     shutil.rmtree(APP, ignore_errors=True)
     licence = (ROOT / "LICENSE").read_text("utf-8")
+    python, windows = Path(sys.base_prefix), os.environ["SystemRoot"]
     env = {**os.environ, "CLEANFRAME_VERSION": VERSION, "PYTHONHASHSEED": "1",
+           # PyInstaller also looks for DLLs in the search path and would take those of Git and other programs.
+           "PATH": os.pathsep.join([str(python / "DLLs"), str(python), f"{windows}\\System32", windows]),
            "SOURCE_DATE_EPOCH": str(commit_time()),  # So that the same source gives the same programs.
            "CLEANFRAME_COPYRIGHT": re.search(r"^Copyright.*$", licence, re.M)[0]}
     BUILD.mkdir(exist_ok=True)
@@ -72,6 +76,7 @@ def app() -> None:
                         str(HERE / "windows/cleanframe.spec")], env=env, check=True)
     finally:
         (installed / "build.json").unlink()
+    check_origin(python)
     check_signatures()
     for program in APP.glob("*.exe"):
         sign(program)
@@ -87,6 +92,16 @@ SIGN = os.environ.get("CLEANFRAME_SIGN", "")
 def sign(file: Path) -> None:
     if SIGN:
         subprocess.run(SIGN.replace("$f", f'"{file}"'), check=True)
+
+
+def check_origin(python: Path) -> None:
+    """Every file has to come from the pinned Python and packages, never from another program on this computer."""
+    collected = ast.literal_eval((BUILD / "pyinstaller/cleanframe/COLLECT-00.toc").read_text("utf-8"))
+    files = {Path(entry[1]).resolve() for part in collected if isinstance(part, list) for entry in part}
+    places = [p.resolve() for p in (python, Path(sys.prefix), BUILD / "pyinstaller")]
+    strange = [str(f) for f in files if not any(p in f.parents for p in places)]
+    if len(files) < 100 or strange:
+        sys.exit(f"Files from other places would be included: {strange or 'the list could not be read'}")
 
 
 def check_signatures() -> None:

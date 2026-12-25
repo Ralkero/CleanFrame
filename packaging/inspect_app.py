@@ -41,6 +41,8 @@ LICENSES = ("CleanFrame.txt", "0 Overview.md", "GPL-3.0.txt", "GPL-2.0.txt", "LG
 
 def private_words() -> list[bytes]:
     words = {getpass.getuser(), Path.home().name, str(Path.home()), str(Path(__file__).parents[1])}
+    if Path.home().name.lower() == "runneradmin":  # GitHub's machines, where NumPy was built too.
+        words.remove(str(Path.home()))
     out = []
     for word in words:
         if len(word) > 3 and word.lower() not in ("user", "runner", "runneradmin", "admin", "administrator", "root"):
