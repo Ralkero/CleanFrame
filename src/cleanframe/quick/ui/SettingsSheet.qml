@@ -22,6 +22,7 @@ Sheet {
             contentHeight: c.implicitHeight + 24; clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Bar {}
+            Follow { view: flick }
             ColumnLayout {
                 id: c
                 x: 18; width: flick.width - 40

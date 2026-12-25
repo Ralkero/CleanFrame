@@ -413,7 +413,7 @@ class Tests:
             win.drag(AREA)
             win.press("Undo")
             win.press("Redo")
-            win.press("Preview", 40)
+            win.press("Preview 3 s", 40)
             until(lambda: any((w.home / "results").rglob("*.run")), 90, "a stored result")
             time.sleep(2)
             self.shot(win, "new window")

@@ -74,7 +74,7 @@ ApplicationWindow {
                     Viewport { id: viewport; anchors.fill: parent; visible: root.open }
                     Loader { anchors.fill: parent; active: !root.open; sourceComponent: Welcome {} }
                     Notices { anchors { right: parent.right; bottom: parent.bottom; margins: 14 } }
-                    QueuePanel { id: queue; parent: viewport.parent }
+                    QueuePanel { id: queue; parent: viewport.parent; onClosed: viewport.focusPicture() }
                 }
             }
             Inspector { Layout.fillHeight: true; Layout.preferredWidth: width; visible: root.open && studio.likes.show_inspector && !root.quiet; most: root.width - 560 }

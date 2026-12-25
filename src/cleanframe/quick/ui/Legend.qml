@@ -21,7 +21,7 @@ Rectangle {
                 spacing: 5
                 Rectangle { width: 9; height: 9; radius: 2; anchors.verticalCenter: parent.verticalCenter; color: modelData[0].startsWith("#") ? modelData[0] : studio.likes[modelData[0]] }
                 Words { text: modelData[1]; font.pixelSize: Theme.sizeSmall }
-                Words { visible: modelData[2] > 0; text: Number(modelData[2] || 0).toLocaleString(Qt.locale(), "f", 0) + " px"; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2 }
+                Words { visible: modelData[2] > 0 && l.parent.width > 620; text: Number(modelData[2] || 0).toLocaleString(Qt.locale(), "f", 0) + " px"; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2 }
             }
         }
     }

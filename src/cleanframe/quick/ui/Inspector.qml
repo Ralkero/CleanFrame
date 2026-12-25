@@ -28,6 +28,7 @@ Rectangle {
             WheelHandler { onWheel: e => flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, flick.contentY - e.angleDelta.y * 0.6)) }
             ScrollBar.vertical: Bar {}
             onContentHeightChanged: contentY = Math.max(0, Math.min(contentY, contentHeight - height))
+            Follow { view: flick }
             ColumnLayout {
                 id: all
                 width: flick.width

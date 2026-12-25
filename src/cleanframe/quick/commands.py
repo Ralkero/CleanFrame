@@ -306,6 +306,8 @@ class Commands(QObject):
         for power in (2, 4, 8):
             add(f"lens.{power}", f"Magnifier at {power}00%", g, lambda p=power: s.lens(p), icon="search",
                 on=lambda p=power: view.lens_zoom == p)
+        switch("lens.corner", "Magnifier: stay in a corner", g, "lens_docked", icon="search", words="docked loupe")
+        switch("lens.grid", "Magnifier: pixel grid", g, "lens_grid", icon="search", words="lines loupe")
 
         g = "Window"
         for name, title in (("standard", "Standard"), ("precision", "Precision"), ("timeline", "Timeline"),

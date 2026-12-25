@@ -15,7 +15,7 @@ Rectangle {
         Words { id: words; objectName: "guide"; text: tip.text; font.pixelSize: Theme.sizeSmall; color: tip.kind === "info" ? Theme.c.text2 : Theme.c.text; Layout.fillWidth: true; Layout.minimumWidth: 40; Layout.preferredWidth: implicitWidth + 2; Layout.maximumWidth: implicitWidth + 2
             HoverHandler { id: over }
             Tip { visible: over.hovered && words.truncated; text: words.text } }
-        TextButton { id: act; visible: tip.button !== ""; flat: true; implicitHeight: 21; text: tip.button; objectName: "guide action"; onClicked: studio.cmd.run(tip.action); contentItem: Words { text: act.text; color: Theme.c.accent; font.pixelSize: Theme.sizeSmall; font.weight: Font.Medium; horizontalAlignment: Text.AlignHCenter } }
+        TextButton { id: act; visible: !!tip.button; flat: true; implicitHeight: 21; text: tip.button; objectName: "guide action"; onClicked: studio.cmd.run(tip.action); contentItem: Words { text: act.text; color: Theme.c.accent; font.pixelSize: Theme.sizeSmall; font.weight: Font.Medium; horizontalAlignment: Text.AlignHCenter } }
         Item { Layout.fillWidth: true; Layout.preferredWidth: 0 }
         // The same width whether something runs or not.
         Item {

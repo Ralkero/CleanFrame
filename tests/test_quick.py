@@ -2,14 +2,11 @@
 
 import os
 import shutil
-import sys
 from pathlib import Path
 
 import av
 import numpy as np
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
 
 from cleanframe.desk import session
 from cleanframe.evaluation import synth
@@ -17,55 +14,8 @@ from cleanframe.masks.refine import blend_alpha
 from cleanframe.media import FrameReader, probe
 from cleanframe.pipeline import store
 from cleanframe.project import ExportSettings, Project
-from cleanframe.quick import dialogs, playback, view
+from cleanframe.quick import playback, view
 from cleanframe.quick.timeline import TimeView
-
-
-@pytest.fixture
-def home(monkeypatch, tmp_path):
-    monkeypatch.setenv("CLEANFRAME_HOME", str(tmp_path / "home"))
-    return tmp_path / "home"
-
-
-@pytest.fixture
-def answers(monkeypatch):
-    """Dialogs that would wait for a person. What was asked, and what to say to it."""
-    said = {"ask": True, "save_first": "drop", "pick": "", "project_name": "", "seen": []}
-
-    def reply(name):
-        def answer(_self, *args, **_more):
-            said["seen"].append((name, *(str(a) for a in args[:2])))
-            return said[name]
-        return answer
-
-    for name in ("ask", "save_first", "pick", "project_name"):
-        monkeypatch.setattr(dialogs.Dialogs, name, reply(name))
-    monkeypatch.setattr(dialogs.Dialogs, "tell", lambda _s, *a, **k: said["seen"].append(("tell", *a[:2])))
-    return said
-
-
-@pytest.fixture
-def desk(home, answers):
-    """``desk(file, ai=False)``: a window with that file. All of them are closed at the end, without complaints."""
-    from quick_driver import Driver
-
-    made = []
-
-    def start(file=None, ai=False, size=(1440, 900)):
-        d = Driver(size, ai)
-        made.append(d)
-        if file:
-            d.open(file)
-            d.s.edit.setValue("backend", "opencv")
-            d.s.view.setProperty("compare", "cleaned")
-        return d
-
-    yield start
-    for d in made:
-        warnings = d.shell.warnings
-        if not d.s._closed:
-            d.close()
-        assert not warnings, "\n".join(warnings)
 
 
 def words(d) -> list[str]:

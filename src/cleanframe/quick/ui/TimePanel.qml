@@ -11,7 +11,7 @@ Rectangle {
     readonly property var line: studio.strip
     readonly property var lanes: line.layout
     readonly property bool shown: studio.likes.show_timeline && !bare
-    readonly property real wanted: Math.max(92, Math.min(studio.likes.timeline_height, most, Theme.windowHeight < 680 ? 118 : 2000))
+    readonly property real wanted: Theme.windowHeight < 460 ? 80 : Math.max(92, Math.min(studio.likes.timeline_height, most, Theme.windowHeight < 680 ? 118 : 2000))
     implicitHeight: bar.height + (shown ? wanted : 0) + 1
     color: Theme.c.panel
     Rectangle { width: parent.width; height: 1; color: Theme.c.line }
@@ -155,7 +155,7 @@ Rectangle {
                         Accessible.name: model.name
                         onClicked: studio.paint.select(index)
                         onDoubleClicked: { studio.paint.select(index); studio.cmd.run("area.rename") }
-                        background: Rectangle { color: track.model.chosen ? Theme.alpha(Theme.c.accent, 0.16) : track.hovered ? Theme.c.raised : "transparent"; Rectangle { width: 3; height: parent.height - 1; color: track.model.tint; opacity: track.model.on ? 1 : 0.4 } Rectangle { y: parent.height - 1; width: parent.width; height: 1; color: Theme.c.soft_line } }
+                        background: Rectangle { border.color: Theme.c.accent; border.width: track.visualFocus ? 1.5 : 0; color: track.model.chosen ? Theme.alpha(Theme.c.accent, 0.16) : track.hovered ? Theme.c.raised : "transparent"; Rectangle { width: 3; height: parent.height - 1; color: track.model.tint; opacity: track.model.on ? 1 : 0.4 } Rectangle { y: parent.height - 1; width: parent.width; height: 1; color: Theme.c.soft_line } }
                         contentItem: Item {
                             Words { x: Theme.pad; width: parent.width - x - icons.width - 6; height: parent.height; text: track.model.name; font.pixelSize: Theme.sizeSmall; color: track.model.on ? Theme.c.text : Theme.c.text3 }
                             Row {

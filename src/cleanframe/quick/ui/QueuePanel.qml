@@ -2,18 +2,27 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 // What runs with all that is known about it, what waits, and what is done.
-Popup {
+// Not a popup: while one is open no shortcut of the window works, and this one stays open during other work.
+FocusScope {
     id: q
+    objectName: "queue panel"
     readonly property var p: studio.jobs.progress
     readonly property var tasks: studio.jobs.tasks
+    signal closed() // Closed while it had the keyboard.
+    function open() { visible = true; appear.restart() }
+    function close() { const had = activeFocus; visible = false; if (had) closed() }
+    visible: false
+    z: 4
     x: parent.width - width - 10; y: parent.height - height - 10
     width: Math.min(440, parent.width - 20); height: Math.min(parent.height - 20, column.implicitHeight + 2)
-    padding: 1
-    closePolicy: Popup.CloseOnEscape
-    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.slow } }
-    background: Rectangle { color: Theme.c.panel; border.color: Theme.c.control_line; radius: Theme.popupRadius }
-    contentItem: ColumnLayout {
+    Accessible.role: Accessible.Pane
+    Accessible.name: "Queue"
+    NumberAnimation { id: appear; target: q; property: "opacity"; from: 0; to: 1; duration: Theme.slow }
+    Rectangle { anchors.fill: parent; color: Theme.c.panel; border.color: Theme.c.control_line; radius: Theme.popupRadius }
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: e => e.accepted = true } // Nothing goes through to the picture.
+    ColumnLayout {
         id: column
+        anchors { fill: parent; margins: 1 }
         spacing: 0
         RowLayout {
             Layout.fillWidth: true; Layout.leftMargin: 14; Layout.rightMargin: 6; Layout.topMargin: 6

@@ -49,7 +49,10 @@ class Pace:
         """Seconds, or None while there is not enough to go by."""
         if len(self._seen) < 3 or worked - self._seen[0][0] < self.LEAST or self._seen[-1][1] < 0.01:
             return None
-        (t0, f0), (_, f1) = self._seen[0], self._seen[-1]
+        # Loading a model and warming up the card happen once, so they say nothing about the rest.
+        moving = [x for x in self._seen if x[1] >= 0.01]
+        (t0, f0), (_, f1) = moving[0] if len(moving) > 2 and worked - moving[0][0] > self.LEAST else self._seen[0], \
+            self._seen[-1]
         # Up to now rather than to the last message, so that a slow step raises the estimate while it lasts.
         now = (1 - f1) * (worked - t0) / (f1 - f0)
         if self._shown:  # Follow slowly, or the number jumps around.

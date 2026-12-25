@@ -7,7 +7,9 @@ Rectangle {
     readonly property var hand: studio.hand
     readonly property var look: studio.look
     implicitHeight: Theme.control + (Theme.compact ? 8 : 11)
-    readonly property bool tight: width < 760
+    // One list instead of six buttons as soon as both halves do not fit beside each other, and less of the rest after that.
+    readonly property bool tight: tool.implicitWidth + ways.implicitWidth + 350 > width
+    readonly property bool tiny: tool.implicitWidth + 430 > width || width < 640
     color: Theme.c.panel
     clip: true
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.c.line }
@@ -16,9 +18,9 @@ Rectangle {
         anchors { left: parent.left; leftMargin: Theme.pad; verticalCenter: parent.verticalCenter }
         spacing: 8
         Heading { text: studio.cmd.info("tool." + hand.tool).title; color: Theme.c.text; visible: bar.width > 860; Layout.preferredWidth: Math.max(62, implicitWidth) }
-        Words { visible: hand.isRound; text: "Size"; color: Theme.c.text2 }
+        Words { visible: hand.isRound && bar.width > 700; text: "Size"; color: Theme.c.text2 }
         Track {
-            visible: hand.isRound; implicitWidth: bar.width > 800 ? 120 : 70
+            visible: hand.isRound && bar.width > 640; implicitWidth: bar.width > 800 ? 120 : 70
             label: "Brush size"; from: 0; to: 1; plain: true
             value: Math.log(hand.size) / Math.log(600)
             onMoved: hand.size = Math.round(Math.pow(600, value))
@@ -38,8 +40,8 @@ Rectangle {
             choices: [{ id: "2", name: "200%" }, { id: "4", name: "400%" }, { id: "8", name: "800%" }]
             onChosen: id => studio.cmd.run("lens." + id)
         }
-        Check { visible: hand.tool === "lens"; text: "Stay in a corner"; on: studio.likes.lens_docked; onFlipped: on => studio.likes.lens_docked = on }
-        Check { visible: hand.tool === "lens"; text: "Pixel grid"; tip: "From 800%"; on: studio.likes.lens_grid; onFlipped: on => studio.likes.lens_grid = on }
+        Check { visible: hand.tool === "lens" && bar.width > 740; text: "Stay in a corner"; on: studio.likes.lens_docked; onFlipped: on => studio.likes.lens_docked = on }
+        Check { visible: hand.tool === "lens" && bar.width > 740; text: "Pixel grid"; tip: "From 800%"; on: studio.likes.lens_grid; onFlipped: on => studio.likes.lens_grid = on }
         Words { visible: !hand.isRound && !hand.isShape && hand.tool !== "lens" && bar.width > 980; text: hand.about; color: Theme.c.text3; Layout.maximumWidth: 300 }
     }
     RowLayout {
@@ -74,13 +76,13 @@ Rectangle {
             onClicked: maskMenu.open()
             MaskMenu { id: maskMenu; y: parent.height + 6; x: parent.width - width }
         }
-        CmdButton { command: "lens" }
+        CmdButton { command: "lens"; visible: !bar.tiny }
         Divider {}
         CmdButton { command: "zoom.out"; visible: bar.width > 760 }
         NumberBox { label: "Zoom"; number: look.percent; from: 1; to: 6400; step: 10; unit: "%"; implicitWidth: 52; onEdited: v => look.setPercent(v) }
         CmdButton { command: "zoom.in"; visible: bar.width > 760 }
         CmdButton { command: "fit"; on: look.isFitted }
-        TextButton { flat: true; text: "1:1"; tip: "Actual size"; keys: "1"; objectName: "actual"; onClicked: studio.cmd.run("actual") }
+        TextButton { flat: true; text: "1:1"; tip: "Actual size"; keys: "1"; objectName: "actual"; visible: !bar.tiny; onClicked: studio.cmd.run("actual") }
         CmdButton { command: "fullscreen"; glyph: "expand"; visible: bar.width > 820 }
     }
 }
