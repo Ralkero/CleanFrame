@@ -37,6 +37,7 @@ class Pace:
     def __init__(self) -> None:
         self._seen: deque[tuple[float, float]] = deque()
         self._shown: tuple[float, float] | None = None
+        self._warm = False
 
     def add(self, worked: float, fraction: float) -> None:
         if self._seen and fraction <= self._seen[-1][1]:
@@ -51,8 +52,10 @@ class Pace:
             return None
         # Loading a model and warming up the card happen once, so they say nothing about the rest.
         moving = [x for x in self._seen if x[1] >= 0.01]
-        (t0, f0), (_, f1) = moving[0] if len(moving) > 2 and worked - moving[0][0] > self.LEAST else self._seen[0], \
-            self._seen[-1]
+        warm = len(moving) > 2 and worked - moving[0][0] > self.LEAST
+        if warm and not self._warm:
+            self._warm, self._shown = True, None  # The first guess counted the start as work, so it is dropped.
+        (t0, f0), (_, f1) = moving[0] if warm else self._seen[0], self._seen[-1]
         # Up to now rather than to the last message, so that a slow step raises the estimate while it lasts.
         now = (1 - f1) * (worked - t0) / (f1 - f0)
         if self._shown:  # Follow slowly, or the number jumps around.
