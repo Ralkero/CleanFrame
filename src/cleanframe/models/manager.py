@@ -6,18 +6,16 @@ import hashlib
 import io
 import json
 import shutil
-import urllib.error
-import urllib.request
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
 
 from .. import paths
+from ..components import downloads
 from ..errors import CleanFrameError
-from .catalog import CATALOG, ModelSpec, RemoteFile, SourceArchive
+from .catalog import CATALOG, ModelSpec, SourceArchive
 
-Progress = Callable[[float], None]
-_CHUNK = 1 << 20
+Progress = Callable[[str, int, int], None]  # What, bytes done, bytes in total.
 
 
 def folder(model_id: str) -> Path:
@@ -52,16 +50,11 @@ def _source_hash(root: Path, source: SourceArchive) -> str:
     return digest.hexdigest()
 
 
-def _file_hash(path: Path) -> str:
-    with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
-
-
 def verify(model_id: str) -> bool:
     """Re-hash everything on disk."""
     spec, root = CATALOG[model_id], folder(model_id)
     try:
-        good = all(_file_hash(root / f.name) == f.sha256 for f in spec.files)
+        good = all(downloads.file_hash(root / f.name) == f.sha256 for f in spec.files)
         if spec.source:
             good = good and _source_hash(root / spec.source.folder, spec.source) == spec.source.sha256
         return good
@@ -73,30 +66,8 @@ def remove(model_id: str) -> None:
     shutil.rmtree(folder(CATALOG[model_id].id), ignore_errors=True)
 
 
-def _open(url: str):
-    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "CleanFrame"}), timeout=30)
-
-
-def _download(remote: RemoteFile, target: Path, tick: Callable[[int], None]) -> None:
-    if target.is_file() and target.stat().st_size == remote.size and _file_hash(target) == remote.sha256:
-        tick(remote.size)
-        return
-    partial = target.with_name(target.name + ".part")
-    digest = hashlib.sha256()
-    with _open(remote.url) as response, partial.open("wb") as out:
-        while block := response.read(_CHUNK):
-            out.write(block)
-            digest.update(block)
-            tick(len(block))
-    if digest.hexdigest() != remote.sha256:
-        partial.unlink(missing_ok=True)
-        raise CleanFrameError(f"The download of {remote.name} did not match its expected checksum and was deleted.",
-                              "Try again. If it keeps happening the upstream file has changed.")
-    partial.replace(target)
-
-
 def _fetch_source(source: SourceArchive, root: Path) -> None:
-    with _open(source.url) as response:
+    with downloads.open_url(source.url) as response:
         archive = zipfile.ZipFile(io.BytesIO(response.read()))
     staging = root / (source.folder + ".part")
     shutil.rmtree(staging, ignore_errors=True)
@@ -113,26 +84,28 @@ def _fetch_source(source: SourceArchive, root: Path) -> None:
     staging.rename(final)
 
 
-def install(model_id: str, progress: Progress = lambda f: None) -> None:
-    """Download and verify. ``progress`` may raise ``Cancelled`` to stop."""
+def install(model_id: str, progress: Progress = lambda what, done, total: None) -> None:
+    """Download and verify, continuing an earlier attempt. ``progress`` may raise ``Cancelled`` to stop."""
     spec, root = CATALOG[model_id], folder(model_id)
+    if not paths.components_dir().is_dir():
+        raise CleanFrameError(f"The folder for AI components is not available: {paths.components_dir()}",
+                              "Reconnect that drive, or choose another folder.")
     root.mkdir(parents=True, exist_ok=True)
-    if shutil.disk_usage(root).free < spec.size + (200 << 20):
-        raise CleanFrameError(f"There is not enough free disk space for {spec.name}.",
-                              f"It needs about {spec.size / 1e6:.0f} MB in {root}.")
+    downloads.need_space(root, spec.size + (200 << 20), spec.name)
     done = 0
 
     def tick(n: int) -> None:
         nonlocal done
         done += n
-        progress(min(1.0, done / spec.size))
+        progress(f"Downloading {spec.name}", min(done, spec.size), spec.size)
 
-    try:
+    with downloads.disk_errors(root):
         for remote in spec.files:
-            _download(remote, root / remote.name, tick)
+            downloads.fetch(remote.url, root / remote.name, remote.size, remote.sha256, tick)
         if spec.source:
-            _fetch_source(spec.source, root)
-    except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
-        raise CleanFrameError(f"{spec.name} could not be downloaded.",
-                              f"Check your internet connection and try again.\n\nDetails: {exc}") from exc
-    (root / "installed.json").write_text(json.dumps(_marker(spec), indent=1), "utf-8")
+            try:
+                _fetch_source(spec.source, root)
+            except downloads.TROUBLE as exc:
+                raise CleanFrameError(f"{spec.name} could not be downloaded.", "Check your internet connection and try "
+                                      f"again. It continues where it stopped.\n\nDetails: {exc}") from exc
+        (root / "installed.json").write_text(json.dumps(_marker(spec), indent=1), "utf-8")

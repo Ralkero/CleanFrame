@@ -16,6 +16,7 @@ LINE = "#343a43"
 TEXT = "#e7eaee"
 MUTED = "#9aa3af"
 ACCENT = "#4c9bf5"
+LINK = "#6aaef8"
 ACCENT_HOVER = "#6aaef8"
 MASK = (255, 64, 92)
 MASK_OTHER = (255, 176, 64)
@@ -62,7 +63,19 @@ QMenu::item:selected {{ background: #24405f; }}
 QMenu::item:disabled {{ color: #69717c; }}
 QMenu::separator {{ height: 1px; background: {LINE}; margin: 4px 8px; }}
 QListWidget::item:selected {{ background: #24405f; }}
+QRadioButton::indicator {{ width: 13px; height: 13px; border: 1px solid {MUTED}; border-radius: 7px;
+  background: {BACK}; }}
+QRadioButton::indicator:checked {{ width: 7px; height: 7px; background: {BACK}; border: 4px solid {ACCENT}; }}
+QRadioButton:disabled, QCheckBox:disabled {{ color: {MUTED}; }}
+QRadioButton::indicator:disabled {{ border-color: {LINE}; }}
+QTextBrowser {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 6px; padding: 6px; }}
+QTabWidget::pane {{ border: 0; }}
+QTabBar::tab {{ background: transparent; padding: 8px 14px; border-bottom: 2px solid transparent; color: {MUTED}; }}
+QTabBar::tab:selected {{ color: {TEXT}; border-bottom: 2px solid {ACCENT}; }}
+#card {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 8px; }}
+#good {{ color: {GOOD}; }}
 QScrollArea {{ border: 0; background: {PANEL}; }}
+QStackedWidget > QScrollArea {{ background: {BACK}; }}
 QSlider::groove:horizontal {{ height: 4px; background: {LINE}; border-radius: 2px; }}
 QSlider::sub-page:horizontal {{ background: {ACCENT}; border-radius: 2px; }}
 QSlider::handle:horizontal {{ width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; background: {TEXT}; }}
@@ -115,6 +128,19 @@ def pixmap(name: str, size: int, colour: str = TEXT, ratio: float = 2.0) -> QPix
     return image
 
 
+def app_icon() -> QIcon:
+    result, svg = QIcon(), QSvgRenderer(str(Path(__file__).parent / "app.svg"))
+    for size in (16, 20, 24, 32, 40, 48, 64, 128, 256):
+        image = QPixmap(size, size)
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        svg.render(painter, QRectF(0, 0, size, size))
+        painter.end()
+        result.addPixmap(image)
+    return result
+
+
 def icon(name: str) -> QIcon:
     result = QIcon(pixmap(name, 20))
     result.addPixmap(pixmap(name, 20, "#69717c"), QIcon.Mode.Disabled)
@@ -127,7 +153,8 @@ def apply(app: QApplication) -> None:
     for role, colour in ((QPalette.ColorRole.Window, BACK), (QPalette.ColorRole.Base, RAISED),
                          (QPalette.ColorRole.Text, TEXT), (QPalette.ColorRole.WindowText, TEXT),
                          (QPalette.ColorRole.Button, RAISED), (QPalette.ColorRole.ButtonText, TEXT),
-                         (QPalette.ColorRole.Highlight, ACCENT), (QPalette.ColorRole.PlaceholderText, MUTED)):
+                         (QPalette.ColorRole.Highlight, ACCENT), (QPalette.ColorRole.PlaceholderText, MUTED),
+                         (QPalette.ColorRole.Link, LINK)):
         palette.setColor(role, QColor(colour))
     app.setPalette(palette)
     app.setStyleSheet(STYLE)

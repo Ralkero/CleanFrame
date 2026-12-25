@@ -22,7 +22,8 @@ from dataclasses import asdict
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from . import paths
+from . import __version__, paths
+from .components.runtimes import activate
 from .errors import Cancelled, CleanFrameError
 from .hardware import describe, prepare_gpu_environment
 
@@ -134,10 +135,26 @@ class Worker:
         if "cuda" in info["devices"]:
             import torch
 
-            with torch.inference_mode():
-                picture = torch.zeros(1, 8, 64, 64, device="cuda")
-                torch.nn.functional.conv2d(picture, torch.zeros(8, 8, 3, 3, device="cuda"), padding=1).sum().item()
+            try:
+                with torch.inference_mode():
+                    picture = torch.zeros(1, 8, 64, 64, device="cuda")
+                    torch.nn.functional.conv2d(picture, torch.zeros(8, 8, 3, 3, device="cuda"), padding=1).sum().item()
+            except Exception as exc:  # Say so, instead of failing at the first preview.
+                log.exception("The graphics card was found but does not work")
+                info["problem"] = f"The graphics card was found but does not work. {type(exc).__name__}: {exc}"
+                info["devices"] = ["cpu"]
         return {"hardware": info}
+
+    def do_self_test(self, message: dict, report) -> dict:
+        """Run every installed model on a few small frames, to know that it works rather than that it is there."""
+        from .components import runtimes
+        from .selftest import run
+
+        self.do_unload(message, report)
+        result = run(report)
+        if folder := runtimes.active():
+            runtimes.note_result(folder, result)
+        return {"result": result}
 
     def do_engines(self, message: dict, report) -> dict:
         from .backends import BACKENDS, create
@@ -152,12 +169,6 @@ class Worker:
         from .media.writer import ENCODERS, supports
 
         return {"encoders": [e.id for e in ENCODERS if supports(e.id, message["pix_fmt"], tuple(message["size"]))]}
-
-    def do_install_model(self, message: dict, report) -> dict:
-        from .models import install
-
-        install(message["model"], lambda f: report("Downloading", f))
-        return {"model": message["model"]}
 
     def do_reconstruct(self, message: dict, report) -> dict:
         """Finish ``ranges``, for all areas or the ids in ``areas``. See ``Job.run`` for ``force`` and ``quick``."""
@@ -254,6 +265,7 @@ class Worker:
 
 def main() -> None:
     prepare_gpu_environment()
+    engine = activate()
     # Libraries print to stdout, which would corrupt the protocol. Keep the real one and send prints to stderr.
     channel = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
     os.dup2(2, 1)
@@ -274,6 +286,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, handlers=[handler],
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
+    log.info("CleanFrame %s worker, AI engine: %s", __version__, engine or "from this Python environment")
     try:
         from .pipeline.store import Library, clear_temporary
 

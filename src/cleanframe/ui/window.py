@@ -13,8 +13,9 @@ from PySide6.QtCore import QSettings, QThread, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
-from .. import paths
+from .. import paths, updates
 from ..backends.registry import BACKENDS
+from ..components import runtimes
 from ..errors import CleanFrameError
 from ..masks import AreaSettings, MaskDocument, RefineSettings
 from ..media import FrameIndex, MediaInfo, planar_format, probe
@@ -22,15 +23,18 @@ from ..models import installed
 from ..pipeline.resolve import runs_of
 from ..pipeline.store import Library, read_json, write_json
 from ..project import ProcessSettings, Project
-from . import theme
+from . import setup, theme
+from .about import AboutDialog
 from .chrome import TOOLS, Chrome
-from .dialogs import ExportDialog, ModelsDialog, ask, reveal, tell
+from .components import ComponentsDialog
+from .dialogs import ExportDialog, ask, reveal, tell
 from .engine import Engine
 from .player import Player, Shown
 from .results import Found, Results
 from .session import Session, recoverable, saved_as_of
 from .storage import RecoverDialog, StorageDialog, size_text
 from .timeline import BUSY, FAILED, clock
+from .updates import Check, UpdateDialog, use_betas
 
 VIDEO_FILTER = ("Videos and projects (*.cleanframe *.mp4 *.mkv *.mov *.avi *.webm *.m4v *.ts *.m2ts *.mpg *.mpeg "
                 "*.wmv *.flv);;All files (*)")
@@ -116,6 +120,8 @@ class Window(Chrome):
         self._report = ""  # What the last preview did, until something changes.
         self._play_after = 0  # Start playing when this question about results has been answered.
         self.job = ""
+        self._releases: list | None = None
+        self._update_check: Check | None = None
         self.paused = False
         self._paused_at = 0.0
         self._stage = ("", 0.0)
@@ -136,6 +142,13 @@ class Window(Chrome):
         if any(r.crashed for r in unsaved):
             self.hero.setText("CleanFrame did not close normally last time")
 
+    def started(self) -> None:
+        """The window is on screen."""
+        if setup.wanted(self.settings):
+            setup.offer(self, self.show_setup)
+        if self.settings.value("updates/auto", False, type=bool) and updates.due():
+            QTimer.singleShot(8000, self, self._look_for_updates)  # Starting up comes first.
+
     def _connect(self) -> None:
         self.results.found.connect(self._found)
         self.results.damaged.connect(self._damaged)
@@ -143,6 +156,7 @@ class Window(Chrome):
         self.coverage_of.currentIndexChanged.connect(lambda: self._show_coverage())
         self.timeline.describe = self._describe_frame
         self.engine.ready.connect(self._show_hardware)
+        self.engine.broken.connect(self._engine_broken)
         self.player.shown.connect(self._shown)
         self.player.failed.connect(lambda text: self._problem("Playback problem", text))
         self.player.stopped.connect(self._stopped)
@@ -163,8 +177,15 @@ class Window(Chrome):
                              ("Save paint as a picture…", self.export_mask),
                              ("Use a picture as paint…", self.import_mask),
                              ("Keyboard shortcuts", self.show_shortcuts),
-                             ("Open the logs folder", lambda: reveal(str(paths.logs_dir() / "app.log")))):
-            self.more_menu.addAction(text, action)
+                             ("", None),
+                             ("Set up CleanFrame…", self.show_setup),
+                             ("AI components…", lambda: self.show_models()),
+                             ("Check for updates…", lambda: self.show_updates()),
+                             ("Open the logs folder", lambda: reveal(str(paths.logs_dir() / "app.log"))),
+                             ("About CleanFrame…", lambda: self.show_about())):
+            self.more_menu.addAction(text, action) if text else self.more_menu.addSeparator()
+        self.setup_button.clicked.connect(self.show_setup)
+        self.update_button.clicked.connect(lambda: self.show_updates(self._releases))
 
         self._menus()
         v = self.viewport
@@ -401,7 +422,7 @@ class Window(Chrome):
     def _default_backend(self) -> str:
         """The last choice if it can run, else the best installed engine."""
         for backend in (self.settings.value("backend", ""), "propainter", "sttn", "lama"):
-            if backend in BACKENDS and (not BACKENDS[backend].model_id or installed(BACKENDS[backend].model_id)):
+            if backend in BACKENDS and self._usable(backend):
                 return backend
         return "lama"
 
@@ -878,10 +899,11 @@ class Window(Chrome):
 
     def _model_ready(self) -> bool:
         for layer in self.document.used_layers():
-            model = BACKENDS[self.document.settings_of(layer).backend].model_id
-            if model and not installed(model):
+            engine = self.document.settings_of(layer).backend
+            model = BACKENDS[engine].model_id
+            if model and not self._usable(engine):
                 self.show_models(model)
-                if not installed(model):
+                if not self._usable(engine):
                     return False
         return True
 
@@ -1203,22 +1225,75 @@ class Window(Chrome):
         self.undo_button.setEnabled(bool(self.document) and self.document.can_undo())
         self.redo_button.setEnabled(bool(self.document) and self.document.can_redo())
         model = BACKENDS[self.panel.preset.currentData()].model_id
-        self.panel.missing.setVisible(bool(model) and not installed(model))
+        self.panel.missing.setVisible(bool(model) and not (installed(model) and runtimes.ready()))
+
+    @staticmethod
+    def _usable(backend: str) -> bool:
+        """Whether everything an engine needs is installed."""
+        model = BACKENDS[backend].model_id
+        return not model or (installed(model) and runtimes.ready())
 
     def show_models(self, focus: str = "") -> None:
-        ModelsDialog(self, self.engine, focus or BACKENDS[self.panel.preset.currentData()].model_id or "").exec()
+        model = focus or BACKENDS[self.panel.preset.currentData()].model_id or ""
+        ComponentsDialog(self, self.engine, model, busy=bool(self.job)).exec()
+        self._components_changed()
+
+    def show_setup(self) -> None:
+        if self.job:
+            return self._status("Wait for the current job to finish, or cancel it, before setting up CleanFrame.")
+        dialog = setup.SetupDialog(self, self.engine, self.settings)
+        dialog.exec()
+        if dialog.restart_needed:
+            tell(self, "Start CleanFrame again", "CleanFrame closes now.",
+                 "When you start it again, it uses the shared components, results and settings.")
+            return self.close() and None
+        self._components_changed()
+
+    def _components_changed(self) -> None:
         self._enable()
+        self.setup_button.setVisible(runtimes.managed() and not runtimes.ready())
+
+    def show_about(self) -> None:
+        AboutDialog(self, self.engine, self.show_updates).exec()
+
+    def show_updates(self, releases: list | None = None) -> None:
+        UpdateDialog(self, self.settings, releases).exec()
+
+    def _look_for_updates(self) -> None:
+        """Quietly: a failure is not worth a message."""
+        def found(releases: list) -> None:
+            self._releases = releases
+            if new := updates.newer(releases, betas=use_betas(self.settings)):
+                self.update_button.setText(f"CleanFrame {new.version} is available")
+                self.update_button.show()
+                self._status(f"CleanFrame {new.version} is available. See More, Check for updates.")
+
+        self._update_check = Check()
+        self._update_check.found.connect(found)
+        self._update_check.start()
 
     def _show_hardware(self, hardware: dict) -> None:
-        if hardware.get("gpu"):
+        tip = "\n".join(f"{k}: {v}" for k, v in hardware.items())
+        if hardware.get("problem"):
+            text = "The AI engine does not work. Open AI components to check or repair it."
+        elif hardware.get("gpu"):
             text = f"{hardware['gpu']} ready"
         elif hardware.get("torch"):
-            text = "No supported graphics card found. AI will run on the processor, slowly."
+            text = "AI runs on the processor, slowly." if runtimes.managed() else \
+                "No supported graphics card found. AI will run on the processor, slowly."
         else:
-            text = "PyTorch is not installed, so only the Fast setting works."
+            text = "No AI engine is installed, so only the Fast setting works."
+        self._chip(text, tip)
+
+    def _engine_broken(self, detail: str) -> None:
+        self._chip("The processing engine does not start. Open AI components to check or repair it.", detail)
+
+    def _chip(self, text: str, tip: str) -> None:
         self.hardware.setText(text)
+        self.hardware.setToolTip(tip)
         self.chip.setText(text)
-        self.chip.setToolTip("\n".join(f"{k}: {v}" for k, v in hardware.items()))
+        self.chip.setToolTip(tip)
+        self._components_changed()
 
     def _status(self, text: str) -> None:
         self.status.setText(text)
@@ -1237,6 +1312,8 @@ class Window(Chrome):
         self.results.close()  # Finishes a recovery copy that is being written.
         self.player.close()
         self.engine.close()
+        if self._update_check:
+            self._update_check.wait(16000)
         if self.session:
             self.session.close()
         self._temp.cleanup()

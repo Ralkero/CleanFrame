@@ -15,6 +15,11 @@ def label(text: str = "", name: str = "", wrap: bool = False) -> QLabel:
     return out
 
 
+def link(text: str, url: str) -> str:
+    """For a label with ``setOpenExternalLinks``."""
+    return f'<a href="{url}" style="color:{theme.LINK}">{text}</a>'
+
+
 def button(text: str, tip: str = "", name: str = "", icon: str = "") -> QPushButton:
     out = QPushButton(text)
     out.setObjectName(name)

@@ -22,15 +22,12 @@ from PySide6.QtWidgets import (
 )
 
 from .. import paths
+from ..about import file_size as size_text
 from ..errors import CleanFrameError
 from ..pipeline.store import Library
 from .dialogs import ask, tell
 from .session import Recoverable, recoverable
 from .widgets import button, label, line
-
-
-def size_text(n: int) -> str:
-    return f"{n / 1e9:,.1f} GB" if n >= 1e9 else f"{n / 1e6:,.0f} MB" if n >= 1e6 else f"{n / 1e3:,.0f} KB"
 
 
 class _Measure(QThread):

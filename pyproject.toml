@@ -1,6 +1,6 @@
 [project]
 name = "cleanframe"
-version = "0.2.0"
+dynamic = ["version"]
 description = "Local, AMD-friendly AI video inpainting: paint over something, get it removed."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -11,6 +11,7 @@ dependencies = [
     "av>=14,<18",
     "PySide6-Essentials>=6.8,<7",
     "psutil>=6",
+    "truststore>=0.10",
 ]
 
 [project.optional-dependencies]
@@ -25,6 +26,8 @@ rocm = [
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8", "scikit-image>=0.24"]
+# Only for building the Windows app, see BUILDING.md.
+package = ["pyinstaller==6.22.3"]
 
 [project.scripts]
 cleanframe = "cleanframe.__main__:main"
@@ -33,13 +36,26 @@ cleanframe = "cleanframe.__main__:main"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+# The only place with the version number. Everything else reads it from there, see RELEASING.md.
+[tool.hatch.version]
+path = "src/cleanframe/__init__.py"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/cleanframe"]
 
-# This index only carries torch and rocm packages, so everything else still resolves from PyPI.
+# AMD's index also mirrors numpy and a few others, without checksums. uv takes a package from the first index that has
+# it, so numpy, which ships inside the Windows app, is pointed at PyPI.
 [[tool.uv.index]]
 name = "amd-rocm"
 url = "https://stable.repo.amd.com/rocm/whl-next/"
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+explicit = true
+
+[tool.uv.sources]
+numpy = { index = "pypi" }
 
 [tool.uv]
 # AMD's Linux torch wheel depends on triton, its Windows wheel does not; uv assumes both are the same.

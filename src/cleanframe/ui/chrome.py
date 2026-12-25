@@ -57,7 +57,7 @@ class Chrome(QMainWindow):
         box = QVBoxLayout(page)
         box.addStretch()
         art = label()
-        art.setPixmap(theme.pixmap("film", 64, theme.MUTED))
+        art.setPixmap(theme.app_icon().pixmap(72, 72))
         self.hero = label("Drop a video here", "hero")
         hint = label("Paint over something you don't want, and CleanFrame rebuilds what was behind it.\n"
                      "Everything runs on this computer.", "muted")
@@ -81,6 +81,12 @@ class Chrome(QMainWindow):
         self.hardware = label("Checking your graphics card…", "muted")
         self.hardware.setAlignment(Qt.AlignmentFlag.AlignCenter)
         box.addWidget(self.hardware)
+        self.setup_button = button("Set up AI…", "Choose and install what the better quality settings need")
+        self.setup_button.hide()
+        box.addWidget(self.setup_button, alignment=Qt.AlignmentFlag.AlignCenter)
+        self.update_button = button("", "See what is new", "flat")
+        self.update_button.hide()
+        box.addWidget(self.update_button, alignment=Qt.AlignmentFlag.AlignCenter)
         return page
 
     def _editor(self) -> QWidget:
@@ -111,7 +117,7 @@ class Chrome(QMainWindow):
         self.open_button = button("Open", "Open a video or project (Ctrl+O)", icon="open")
         self.save_button = button("Save project", "Save your paint and settings to continue later (Ctrl+S)")
         self.title = label("", "title")
-        self.models_button = button("Models", "Install or remove AI models")
+        self.models_button = button("AI components", "Install, test or remove AI engines and models")
         self.export_button = button("Export", "Save the cleaned video (Ctrl+E)", "primary")
         row.addWidget(self.open_button)
         row.addWidget(self.save_button)
@@ -121,7 +127,7 @@ class Chrome(QMainWindow):
         row.addWidget(self.chip)
         row.addSpacing(8)
         row.addWidget(self.models_button)
-        self.more_button = button("More", "Storage, recovery, masks as pictures, shortcuts and logs")
+        self.more_button = button("More", "Storage, setup, updates, masks as pictures, shortcuts and help")
         self.more_menu = QMenu(self)
         self.more_button.setMenu(self.more_menu)
         row.addWidget(self.more_button)

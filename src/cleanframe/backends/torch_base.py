@@ -22,8 +22,12 @@ class TorchBackend(Backend):
     def unavailable_reason(self, device: str) -> str:
         try:
             import torch
-        except ImportError:
-            return f"{self.name} needs PyTorch, which is not installed."
+        except ImportError as exc:
+            if exc.name == "torch":
+                return f"{self.name} needs an AI engine, which is not installed."
+            return f"The AI engine does not work: {exc}"
+        except Exception as exc:  # Libraries that are missing or damaged.
+            return f"The AI engine does not work: {exc}"
         if device == "cuda" and not torch.cuda.is_available():
             return "No GPU that PyTorch can use was found."
         return super().unavailable_reason(device)

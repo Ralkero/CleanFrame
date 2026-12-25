@@ -1,4 +1,4 @@
-"""``cleanframe [video]`` opens the app. ``cleanframe models|doctor|clean`` work from a terminal."""
+"""``cleanframe [video]`` opens the app. ``cleanframe doctor|models|engines|clean`` work from a terminal."""
 
 from __future__ import annotations
 
@@ -7,6 +7,66 @@ import sys
 from pathlib import Path
 
 from . import __version__
+
+
+def _report(work) -> None:
+    from .errors import CleanFrameError
+
+    def progress(what: str, done: int, total: int) -> None:
+        print(f"\r{done / max(total, 1):4.0%}  {what:50.50}", end="", flush=True)
+
+    try:
+        work(progress)
+        print()
+    except CleanFrameError as exc:
+        sys.exit(f"\n{exc.full_text()}")
+
+
+def _engines(args: argparse.Namespace) -> int:
+    from .components import runtimes
+
+    if args.action == "list":
+        for r in runtimes.catalog().values():
+            state = "in use" if runtimes.active() == runtimes.location(r) else \
+                "installed" if runtimes.installed(r.id) else "not installed"
+            print(f"{r.id:14} {state:14} {r.download_size / 1e6:6.0f} MB download, {r.installed_size / 1e6:6.0f} MB on "
+                  f"disk  {r.versions}")
+        if not runtimes.managed():
+            print("This copy runs from source and uses the PyTorch of its own Python environment instead.")
+        return 0
+    folder = runtimes.location(runtimes.catalog()[args.engine])
+    if args.action == "install":
+        _report(lambda progress: runtimes.choose(runtimes.install(args.engine, progress)))
+    elif args.action == "verify":
+        bad: list[str] = []
+        _report(lambda progress: bad.extend(runtimes.check(folder, progress)))
+        print("OK" if not bad else f"{len(bad)} files are missing or damaged, for example {bad[0]}")
+        return 1 if bad else 0
+    elif args.action == "repair":
+        _report(lambda progress: runtimes.repair(folder, runtimes.check(folder, progress), progress))
+    elif args.action == "remove":
+        runtimes.remove(folder)
+    return 0
+
+
+def _selftest(args: argparse.Namespace) -> int:
+    """Run every installed engine on a few frames."""
+    import json
+
+    from .hardware import prepare_gpu_environment
+    from .selftest import run
+
+    prepare_gpu_environment()
+    result = run()
+    print(json.dumps(result, indent=1))
+    return 0 if all(e["ok"] for e in result["engines"].values() if e["installed"]) else 1
+
+
+def _worker(_: argparse.Namespace) -> int:
+    from .worker import main as serve
+
+    serve()
+    return 0
 
 
 def _models(args: argparse.Namespace) -> int:
@@ -21,8 +81,7 @@ def _models(args: argparse.Namespace) -> int:
         if not spec.commercial_use and not args.accept_license:
             print(f"{spec.name}: {spec.license_note}\n{spec.license_url}\nRun again with --accept-license to agree.")
             return 1
-        install(spec.id, lambda f: print(f"\r{spec.name}: {f:4.0%}", end="", flush=True))
-        print()
+        _report(lambda progress: install(spec.id, progress))
     elif args.action == "verify":
         good = verify(args.model)
         print(f"{args.model}: {'OK' if good else 'damaged or missing'}")
@@ -86,10 +145,22 @@ def _clean(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    if not argv or argv[0] not in ("models", "doctor", "clean", "-h", "--help", "--version"):
+    if not argv or argv[0] not in COMMANDS:
         from .ui.app import run
 
         return run(argv)
+    return command(argv)
+
+
+COMMANDS = ("models", "engines", "doctor", "selftest", "clean", "worker", "-h", "--help", "--version")
+
+
+def command(argv: list[str]) -> int:
+    """Everything that needs no window. ``CleanFrameWorker.exe`` in the packaged app does only this."""
+    from .components import runtimes
+
+    if argv[:1] not in (["worker"], ["engines"]):
+        runtimes.activate()  # The worker does it itself, after setting up its channel.
     parser = argparse.ArgumentParser(prog="cleanframe", description=__doc__)
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(required=True)
@@ -98,6 +169,14 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("model", nargs="?", choices=["lama", "sttn", "propainter"])
     m.add_argument("--accept-license", action="store_true")
     m.set_defaults(func=_models)
+    e = sub.add_parser("engines", help="list, install, verify, repair or remove AI engines (packaged app)")
+    e.add_argument("action", choices=["list", "install", "verify", "repair", "remove"])
+    e.add_argument("engine", nargs="?", choices=list(runtimes.catalog()))
+    e.set_defaults(func=_engines)
+    t = sub.add_parser("selftest", help="run every installed model on a few frames")
+    t.set_defaults(func=_selftest)
+    w = sub.add_parser("worker", help="used by the app itself")
+    w.set_defaults(func=_worker)
     d = sub.add_parser("doctor", help="show hardware and which engines can run")
     d.set_defaults(func=_doctor)
     c = sub.add_parser("clean", help="remove a rectangle from a video")
@@ -114,6 +193,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.func is _models and args.action != "list" and not args.model:
         parser.error("name a model")
+    if args.func is _engines and args.action != "list" and not args.engine:
+        parser.error("name an engine")
     return args.func(args)
 
 

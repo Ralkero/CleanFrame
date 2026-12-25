@@ -51,7 +51,8 @@ class Backend(ABC):
 
     def load(self, device: str) -> None:
         if reason := self.unavailable_reason(device):
-            raise ModelUnavailable(reason, "Open Models to install it, or choose another quality setting.")
+            raise ModelUnavailable(reason, "Open AI components to install or repair it, or choose another quality "
+                                           "setting.")
         if self.device != device:
             self.unload()
             self._load(device)

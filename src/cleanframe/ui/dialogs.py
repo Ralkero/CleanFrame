@@ -1,10 +1,10 @@
-"""Export, model management and messages."""
+"""Export and messages."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -16,18 +16,15 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLineEdit,
     QMessageBox,
-    QProgressBar,
     QVBoxLayout,
     QWidget,
 )
 
 from ..media import FrameIndex, MediaInfo
 from ..media.writer import ENCODERS, QUALITY_LABELS, can_copy, default_suffix
-from ..models import CATALOG, installed, remove, verify
 from ..pipeline.export import estimate_size
 from ..project import ExportSettings
-from .engine import Engine
-from .widgets import button, label, line
+from .widgets import button, label
 
 SUFFIXES = {".mp4": "MP4 (plays everywhere)", ".mkv": "MKV (keeps every track)", ".mov": "MOV", ".webm": "WebM"}
 
@@ -169,107 +166,6 @@ class ExportDialog(QDialog):
     def result_settings(self) -> tuple[str, ExportSettings, bool]:
         return (self.path.text(), ExportSettings(self.codec.currentData().id, self.quality.currentData(),
                                                  self.subtitles.isChecked()), self.clean.isChecked())
-
-
-class ModelsDialog(QDialog):
-    """Install, check and remove AI models, with their licences."""
-
-    def __init__(self, parent: QWidget, engine: Engine, focus: str = "") -> None:
-        super().__init__(parent)
-        self.setWindowTitle("AI models")
-        self.setMinimumWidth(560)
-        self.engine = engine
-        self.busy = ""
-        self.rows: dict[str, dict] = {}
-        box = QVBoxLayout(self)
-        box.setSpacing(12)
-        box.addWidget(label("Models are downloaded once from their authors' pages, checked, and then work offline.",
-                            "muted", True))
-        for spec in CATALOG.values():
-            box.addWidget(line())
-            head = QHBoxLayout()
-            head.addWidget(label(f"{spec.name}  ·  {spec.size / 1e6:.0f} MB", "heading"))
-            head.addStretch()
-            state = label("", "muted")
-            head.addWidget(state)
-            box.addLayout(head)
-            box.addWidget(label(spec.summary, "", True))
-            licence = label(f'Licence: <a href="{spec.license_url}" style="color:#6aaef8">{spec.license}</a>. '
-                            f"{spec.license_note}", "muted", True)
-            licence.setOpenExternalLinks(True)
-            box.addWidget(licence)
-            row = QHBoxLayout()
-            agree = QCheckBox("I will only use it for non-commercial work")
-            agree.setVisible(not spec.commercial_use)
-            row.addWidget(agree)
-            row.addStretch()
-            bar = QProgressBar()
-            bar.setTextVisible(False)
-            bar.setRange(0, 1000)
-            bar.hide()
-            row.addWidget(bar)
-            check = button("Check files", "Read every file again and compare its checksum")
-            drop = button("Remove", "Delete this model from the computer")
-            get = button("Install", name="primary" if spec.id == focus else "")
-            for b in (check, drop, get):
-                row.addWidget(b)
-            box.addLayout(row)
-            get.clicked.connect(lambda _=False, m=spec.id: self._install(m))
-            drop.clicked.connect(lambda _=False, m=spec.id: self._remove(m))
-            check.clicked.connect(lambda _=False, m=spec.id: self._check(m))
-            agree.toggled.connect(self._refresh)
-            self.rows[spec.id] = {"state": state, "agree": agree, "bar": bar, "get": get, "drop": drop, "check": check}
-        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        close.rejected.connect(self.reject)
-        box.addWidget(close)
-        self._refresh()
-
-    def _refresh(self) -> None:
-        for model, row in self.rows.items():
-            have, spec = installed(model), CATALOG[model]
-            row["state"].setText("Installing…" if self.busy == model else "Installed" if have else "Not installed")
-            row["agree"].setVisible(not spec.commercial_use and not have)
-            row["get"].setVisible(not have)
-            row["get"].setEnabled(not self.busy and (spec.commercial_use or row["agree"].isChecked()))
-            row["get"].setToolTip("" if row["get"].isEnabled() else "Tick the box to accept the licence first")
-            row["drop"].setVisible(have)
-            row["check"].setVisible(have)
-            row["bar"].setVisible(self.busy == model)
-
-    def _install(self, model: str) -> None:
-        self.busy = model
-        bar = self.rows[model]["bar"]
-        bar.setValue(0)
-
-        def finish(*_args) -> None:
-            self.busy = ""
-            self._refresh()
-
-        def fail(message: str, hint: str) -> None:
-            finish()
-            tell(self, "Not installed", message, hint, QMessageBox.Icon.Warning)
-
-        self.engine.request("install_model", model=model, done=finish, failed=fail, cancelled=finish,
-                            progress=lambda _s, f: bar.setValue(int(f * 1000)))
-        self._refresh()
-
-    def _remove(self, model: str) -> None:
-        if ask(self, "Remove model?", f"Delete {CATALOG[model].name} from this computer? You can install it again.",
-               "Remove"):
-            self.engine.request("unload", done=lambda _r: None, failed=lambda *_a: None)
-            remove(model)
-            self._refresh()
-
-    def _check(self, model: str) -> None:
-        self.setCursor(Qt.CursorShape.WaitCursor)
-        good = verify(model)
-        self.unsetCursor()
-        self.rows[model]["state"].setText("Installed, all files correct" if good else "Damaged: remove and reinstall")
-
-    def reject(self) -> None:
-        if self.busy:
-            self.engine.control("cancel")
-        super().reject()
 
 
 def reveal(path: str) -> None:

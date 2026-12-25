@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+ <!-- A frame whose corner is wiped clean. Drawn for CleanFrame, same licence as its code. -->
+ <defs>
+  <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+   <stop offset="0" stop-color="#63b0ff"/><stop offset="1" stop-color="#2463c9"/>
+  </linearGradient>
+ </defs>
+ <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#g)"/>
+ <path d="M196 112V84a24 24 0 0 0-24-24H76a24 24 0 0 0-24 24v88a24 24 0 0 0 24 24h34" fill="none" stroke="#fff"
+  stroke-width="22" stroke-linecap="round"/>
+ <path d="M164 104c8 44 16 52 60 60-44 8-52 16-60 60-8-44-16-52-60-60 44-8 52-16 60-60z" fill="#fff"/>
+</svg>

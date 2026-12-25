@@ -13,6 +13,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
+from .. import paths
+
 log = logging.getLogger(__name__)
 
 
@@ -27,10 +29,29 @@ class Job:
     event: Callable[[dict], None] = lambda message: None  # A note, or frames of an area started or finished.
 
 
-def _python() -> str:
-    """The console interpreter: ``pythonw``, which the launcher uses, handles pipes differently."""
+def worker_command() -> tuple[str, list[str]]:
+    """How to start the worker.
+
+    The packaged app has a program of its own for it. ``sys.executable`` is ``CleanFrame.exe`` there, so running that
+    would open a second window. From source it is the console interpreter: ``pythonw``, which the launcher uses,
+    handles pipes differently.
+    """
+    if paths.frozen():
+        return str(paths.app_dir() / "CleanFrameWorker.exe"), ["worker"]
     console = Path(sys.executable).with_name("python.exe")
-    return str(console) if Path(sys.executable).name.lower() == "pythonw.exe" and console.exists() else sys.executable
+    windowless = Path(sys.executable).name.lower() == "pythonw.exe" and console.exists()
+    return str(console) if windowless else sys.executable, ["-m", "cleanframe.worker"]
+
+
+def output_file() -> Path:
+    return paths.logs_dir() / "worker-output.log"
+
+
+def last_output(characters: int = 1500) -> str:
+    try:
+        return output_file().read_text("utf-8", "replace")[-characters:].strip()
+    except OSError:
+        return ""
 
 
 class Engine(QObject):
@@ -38,6 +59,7 @@ class Engine(QObject):
 
     ready = Signal(dict)  # Hardware description.
     lost = Signal()
+    broken = Signal(str)  # It cannot be started. The text is technical.
 
     def __init__(self) -> None:
         super().__init__()
@@ -55,12 +77,42 @@ class Engine(QObject):
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONUTF8", "1")
         process.setProcessEnvironment(env)
-        process.setStandardErrorFile(QProcess.nullDevice())
+        # Whatever libraries print, and the reason if the worker cannot even start. One file per start.
+        process.setStandardErrorFile(str(output_file()))
         process.readyReadStandardOutput.connect(self._read)
         process.finished.connect(self._ended)
-        process.start(_python(), ["-m", "cleanframe.worker"])
+        process.errorOccurred.connect(self._error)
         self.process = process
+        process.start(*worker_command())
         self.request("hello", done=self._hello, failed=lambda m, h: log.warning("Hardware check failed: %s %s", m, h))
+
+    def _error(self, error) -> None:
+        if error == QProcess.ProcessError.FailedToStart and not self._closing:
+            text = f"{worker_command()[0]}: {self.process.errorString()}"
+            log.error("The worker could not be started: %s", text)
+            jobs, self._jobs = list(self._jobs.values()), {}
+            QTimer.singleShot(0, lambda: self.broken.emit(text))  # Starting may fail before anyone can listen.
+            for job in jobs:
+                job.failed("The processing engine could not be started.", text)
+
+    def busy(self) -> bool:
+        return any(j.op != "hello" for j in self._jobs.values())
+
+    def stop(self) -> None:
+        """End the worker, so that its files can be replaced. ``start`` begins a new one."""
+        self._jobs = {}
+        self.close()
+        self.hardware = {}
+
+    def start(self) -> None:
+        if self.process and self.process.state() != QProcess.ProcessState.NotRunning:
+            return
+        self._closing = False
+        self._start()
+
+    def restart(self) -> None:
+        self.stop()
+        self.start()
 
     def _hello(self, reply: dict) -> None:
         self.hardware = reply["hardware"]
@@ -74,6 +126,10 @@ class Engine(QObject):
             job.cancelled = cancelled
         if event:
             job.event = event
+        if self.process.state() == QProcess.ProcessState.NotRunning:
+            QTimer.singleShot(0, lambda: failed("The processing engine is not running.",
+                                                "Open AI components to check or repair it, or restart CleanFrame."))
+            return job
         self._jobs[job.id] = job
         self._write({"id": job.id, "op": op, **data})
         return job
@@ -95,7 +151,8 @@ class Engine(QObject):
             self.process.kill()
 
     def _write(self, message: dict) -> None:
-        self.process.write(json.dumps(message).encode() + b"\n")
+        if self.process and self.process.state() != QProcess.ProcessState.NotRunning:
+            self.process.write(json.dumps(message).encode() + b"\n")
 
     def _read(self) -> None:
         self._buffer += bytes(self.process.readAllStandardOutput())
@@ -124,7 +181,11 @@ class Engine(QObject):
         jobs, self._jobs = list(self._jobs.values()), {}
         self.lost.emit()
         crashed_at_start = any(j.op == "hello" for j in jobs)
-        if not crashed_at_start:  # Do not loop if it can never start.
+        if crashed_at_start:  # Do not loop if it can never start.
+            text = last_output() or f"It ended with code {self.process.exitCode()} and without a message."
+            log.error("The worker ended while starting: %s", text)
+            self.broken.emit(text)
+        else:
             self._start()
         for job in jobs:
             job.failed("The processing engine stopped unexpectedly.",
