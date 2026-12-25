@@ -31,13 +31,17 @@ def run(command: list[str], name: str = "CleanFrameTest") -> int:
     kernel.SetHandleInformation.argtypes = [w.HANDLE, w.DWORD, w.DWORD]
     kernel.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
     kernel.GetExitCodeProcess.argtypes = [w.HANDLE, ctypes.POINTER(w.DWORD)]
+    user.GetProcessWindowStation.restype = w.HANDLE
+    user.GetUserObjectInformationW.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD, ctypes.c_void_p]
+    station = ctypes.create_unicode_buffer(256)  # "WinSta0" for a person, something else for a service.
+    user.GetUserObjectInformationW(user.GetProcessWindowStation(), 2, station, 512, None)
     desktop = user.CreateDesktopW(name, None, None, 0, 0x10000000, None)
     if not desktop:
         raise ctypes.WinError(ctypes.get_last_error())
     handles = [kernel.GetStdHandle(w.DWORD(n)) for n in (-10 & 0xFFFFFFFF, -11 & 0xFFFFFFFF, -12 & 0xFFFFFFFF)]
     for handle in handles:
         kernel.SetHandleInformation(handle, 1, 1)
-    start = Startup(cb=ctypes.sizeof(Startup), desktop=f"WinSta0\\{name}", flags=0x100, stdin=handles[0],
+    start = Startup(cb=ctypes.sizeof(Startup), desktop=f"{station.value}\\{name}", flags=0x100, stdin=handles[0],
                     stdout=handles[1], stderr=handles[2])
     process = Process()
     if not kernel.CreateProcessW(None, ctypes.create_unicode_buffer(subprocess.list2cmdline(command)), None, None, True,

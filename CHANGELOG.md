@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.0-beta.1 (unreleased)
+
+An ordinary Windows app: no Python, no terminal, nothing to prepare.
+
+- An installer that needs no administrator rights, and a portable version that keeps its data in its own folder.
+- Setup at the first start: it recognises the graphics card, shows what each part is for, how big it is and under which
+  licence, and downloads only what you choose. Downloads can be stopped and continued, and every file is checked.
+- AI engines are separate from the app, so updating CleanFrame does not download them again. A damaged one can be
+  repaired, and the working one stays until its replacement has proved itself.
+- "AI components" shows whether something is only installed or has really run on your hardware.
+- An optional look for new versions on GitHub. It never installs anything by itself.
+- An About window, and a report for bug reports without your name, folders or file names in it.
+- Opening `.cleanframe` projects with a double click, and dropping a video on the program.
+- An icon.
+
+Fixed:
+
+- AI on the graphics card failed when the Windows user name or a data folder had letters that are not in the system's own
+  language, such as a Japanese name on an English Windows. This is fixed in the Windows app, not when running from source.
+- Switches and tools did not react to screen readers and other assistive tools.
+- Without an AI engine, new videos start with the Fast setting, which works, instead of one that does not.
+
+Results, projects, settings and models of 0.1 and 0.2 are used as they are.
+
 ## 0.2.0 (unreleased)
 
 Finished work stays finished.

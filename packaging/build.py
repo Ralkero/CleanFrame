@@ -1,6 +1,6 @@
 """Builds the Windows app, the portable zip and the installer. ``scripts/*.ps1`` prepare the environment and call this.
 
-    python packaging/build.py app | portable | installer | sources | checksums
+    python packaging/build.py app | portable | installer | sources | checksums | notes | version
 
 Everything goes to ``dist/``, which Git ignores. BUILDING.md explains the whole.
 """
@@ -233,8 +233,22 @@ def checksums() -> None:
     print("\n".join(lines))
 
 
+def notes() -> None:
+    """The text of the release: the template and this version's part of the changelog."""
+    changelog = (ROOT / "CHANGELOG.md").read_text("utf-8")
+    part = re.search(rf"^## {re.escape(VERSION)}\b.*?\n(.*?)(?=^## |\Z)", changelog, re.M | re.S)
+    if not part:
+        sys.exit(f"CHANGELOG.md has no part about {VERSION}.")
+    values = {"VERSION": VERSION, "TAG": f"v{VERSION}", "CHANGES": part[1].strip()}
+    for name, file in NAMES.items():
+        values |= {name.upper(): file, f"{name.upper()}_MB": f"{(DIST / file).stat().st_size / 1e6:.0f}"}
+    text = (HERE / "release-notes.md").read_text("utf-8")
+    text = re.sub(r"@([A-Z_]+)@", lambda m: values[m[1]], text)
+    (DIST / "release-notes.md").write_text(text, "utf-8", newline="\n")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=["app", "portable", "installer", "sources", "checksums", "version"])
+    parser.add_argument("what", choices=["app", "portable", "installer", "sources", "checksums", "notes", "version"])
     what = parser.parse_args().what
     print(VERSION) if what == "version" else globals()[what]()
