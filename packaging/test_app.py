@@ -229,7 +229,13 @@ class Window:
                          1).save(file)
 
     def workers(self) -> list[psutil.Process]:
-        return [p for p in family(self.process.pid) if p.name() == "CleanFrameWorker.exe"]
+        def is_worker(p: psutil.Process) -> bool:
+            try:
+                return p.name() == "CleanFrameWorker.exe"
+            except psutil.NoSuchProcess:  # It ended after the list was made.
+                return False
+
+        return [p for p in family(self.process.pid) if is_worker(p)]
 
     def close(self) -> None:
         """Like a click on the cross. Everything has to end by itself."""
