@@ -276,7 +276,9 @@ def reopen() -> None:
     was = json.loads(NOTES.read_text("utf-8"))
     d = Driver((1920, 1080))
     s = d.s
-    step(22, "the program starts again", d.there("recent " + PROJECT.name) or bool(s.recent), recent=True)
+    listed = [i["path"] for i in s.recent.items]
+    step(22, "the program starts again and remembers the project", str(PROJECT) in listed and s.info is None,
+         recent=[Path(p).name for p in listed])
     d.open(PROJECT)
     step(23, "the project opens again", s.project_path == PROJECT)
     doc = s.edit.document
@@ -297,28 +299,35 @@ def reopen() -> None:
         assert (x.start, x.stop) == (0, 240), (x.start, x.stop)
     d.settle()
     done_before = s.work.coverage
-    seen = {}
+    q, seen = s.work.queue, {}
 
-    def answer() -> None:
-        dialog = d.app.activeModalWidget()
-        if dialog is None or dialog.windowTitle() != "Export video":
-            return QTimer.singleShot(200, answer)
-        dialog.path.setText(str(EXPORT))
-        dialog.grab().save(str(A.out / "25 export dialog.png"))
-        seen["codec"] = dialog.codec.currentText()
-        dialog.go.click()
+    def export(target: Path):
+        def answer() -> None:
+            dialog = d.app.activeModalWidget()
+            if dialog is None or dialog.windowTitle() != "Export video":
+                return QTimer.singleShot(200, answer)
+            dialog.path.setText(str(target))
+            dialog.grab().save(str(A.out / "25 export dialog.png"))
+            seen["codec"] = dialog.codec.currentText()
+            dialog.go.click()
 
-    EXPORT.unlink(missing_ok=True)
-    QTimer.singleShot(300, answer)
-    d.click("export")
-    q = s.work.queue
-    d.until(lambda: q.running() is not None, 60, "the export")
-    began = time.monotonic()
-    d.until(lambda: q.running() is None and not q.waiting(), 1500, "the end of the export")
-    [task] = q.tasks
-    step(25, "the video is exported", task.state == "done" and EXPORT.exists(), seconds=round(time.monotonic() - began),
-         megabytes=EXPORT.stat().st_size >> 20, unfinished_before=done_before["need"] - done_before["have"],
-         error=task.error, **seen)
+        target.unlink(missing_ok=True)
+        before = {t.id for t in q.tasks}
+        QTimer.singleShot(300, answer)
+        d.click("export")
+        d.until(lambda: {t.id for t in q.tasks} - before, 60, "the export")
+        began = time.monotonic()
+        d.until(lambda: q.running() is None and not q.waiting(), 1500, "the end of the export")
+        [task] = [t for t in q.tasks if t.id not in before]
+        return task, round(time.monotonic() - began, 1)
+
+    task, seconds = export(EXPORT)
+    files = runs()
+    again, alone = export(EXPORT.with_name("again.mp4"))  # Now everything is finished, so this is only exporting.
+    step(25, "the video is exported", task.state == again.state == "done" and EXPORT.exists() and runs() == files,
+         seconds=seconds, megabytes=EXPORT.stat().st_size >> 20,
+         unfinished_before=done_before["need"] - done_before["have"], seconds_when_all_is_finished=alone,
+         error=task.error + again.error, **seen)
     (a, ia), (b, ib) = probe(A.video), probe(EXPORT)
     import av
 
