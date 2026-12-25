@@ -206,11 +206,16 @@ def test_install_use_and_import(engine, server, monkeypatch):
     assert not runtimes.ready(), "installing must not start using it"
     runtimes.choose(folder)
     monkeypatch.setattr("sys.path", [])
+    monkeypatch.setattr("sys.dont_write_bytecode", True)  # As in the packaged app.
     assert runtimes.ready() and runtimes.activate() == folder
     import sys
 
     assert sys.path == [str(folder)]
-    assert runtimes.check(folder) == []
+    assert not sys.dont_write_bytecode, "PyTorch would be compiled again at every start"
+    cache = folder / "torch/__pycache__/__init__.cpython-312.pyc"
+    cache.parent.mkdir()
+    cache.write_bytes(b"damaged")
+    assert runtimes.check(folder) == [] and not cache.exists(), "compiled code may be damaged, and is made again"
     assert {p.name for p in paths.runtime_dir().iterdir()} == {"active.json", folder.name}, "leftovers"
 
 

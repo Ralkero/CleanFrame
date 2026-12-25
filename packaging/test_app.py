@@ -341,10 +341,11 @@ class Tests:
             win.close()
 
     def test_worker_crash(self) -> None:
-        """A worker that dies is replaced, and the window stays usable."""
+        """A worker that dies is replaced, and the window stays usable. Also at its smallest size."""
         w = self.world()
         with Window(w, self.app, self.clip) as win:
             win.wait_words("Frame 1 of 50")
+            win32gui.MoveWindow(win.top.wrapper_object().handle, 0, 0, 100, 100, True)
             first = until(win.workers, 20, "a worker")[0]
             win.wait_words("Fast setting|ready|slowly", 60)  # It has said hello.
             first.kill()

@@ -567,3 +567,13 @@ def test_playback_after_a_preview_never_shows_the_original(app, win):
     until(app, lambda: len(seen) > 20)
     assert all(cleaned for _, cleaned in seen), seen
     assert [i for i, _ in seen] == sorted(i for i, _ in seen), "frames came out of order"
+
+
+def test_a_low_window_keeps_the_preview_buttons_in_view(app, win):
+    """A 1080p laptop at 150% leaves 1280 by 672."""
+    win.resize(win.minimumSize())
+    app.processEvents()
+    assert win.height() <= 672
+    for w in (win.panel.clip, win.panel.frame, win.panel.status):
+        bottom = w.mapTo(win, w.rect().bottomLeft()).y()
+        assert w.visibleRegion().boundingRect() == w.rect() and bottom < win.height()

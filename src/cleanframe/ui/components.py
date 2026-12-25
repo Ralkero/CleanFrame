@@ -43,6 +43,18 @@ class Checker(QThread):
         self.result.emit(not runtimes.check(self.engine) if self.engine else verify(self.model))
 
 
+def proof(result: dict, model: str) -> str:
+    """Installed is not the same as working: what the last self test showed for a model, or for any with ``""``."""
+    engines = [e for name, e in result.get("engines", {}).items() if e["installed"] and
+               (name == model if model else name != "opencv")]
+    good = [e for e in engines if e["ok"]]
+    if not engines:
+        return "not tested yet"
+    if not good:
+        return "test failed"
+    return "works on the graphics card" if any(e["device"] == "cuda" for e in good) else "works on the processor"
+
+
 def describe_result(result: dict) -> str:
     """The self test in words, one line per engine that ran."""
     lines = []
@@ -162,6 +174,7 @@ class ComponentsDialog(QDialog):
     # -- what is shown
     def _refresh(self) -> None:
         idle = not self.working and not self.locked
+        tested = runtimes.last_result(runtimes.active())
         for key, row in self.rows.items():
             engine = row["kind"] == "engine"
             have = runtimes.installed(key) if engine else installed(key)
@@ -169,7 +182,9 @@ class ComponentsDialog(QDialog):
             old = engine and runtimes.outdated() == key
             bad = key in self.damaged
             row["state"].setText("Working…" if self.working == key else "Damaged" if bad else
-                                 "In use, update available" if old else "In use" if used else
+                                 "In use, update available" if old else
+                                 f"In use, {proof(tested, '')}" if used else
+                                 f"Installed, {proof(tested, key)}" if have and not engine and runtimes.ready() else
                                  "Installed" if have else "Not installed")
             row["agree"].setVisible(row["needs_agree"] and not have)
             allowed = not row["needs_agree"] or row["agree"].isChecked()

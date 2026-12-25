@@ -114,7 +114,9 @@ class AreaRow(QWidget):
         self.rename()
 
 
-class Panel(QScrollArea):
+class Panel(QWidget):
+    """The steps scroll on a low screen; the buttons that start the work always stay in view."""
+
     area_selected = Signal(int)
     area_toggled = Signal(int, bool)
     area_shown = Signal(int, bool)
@@ -137,12 +139,21 @@ class Panel(QScrollArea):
     def __init__(self) -> None:
         super().__init__()
         self.setFixedWidth(316)
-        self.setWidgetResizable(True)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setObjectName("panel")
         self._quiet = False
-        body = QWidget()
-        body.setObjectName("panel")
-        self.setWidget(body)
+        steps = QScrollArea()
+        steps.setWidgetResizable(True)
+        steps.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        body, foot = QWidget(), QWidget()
+        for part in (body, foot):
+            part.setObjectName("panel")
+        steps.setWidget(body)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(steps, 1)
+        outer.addWidget(line())
+        outer.addWidget(foot)
         box = QVBoxLayout(body)
         box.setContentsMargins(16, 16, 16, 16)
         box.setSpacing(10)
@@ -261,7 +272,11 @@ class Panel(QScrollArea):
         self.vram.valueChanged.connect(lambda _v: self._emit(self.limits_changed))
         self.device.currentIndexChanged.connect(lambda _i: self._emit(self.limits_changed))
         box.addWidget(advanced)
-        box.addWidget(line())
+        box.addStretch()
+
+        box = QVBoxLayout(foot)
+        box.setContentsMargins(16, 12, 16, 12)
+        box.setSpacing(8)
 
         box.addWidget(label("4. Check it", "heading"))
         self.clip = button("Preview clip", "Clean a short clip around the playhead (P). Only what is new or changed is "
@@ -285,7 +300,6 @@ class Panel(QScrollArea):
         box.addWidget(self.frame)
         self.status = label("", "muted", True)
         box.addWidget(self.status)
-        box.addStretch()
 
     @staticmethod
     def _spin(low: int, high: int, suffix: str, tip: str) -> QSpinBox:

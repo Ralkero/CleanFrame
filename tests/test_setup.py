@@ -186,14 +186,14 @@ def test_check_repair_and_remove(app, engine, boxes):  # noqa: F811
     worker = Worker()
     d = components.ComponentsDialog(None, worker)
     row = d.rows["cpu"]
-    assert row["state"].text() == "In use" and row["repair"].isHidden() and row["get"].isHidden()
+    assert row["state"].text() .startswith("In use, ") and row["repair"].isHidden() and row["get"].isHidden()
     (folder / "torch/lib/a.dll").write_bytes(b"broken")
     row["check"].click()
     until(app, lambda: not d.working)
     assert row["state"].text() == "Damaged" and not row["repair"].isHidden()
     row["repair"].click()
     until(app, lambda: not d.working)
-    assert row["state"].text() == "In use" and runtimes.check(folder) == []
+    assert row["state"].text() .startswith("In use, ") and runtimes.check(folder) == []
     assert worker.log[0] == "stop" and worker.log[1].startswith("restart"), "the worker has to let go of the files"
     row["drop"].click()
     assert row["state"].text() == "Not installed" and not folder.exists() and boxes
@@ -286,3 +286,17 @@ def test_nothing_is_asked_without_permission(app, home, monkeypatch):  # noqa: F
     w.started()
     assert asked == [1]
     w.close()
+
+
+def test_components_say_what_was_really_tested():
+    from cleanframe.ui.components import proof
+
+    def ran(ok, device="cuda", installed=True):
+        return {"ok": ok, "device": device, "installed": installed}
+
+    result = {"engines": {"opencv": ran(True, "cpu"), "lama": ran(True), "sttn": ran(False),
+                          "propainter": ran(False, "", False)}}
+    assert proof({}, "") == proof({}, "lama") == "not tested yet"
+    assert proof(result, "") == proof(result, "lama") == "works on the graphics card"
+    assert proof(result, "sttn") == "test failed" and proof(result, "propainter") == "not tested yet"
+    assert proof({"engines": {"opencv": ran(True, "cpu")}}, "") == "not tested yet"

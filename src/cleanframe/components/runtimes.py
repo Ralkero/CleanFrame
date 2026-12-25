@@ -168,6 +168,9 @@ def activate() -> Path | None:
     folder = active() if managed() else None
     if folder:
         sys.path.append(str(folder))
+        # A packaged Python does not keep compiled code. Without it, PyTorch's thousands of files are compiled at every
+        # start, which takes seconds. Where nothing can be written, Python goes on without.
+        sys.dont_write_bytecode = False
         _offer_runtime_libraries()
     return folder
 
@@ -330,7 +333,12 @@ def install(runtime_id: str, progress: Progress = lambda what, done, total: None
 
 # -- looking after it
 def check(folder: Path, progress: Progress = lambda what, done, total: None) -> list[str]:
-    """Read every file and compare it. Returns the names of missing or damaged ones."""
+    """Read every file and compare it. Returns the names of missing or damaged ones.
+
+    Code that Python compiled is not in the list and could be damaged as well, so it is deleted. Python makes it again.
+    """
+    for cache in list(folder.rglob("__pycache__")):
+        shutil.rmtree(cache, ignore_errors=True)
     packages = (_read(folder / "installed.json") or {}).get("packages")
     if not packages:
         return ["installed.json"]
