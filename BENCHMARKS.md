@@ -1,7 +1,58 @@
 # Benchmarks
 
-Measured on 24 December 2026 with `tools/benchmark.py`. Ryzen 9 5950X, RX 9070 XT 16 GB, 32 GB RAM, Windows 11, driver
+Measured on 24 December 2026 with `tools/benchmark.py`, except where noted. Ryzen 9 5950X, RX 9070 XT 16 GB, 32 GB RAM, Windows 11, driver
 32.0.32029, PyTorch 2.15 for ROCm 10.2. Nothing here is estimated unless it says so.
+
+## Working on several areas: 0.1 against 0.2
+
+A generated 3840×2160 clip of 21 s at 24 frames per second, with hair-like lines, a scene cut and three overlays. High
+quality (ProPainter), expansion 1, feather 1. The same steps, in this order, on both versions, with their own scripts.
+"Calls" are the times the engine was started on a run of frames, counted by a wrapper around it.
+
+| Step | 0.1 | Calls | 0.2 | Calls | Frames reused / rendered |
+|---|---|---|---|---|---|
+| First area, 10 s preview (after a 40 frame warm-up) | 247 s | 17 | 133 s | 12 | 51 / 189 |
+| Add a second area | 596 s | 52 | 95 s | 4 | 240 / 240 |
+| Add a third area | 464 s | 21 | 149 s | 5 | 480 / 240 |
+| Change the second area | 679 s | 53 | 92 s | 4 | 480 / 240 |
+| Same preview again | 0.1 s | 0 | 0.2 s | 0 | 720 / 0 |
+| Preview 5 to 15 s | 793 s | 58 | 428 s | 12 | 430 / 290 |
+| Reopen the project, preview again | not measured | | 0.1 s, no model loaded | 0 | 720 / 0 |
+| Render the rest of the video | not measured | | 311 s | 15 | 1174 / 338 |
+| Export, H.264 on the AMD GPU | not measured | | 15 s | 0 | 1512 / 0 |
+| Second export, H.265 on the processor | not measured | | 26 s | 0 | 1512 / 0 |
+
+Read this with care:
+
+- **A first render is not faster by design.** Its line looks better because 0.2 could reuse the warm-up, and did not
+  repeat a run length that does not fit in memory. 0.1 failed that way in 48 of its 201 further calls.
+- The first area worked at 90% resolution in 0.2 and at 90 to 95% in 0.1. Both choose it from the memory that is free.
+- The average time per call varied from 10 to 34 s between steps, so trust the calls more than the seconds.
+
+In 0.2, matching the project with its results took 0.02 to 0.05 s per job, checking the files 0.17 s at most, reading
+video 3 to 8 s and saving 0.6 to 3 s; the rest was inference. Of the 15 s export, 11.6 s was blending and 1.8 s waiting
+for the encoder. Peak VRAM reserved was 9.2 GB (0.1: 9.2), peak RAM 4.9 GB (0.1: 4.9). All results together took 225 MB,
+versions no longer in use included; 0.1 used 74 MB for half the video.
+
+**Through the app**, with the real window (drawn off screen), worker and GPU: adding a second area took 116 s, and each of
+three changes to it 117 s, while all files of the first area stayed identical byte for byte. After a full restart the
+project showed everything within 0.8 s, and two exports rendered nothing.
+
+**Does working in pieces change the result?** No. The first area, assembled from four overlapping requests, was compared
+with one uninterrupted run over all 504 frames at the same run length and resolution: no pixel differs. If the two are
+left to choose their own size (90% and 95%), they do differ, but are equally close to the true picture: 18.73 and
+18.79 dB, flicker 6.90 and 6.87.
+
+**Compared with 0.1**, frames 0 to 240 of the first area: 18.63 dB and flicker 7.69, against 18.77 dB and 7.64 at the
+higher resolution that 0.1 happened to choose.
+
+**Touching areas:** one text split into two areas that touch, against the same text as one area, 60 frames: 16.73 against
+16.93 dB overall, and 21.55 against 21.93 dB in the 24 pixels around the join. No seam is visible, but one area is
+slightly better than two.
+
+**Playback** of finished 4K with two areas: 23.8 of 24 frames per second, looping for 90 s, with memory steady between 876
+and 949 MB. Jumping to a random frame takes 0.16 s, stepping 0.06 s, and the window never paused for longer than 17 ms.
+Matching a 4K project of 6,190 frames and three finished areas takes 0.04 s, on a background thread.
 
 ## Quality on real footage
 

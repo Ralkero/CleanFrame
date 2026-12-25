@@ -5,6 +5,7 @@
 - **Linux, including CachyOS.** Dependencies resolve for it, and nothing in the code is known to be Windows-only, but it
   has never been run there.
 - Any graphics card other than the RX 9070 XT.
+- The 0.2 window on a real screen. Its tests and the 4K workflow ran with the window drawn off screen.
 - Videos longer than a few minutes. Matching results with a 6,190 frame project was measured, but not rendering one.
 - A disk that really fills up. The tests only pretend that it is full.
 - Moving the results folder to another physical drive.
