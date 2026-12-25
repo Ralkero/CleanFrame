@@ -104,6 +104,7 @@ class Tools(QObject):
         if self._tool in ROUND:
             self.s.edit.document.checkpoint()
             self.s.edit.stroking, self.doing = True, "paint"
+            self.s.edit.follow()  # On a finished area the paint is hidden until now.
             shift = self._modifiers & Qt.KeyboardModifier.ShiftModifier
             self._stroke([self._before, at] if shift and self._before else [at])
         else:

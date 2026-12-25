@@ -1,5 +1,8 @@
 # Benchmarks
 
+How fast the **windows** are, classic and new, is in [docs/ui/FRONTEND_BENCHMARKS.md](docs/ui/FRONTEND_BENCHMARKS.md). This page is about the
+AI engines, their quality, and the packaged app.
+
 Measured on 24 December 2026 with `tools/benchmark.py`, except where noted. Ryzen 9 5950X, RX 9070 XT 16 GB, 32 GB RAM, Windows 11, driver
 32.0.32029, PyTorch 2.15 for ROCm 10.2. Nothing here is estimated unless it says so.
 
@@ -198,6 +201,7 @@ A start right after switching the computer on was not measured.
 |---|---|---|
 | Installer | 67 MB | 256 MB, of which `CleanFrame.exe` is 7 MB |
 | Portable version | 103 MB | 256 MB |
+| Preview with the new window (0.4.0-preview.1), portable | 119 MB | 297 MB, for Qt Quick and the fonts |
 | AI engine for AMD cards | 1.67 GB | 2.37 GB, and 50 MB after the first use |
 | AI engine for processors | 183 MB | 613 MB |
 | LaMa, STTN, ProPainter | 206, 66, 199 MB | the same |

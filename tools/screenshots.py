@@ -62,7 +62,7 @@ def precision(d) -> None:
     d.s.edit.preset("precision")
     d.s.play.seek(40)
     d.spin(0.3)
-    d.s.view.show_rect(900, 1700, 420, 240)
+    d.s.view.show_rect(912, 1716, 190, 110)
     d.s.view.compare = "original"
     d.s.edit.select(0)
 

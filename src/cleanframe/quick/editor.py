@@ -79,7 +79,7 @@ class Editor(QObject):
         self.marks = Marks()
         self.counts = self.marks_counts = dict.fromkeys(("paint", "expansion", "feather", "protected", "kept"), 0)
         self._visible = "auto"  # Masks: "auto" hides them where the finished result is on screen, "on", "off".
-        self._hidden: frozenset = frozenset()  # Areas whose repair is on screen instead of their paint.
+        self._hidden: frozenset = frozenset()  # Areas whose paint is not on screen, see ``_not_drawn``.
         self._copied: AreaSettings | None = None
         self._count = QTimer(self, singleShot=True, interval=120, timeout=self._count_now)
         self.stroking = False
@@ -124,6 +124,8 @@ class Editor(QObject):
 
     def remark(self, area: tuple | None = None) -> None:
         if self.document:
+            if area is None:
+                self._hidden = self._not_drawn()
             box = self.marks.update(self.document, area, self._hidden)
             self.remarked.emit(box)
             self._count.start()
@@ -147,15 +149,21 @@ class Editor(QObject):
                 and not (self.s.play.playing and self._visible != "on")
                 and (self.s.view.mode != "difference" or self._visible == "on"))
 
+    def _not_drawn(self) -> frozenset:
+        """Areas whose paint would mislead: those that are repaired in the picture on screen, and those that are not
+        active at this frame. The selected one stays in the second case, so that it can be painted anywhere."""
+        shown, view, doc = self.s.shown, self.s.view, self.document
+        if not shown:
+            return frozenset()
+        out = {x.id for x in doc.layers if x is not doc.layer and not x.start <= shown.index < x.stop}
+        if self._visible == "auto" and view._mode != "original" and not self.stroking and view._masks == "all":
+            out |= set(shown.done)
+        return frozenset(out)
+
     def follow(self) -> None:
-        """Hide the paint of areas that are repaired in the picture on screen."""
-        shown, view = self.s.shown, self.s.view
-        hidden = frozenset()
-        if self._visible == "auto" and shown and view.mode != "original" and not self.stroking \
-                and view._masks == "all":
-            hidden = frozenset(shown.done)
-        if hidden != self._hidden and self.document and not self.s.play.playing:
-            self._hidden = hidden
+        """Draw the masks again if other ones belong on the picture now."""
+        if self.document and (not self.s.play.playing or self._visible == "on") \
+                and self._not_drawn() != self._hidden:
             self.remark()
             self.maskChanged.emit()
 

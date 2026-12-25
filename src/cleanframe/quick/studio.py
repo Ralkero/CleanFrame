@@ -128,6 +128,7 @@ class Studio(QObject):
         self.player.failed.connect(lambda text: self.problem("Playback problem", text))
         self.player.stopped.connect(self.play.ended)
         self.play.moved.connect(self._moved)
+        self.view.looked.connect(self.edit.follow)
         self.play.stateChanged.connect(self._play_state)
         self.prefs.changed.connect(self._pref_changed)
         p = self.prefs

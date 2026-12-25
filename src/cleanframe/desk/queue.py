@@ -32,27 +32,41 @@ KINDS = {"preview": "Preview", "frame": "Frame check", "again": "Render again", 
 class Pace:
     """How long the rest takes, from how fast the last part went. Pauses do not count.
 
-    The start says little: a model is loaded, and the card prepares itself for a new picture size while the first
-    frames are made. So only the latest third counts, or 20 seconds if that is more, but never over two minutes."""
+    A standstill, such as loading a model, says nothing about the speed. So only what came after the last one counts,
+    and of that the latest third of the time worked, but at least 40 seconds and never more than two minutes."""
 
-    SHARE, SHORTEST, LONGEST = 1 / 3, 20.0, 120.0  # Of the time worked, and seconds.
-    LEAST = 20.0  # Seconds to go by before anything is said. Shorter jobs do not need it.
+    SHARE, SHORTEST, LONGEST = 1 / 3, 40.0, 120.0  # Of the time worked, and seconds.
+    LEAST = 20.0  # Seconds of steady work before anything is said. Shorter jobs do not need it.
+    STILL = 15.0  # Seconds without progress are a standstill, unless every step takes that long.
 
     def __init__(self) -> None:
         self._seen: deque[tuple[float, float]] = deque()
+        self._gaps: deque[float] = deque(maxlen=60)
         self._shown: tuple[float, float] | None = None
 
     def add(self, worked: float, fraction: float) -> None:
-        if self._seen and fraction <= self._seen[-1][1]:
-            return
+        if self._seen:
+            if fraction <= self._seen[-1][1]:
+                return
+            gap = worked - self._seen[-1][0]
+            if gap > self._standstill():
+                self._seen.clear()
+            self._gaps.append(gap)
         self._seen.append((worked, fraction))
         while len(self._seen) > 2 and worked - self._seen[1][0] > self.LONGEST:
             self._seen.popleft()
 
+    def _standstill(self) -> float:
+        return max(self.STILL, 4 * sorted(self._gaps)[len(self._gaps) // 2]) if self._gaps else self.STILL
+
     def left(self, worked: float) -> float | None:
         """Seconds, or None while there is not enough to go by."""
-        if len(self._seen) < 3 or worked - self._seen[0][0] < self.LEAST or self._seen[-1][1] < 0.01:
-            return None
+        steady = len(self._seen) >= 4 and self._seen[-1][0] - self._seen[0][0] >= self.LEAST
+        if not steady:
+            if not self._shown:
+                return None
+            t, before = self._shown  # Standing still or just going on: what was said, less the time since.
+            return max(0.0, before - (worked - t))
         since = worked - max(self.SHORTEST, worked * self.SHARE)
         t0, f0 = next((x for x in reversed(self._seen) if x[0] <= since), self._seen[0])
         f1 = self._seen[-1][1]

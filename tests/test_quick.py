@@ -169,6 +169,56 @@ def test_what_the_mask_views_show_is_what_gets_replaced(desk, clip):
     assert counts["feather"] > 0 and counts["paint"] + counts["expansion"] + counts["feather"] == int((e > 0).sum())
 
 
+def painted(d) -> int:
+    from cleanframe.desk.marks import PAINT
+
+    return int((d.s.edit.marks.data[..., PAINT] > 0).sum())
+
+
+def test_masks_hide_behind_their_result_and_come_back_when_they_matter(desk, clip):
+    d = desk(clip, ai=True)
+    d.key("R")
+    d.drag([d.at(100, 100), d.at(200, 140)])
+    assert painted(d)
+    d.s.prefs.set("clip", 1)
+    d.s.prefs.set("autoplay", False)
+    d.click("preview")
+    finish(d)
+    d.until(lambda: d.s.shown.done and not painted(d), 20, "the mask gives way to the result")
+    d.s.view.setProperty("compare", "original")  # At once, not with the next frame.
+    assert painted(d)
+    d.s.view.setProperty("compare", "cleaned")
+    assert not painted(d)
+    d.key("B")
+    d.down(d.at(150, 60))  # Painting on: seen while the button is still down.
+    d.move(d.at(170, 60))
+    assert painted(d)
+    d.up(d.at(170, 60))
+
+
+def test_masks_of_areas_that_are_not_active_are_not_drawn(desk, clip):
+    from cleanframe.desk.marks import FLAG
+
+    d = desk(clip)
+    d.key("R")
+    d.drag([d.at(100, 100), d.at(200, 140)])
+    first = d.s.edit.document.layer
+    d.click("area.add")
+    d.drag([d.at(300, 50), d.at(380, 90)])
+    others = lambda: bool((d.s.edit.marks.data[..., FLAG] == 128).any())  # noqa: E731
+    assert others()
+    first.stop = 10
+    d.s.edit.edited()
+    d.s.play.seek(9)
+    d.until(lambda: d.s.shown.index == 9, 5, "the frame")
+    assert others()
+    d.s.play.seek(10)
+    d.until(lambda: d.s.shown.index == 10, 5, "the frame")
+    assert not others() and painted(d)
+    d.s.edit.select(0)  # The selected one can be painted at any time.
+    assert painted(d) and others()
+
+
 # -- looking
 def test_zooming_keeps_the_point_under_the_pointer(desk, clip):
     from PySide6.QtCore import Qt

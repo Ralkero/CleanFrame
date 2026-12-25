@@ -476,8 +476,9 @@ class Work(QObject):
             if speed:
                 rows.append(("Speed", speed))
         rows.append(("Time so far", span_text(max(0, worked))))
-        rows.append(("Time left", f"about {span_text(left)}" if left is not None else "paused" if paused
-                     else "not known yet"))
+        soon = left is not None and left < 3
+        rows.append(("Time left", "paused" if paused else "not known yet" if left is None else
+                     "almost done" if soon else f"about {span_text(left)}"))
         if left is not None:
             rows.append(("Done at about", time.strftime("%H:%M", time.localtime(time.time() + left))))
         if a.get("size"):
@@ -492,7 +493,8 @@ class Work(QObject):
             rows.append(("Reused", t.note))
         states = {PAUSED: "Paused", STOPPING: "Stopping…"}
         return {"on": True, "stage": states.get(t.state, t.stage or "Preparing"), "overall": t.overall,
-                "left": f"{span_text(left)} left" if left is not None else "", "title": t.title,
+                "left": "" if left is None else "almost done" if soon else f"{span_text(left)} left",
+                "title": t.title,
                 "rows": [{"name": n, "value": v} for n, v in rows], "paused": paused,
                 "stopping": t.state == STOPPING, "engine": a.get("engine", "")}
 
