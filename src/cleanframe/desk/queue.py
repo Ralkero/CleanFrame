@@ -30,38 +30,40 @@ KINDS = {"preview": "Preview", "frame": "Frame check", "again": "Render again", 
 
 
 class Pace:
-    """How long the rest takes, from how fast the last minutes went. Pauses do not count."""
+    """How long the rest takes, from how fast the last part went. Pauses do not count.
 
-    WINDOW, LEAST = 120.0, 6.0  # Seconds of work.
+    The start says little: a model is loaded, and the card prepares itself for a new picture size while the first
+    frames are made. So only the latest third counts, or 20 seconds if that is more, but never over two minutes."""
+
+    SHARE, SHORTEST, LONGEST = 1 / 3, 20.0, 120.0  # Of the time worked, and seconds.
+    LEAST = 6.0  # Seconds to go by before anything is said.
 
     def __init__(self) -> None:
         self._seen: deque[tuple[float, float]] = deque()
         self._shown: tuple[float, float] | None = None
-        self._warm = False
 
     def add(self, worked: float, fraction: float) -> None:
         if self._seen and fraction <= self._seen[-1][1]:
             return
         self._seen.append((worked, fraction))
-        while len(self._seen) > 2 and worked - self._seen[1][0] > self.WINDOW:
+        while len(self._seen) > 2 and worked - self._seen[1][0] > self.LONGEST:
             self._seen.popleft()
 
     def left(self, worked: float) -> float | None:
         """Seconds, or None while there is not enough to go by."""
         if len(self._seen) < 3 or worked - self._seen[0][0] < self.LEAST or self._seen[-1][1] < 0.01:
             return None
-        # Loading a model and warming up the card happen once, so they say nothing about the rest.
-        moving = [x for x in self._seen if x[1] >= 0.01]
-        warm = len(moving) > 2 and worked - moving[0][0] > self.LEAST
-        if warm and not self._warm:
-            self._warm, self._shown = True, None  # The first guess counted the start as work, so it is dropped.
-        (t0, f0), (_, f1) = moving[0] if warm else self._seen[0], self._seen[-1]
+        since = worked - max(self.SHORTEST, worked * self.SHARE)
+        t0, f0 = next((x for x in reversed(self._seen) if x[0] <= since), self._seen[0])
+        f1 = self._seen[-1][1]
+        if f1 <= f0:  # Nothing moved in that time, so look further back.
+            t0, f0 = self._seen[-2]
         # Up to now rather than to the last message, so that a slow step raises the estimate while it lasts.
         now = (1 - f1) * (worked - t0) / (f1 - f0)
-        if self._shown:  # Follow slowly, or the number jumps around.
+        if self._shown:  # Follow slowly, or the number jumps around. But get rid of a wrong one quickly.
             t, before = self._shown
             expected = max(0.0, before - (worked - t))
-            share = min(1.0, (worked - t) / 15)
+            share = min(1.0, (worked - t) / (10 if now > expected * 0.6 else 3))
             now = expected + (now - expected) * share
         self._shown = worked, now
         return now

@@ -240,8 +240,15 @@ class Check:
         paint = doc.layer.bitmap > 127
         kept = doc.layer.protected()
         made = refined(paint, doc.settings_of(doc.layer).refine, kept)
+        others = np.zeros(paint.shape, bool)
+        for layer in doc.layers:
+            if layer is not doc.layer:
+                others |= layer.bitmap > 127
+        others &= (made.alpha == 0) & ~(kept if kept is not None else np.zeros(paint.shape, bool))
+        c = QColor(s.prefs.get("color_other"))
+        other = np.array([c.redF(), c.greenF(), c.blueF()])
         if view == "blend":
-            return np.repeat(np.ceil(made.alpha * 255)[..., None] / 255, 3, -1)
+            return np.where(others[..., None], other, np.ceil(made.alpha * 255)[..., None] / 255)
         colour = {}
         for name in ("paint", "expand", "feather", "protect"):
             c = QColor(s.prefs.get(f"color_{name}"))
@@ -264,6 +271,8 @@ class Check:
             a["feather"] = np.where(soft, opacity * (0.4 + 0.6 * alpha), 0)
         elif view == "effective":
             a["paint"] = np.where(alpha > 0, opacity, 0)
+        if view in ("all", "effective"):
+            a["other"], colour["other"] = np.where(others, 0.7 * opacity, 0), other
         elif view == "protected":
             a["protect"] = np.where(kept, shield, 0)
         out = np.clip(raw, 0, 1)
@@ -286,6 +295,13 @@ class Check:
             self.mask_view(f"mask view: {view}", view, raw)
         s.prefs.set("color_paint", "#3366FF")
         self.mask_view("another colour", "effective", raw)
+        # A second area, partly over the first one. Its paint is shown in the colour of the others.
+        s.cmd.run("area.add")
+        s.edit.document.rectangle(120, 60, 180, 90)
+        s.edit.edited()
+        self.d.settle()
+        for view in ("all", "effective", "blend", "paint"):
+            self.mask_view(f"two areas: {view}", view, raw)
 
     def lens(self, raw: np.ndarray) -> None:
         d, v = self.d, self.s.view

@@ -70,12 +70,16 @@ class Recent(QObject):
         self.items = [] if pinned else [i for i in self.items if i.get("pinned")]
         self._write()
 
+    @staticmethod
+    def folder(path: Path) -> str:
+        return str(path.parent)
+
     def _list(self) -> list[dict]:
         out = []
         for i in self.items:
             p = Path(i["path"])
             project = p.suffix.lower() == ".cleanframe"
-            out.append({"path": i["path"], "name": p.stem if project else p.name, "folder": str(p.parent),
+            out.append({"path": i["path"], "name": p.stem if project else p.name, "folder": self.folder(p),
                         "project": project, "pinned": bool(i.get("pinned")), "there": p.is_file(),
                         "when": time.strftime("%d %b, %H:%M", time.localtime(i.get("when", 0)))})
         return out

@@ -4,10 +4,10 @@ Rectangle {
     id: l
     readonly property var px: studio.paint.pixels
     readonly property string mode: studio.look.masks
-    readonly property var rows: mode === "blend" ? [["#ffffff", "White is replaced, black stays"]] : [
+    readonly property var rows: mode === "blend" ? [["#ffffff", "White is replaced, black stays"], ...(studio.paint.number > 1 ? [["color_other", "Other areas"]] : [])] : [
         ["color_paint", "Paint", px.paint, ["all", "paint", "expanded", "effective"]], ["color_expand", "Expansion", px.expansion, ["all", "expanded", "effective"]],
         ["color_feather", "Soft edge", px.feather, ["all", "feather", "effective"]], ["color_protect", "Protected", px.protected, ["all", "protected"]],
-        ["color_other", "Other areas", -1, ["all"]]].filter(r => r[3].includes(mode) && (r[2] > 0 || (r[2] === -1 && studio.paint.number > 1)))
+        ["color_other", "Other areas", -1, ["all", "effective"]]].filter(r => r[3].includes(mode) && (r[2] > 0 || (r[2] === -1 && studio.paint.number > 1)))
     visible: studio.likes.legend && !studio.paint.masksHidden && rows.length > 0 && !studio.time.isPlaying && !studio.look.held
     width: line.implicitWidth + 16; height: 24; radius: Theme.radius
     color: Theme.alpha(Theme.c.back, 0.82)

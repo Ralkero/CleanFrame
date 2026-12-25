@@ -44,7 +44,7 @@ vec4 mark(vec2 at) {
     if (view == 1) return paint ? tint(0, 1.0) : vec4(0.0);
     if (view == 2) return core ? tint(1, 1.0) : vec4(0.0);
     if (view == 3) return soft ? tint(2, 0.4 + 0.6 * m.b) : vec4(0.0);
-    if (view == 4) return m.b > 0.0 ? tint(0, 1.0) : vec4(0.0);
+    if (view == 4) return m.b > 0.0 ? tint(0, 1.0) : other ? tint(4, 1.0) : vec4(0.0);
     if (view == 6) return kept ? tint(3, 1.0) : vec4(0.0);
     if (kept) return tint(3, 1.0);
     if (paint) return tint(0, core ? 1.0 : 0.45);
@@ -59,17 +59,20 @@ vec3 shown(vec2 at, float unit, bool clean, bool difference) {
     vec3 sum = vec3(0.0);
     vec4 marks = vec4(0.0);
     int view = int(u.k.w);
-    float strength = 0.0;
+    vec3 strength = vec3(0.0);
     for (int i = 0; i < n * n; i++) {
         vec2 q = video(at + ((vec2(float(i % n), float(i / n)) + 0.5) / float(n) - 0.5) * unit);
         if (outside(q)) { sum += AROUND; continue; }
         if (difference) sum += clamp(abs(picture(q, true, sharp) - picture(q, false, sharp)) * u.k.z, 0.0, 1.0);
         else sum += picture(q, clean, sharp);
-        if (view == 5) strength += texelFetch(masks, ivec2(floor(q)), 0).b;
-        else if (view >= 0) marks += mark(q);
+        if (view == 5) {  // White as strongly as the selected area replaces it. Other areas in their colour.
+            vec4 m = texelFetch(masks, ivec2(floor(q)), 0);
+            strength += m.b > 0.0 || m.a < 0.25 || m.a > 0.75 ? vec3(m.b) : u.colors[4].rgb;
+        }
+        if (view >= 0 && view != 5) marks += mark(q);
     }
     sum /= float(n * n); marks /= float(n * n);
-    if (view == 5) return vec3(strength / float(n * n));
+    if (view == 5) return strength / float(n * n);
     if (view < 0) return sum;
     return sum * (1.0 - marks.a) + marks.rgb;
 }

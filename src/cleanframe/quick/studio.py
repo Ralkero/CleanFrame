@@ -325,7 +325,8 @@ class Studio(QObject):
                 self.view.fitted, self.view._zoom = False, float(view["zoom"])
                 self.view.center = QPointF(*map(float, view["center"]))
                 self.view._settle()
-            self.view.setProperty("compare", view.get("look", "cleaned"))
+            look = view.get("look", "cleaned")  # A black picture with a few lines would only puzzle at the start.
+            self.view.setProperty("compare", "cleaned" if look in ("difference", "original") else look)
             if view.get("pps"):
                 self.line.view.pps, self.line.view.begin = float(view["pps"]), float(view["begin"])
                 self.line.view.settle()

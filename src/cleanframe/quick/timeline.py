@@ -153,7 +153,7 @@ class Lanes:
         top = ruler + flags
         free = height - top - cover - 6
         # The film takes what the tracks leave, within limits.
-        high = min(104.0 if height < 300 else 132.0, max(26.0 if compact else 34.0, free - min(rows, 4) * row))
+        high = min(104.0 if height < 300 else 160.0, max(26.0 if compact else 34.0, free - min(rows, 4) * row))
         if free - high < row:
             high = max(0.0, free - row)
         tracks = top + high + cover + 6

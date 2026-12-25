@@ -292,7 +292,7 @@ class Commands(QObject):
             on=lambda: not edit.masksHidden)
         for name, title in (("all", "Everything together"), ("paint", "Only what was painted"),
                             ("expanded", "Paint and expansion"), ("feather", "Only the soft edge"),
-                            ("effective", "All that is removed"), ("blend", "Blending strength"),
+                            ("effective", "Everything that is replaced"), ("blend", "Blending strength"),
                             ("protected", "Only what is protected")):
             add(f"masks.{name}", f"Masks: {title}", g, lambda n=name: s.show_masks(n), icon="scan-eye",
                 on=lambda n=name: view._masks == n)

@@ -14,7 +14,8 @@ FORMS = ("yuv420p10le", "yuv444p", "yuv422p10le", "yuv420p")
 EVERYTHING = [*(f"frame {i}" for i in (0, 1, 2, 3, 7, 6, 5, 11, 0)), "cleaned", "original", "held original",
               "difference x1", "difference x4", "split", "stack", "side",
               *(f"mask view: {v}" for v in ("all", "paint", "expanded", "feather", "effective", "blend", "protected")),
-              "another colour", "magnifier", "effective after a stroke", "effective after undo",
+              "another colour", *(f"two areas: {v}" for v in ("all", "effective", "blend", "paint")), "magnifier",
+              "effective after a stroke", "effective after undo",
               *(f"{form}: {n}" for form in FORMS for n in ("first", "fifth"))]
 
 

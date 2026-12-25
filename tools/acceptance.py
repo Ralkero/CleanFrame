@@ -60,14 +60,22 @@ def error_inside(frame, i: int, box) -> float:
 
 
 def ten_seconds(d, began: float) -> None:
-    s, q = d.s, d.s.work.queue
-    d.until(lambda: q.running() is not None and s.work.progress["overall"] > 0.3, 900, "progress")
+    s, q, trace = d.s, d.s.work.queue, []
+
+    def watch() -> dict:
+        p, now = s.work.progress, round(time.monotonic() - began, 1)
+        if p["on"] and (not trace or now - trace[-1][0] > 2):
+            trace.append((now, round(p["overall"], 4), p["left"]))
+        return p
+
+    d.until(lambda: watch()["overall"] > 0.3, 900, "progress")
     d.key("Ctrl+J")
     d.spin(0.4)
     d.shot(A.out / "09 working.png")
     d.key("Ctrl+J")
     rows, at = {r["name"]: r["value"] for r in s.work.progress["rows"]}, time.monotonic()
-    d.until(lambda: q.running() is None, 1500, "the preview")
+    d.until(lambda: not watch()["on"], 1500, "the preview")
+    (A.out / "progress.json").write_text(json.dumps(trace), "utf-8")
     d.until(lambda: s.play.playing, 20, "playing by itself")
     d.key("Space")
     task = q.tasks[-1]
@@ -92,6 +100,11 @@ def edit() -> None:
         d.settle()
         bad = [t.error for t in q.tasks if t.state == "failed"]
         assert not bad, bad
+
+    def start(name: str) -> None:
+        before = len(q.tasks)
+        d.click(name)
+        d.until(lambda: len(q.tasks) > before, 20, "the new job")
 
     d.open(A.video)
     step(1, "4K at 24 frames a second is open", (s.info.width, s.info.height, round(s.info.frame_rate)) ==
@@ -184,7 +197,7 @@ def edit() -> None:
     step(14, "it has settings of its own", (a.backend, a.expand, b.backend, b.expand) == ("propainter", 1, "sttn", 4))
     s.prefs.set("autoplay", False)
     s.play.seek(0)
-    d.click("preview")
+    start("preview")
     done(900)
     second = q.tasks[-1]
     step(15, "the second area is made", second.state == "done", took=round(second.worked()),
@@ -215,9 +228,12 @@ def edit() -> None:
     s.edit.setValue("backend", "lama")
     for place in (48, 144):
         s.play.seek(place)
-        d.click("preview.area" if d.there("preview.area") else "preview")
+        start("preview")
     step(18, "two more previews wait in the queue", len([t for t in q.tasks if t.state != "done"]) == 2)
-    d.until(lambda: q.running() is not None, 60, "work")
+    d.until(lambda: q.running() is not None and s.work.progress["overall"] > 0, 60, "work")
+    d.key("Ctrl+J")
+    d.shot(A.out / "18 queue.png")
+    d.key("Ctrl+J")
     times = []
     while q.running() is not None and len(times) < 25:
         i = 200 + len(times)
