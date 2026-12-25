@@ -24,6 +24,8 @@ quality (ProPainter), expansion 1, feather 1. The same steps, in this order, on 
 
 Read this with care:
 
+- The 0.2 column was measured before two late changes: settling a run length that does not fit early, and preparing
+  playback ahead. The results through the app, the comparison of pixels and the playback below are from after them.
 - **A first render is not faster by design.** Its line looks better because 0.2 could reuse the warm-up, and did not
   repeat a run length that does not fit in memory. 0.1 failed that way in 48 of its 201 further calls.
 - The first area worked at 90% resolution in 0.2 and at 90 to 95% in 0.1. Both choose it from the memory that is free.
