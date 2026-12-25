@@ -145,7 +145,7 @@ address, size and SHA-256. `components/runtimes.py` installs one:
 4. The worker restarts with the new engine and runs every model on a few frames (`selftest.py`). If that fails, the
    engine used before is put back into use. It is only deleted after its replacement has passed.
 
-A packaged Python does not keep compiled code by itself. `runtimes.activate` turns that on for the engine's folder;
+A packaged Python does not keep compiled code by itself. `runtimes.activate` turns that on for the engine's folder only;
 otherwise PyTorch's thousands of files are compiled at every start of the worker. `check` deletes it, as it may be damaged
 too.
 

@@ -4,6 +4,9 @@ import hashlib
 import http.server
 import io
 import json
+import os
+import subprocess
+import sys
 import tarfile
 import threading
 import zipfile
@@ -206,15 +209,30 @@ def test_install_use_and_import(engine, server, monkeypatch):
     assert not runtimes.ready(), "installing must not start using it"
     runtimes.choose(folder)
     monkeypatch.setattr("sys.path", [])
+    monkeypatch.setattr("sys.path_hooks", [])
     monkeypatch.setattr("sys.dont_write_bytecode", True)  # As in the packaged app.
     assert runtimes.ready() and runtimes.activate() == folder
-    import sys
-
     assert sys.path == [str(folder)]
-    assert not sys.dont_write_bytecode, "PyTorch would be compiled again at every start"
-    cache = folder / "torch/__pycache__/__init__.cpython-312.pyc"
-    cache.parent.mkdir()
-    cache.write_bytes(b"damaged")
+    assert runtimes.check(folder) == []
+
+
+def test_only_code_of_the_engine_is_kept_compiled(engine, tmp_path):
+    engine({**torch(), "someengine/__init__.py": b"from . import part\nx = part.x\n", "someengine/part.py": b"x = 5\n"})
+    folder = runtimes.install("cpu")
+    runtimes.choose(folder)
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "someapp.py").write_text("y = 6")
+    script = f"import sys; sys.path.append({str(app)!r}); from cleanframe.components import runtimes; " \
+             "runtimes.activate(); import someengine, someapp; print(someengine.x, someapp.y)"
+    cache = folder / "someengine/__pycache__"
+    for _ in range(2):
+        done = subprocess.run([sys.executable, "-B", "-c", script], env=os.environ | {"CLEANFRAME_MANAGED": "1"},
+                              capture_output=True, text=True)
+        assert done.stdout.split() == ["5", "6"], done.stderr
+        assert len(list(cache.glob("*.pyc"))) == 2, "PyTorch would be compiled again at every start"
+        assert not (app / "__pycache__").exists(), "the app's own folder must not change"
+    (cache / "part.cpython-312.pyc").write_bytes(b"damaged")
     assert runtimes.check(folder) == [] and not cache.exists(), "compiled code may be damaged, and is made again"
     assert {p.name for p in paths.runtime_dir().iterdir()} == {"active.json", folder.name}, "leftovers"
 

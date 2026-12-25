@@ -17,10 +17,13 @@ Windows allows only 259 characters for a whole path.
 
 from __future__ import annotations
 
+import contextlib
 import functools
+import importlib.machinery
 import importlib.util
 import json
 import os
+import py_compile
 import shutil
 import sys
 import tarfile
@@ -168,11 +171,37 @@ def activate() -> Path | None:
     folder = active() if managed() else None
     if folder:
         sys.path.append(str(folder))
-        # A packaged Python does not keep compiled code. Without it, PyTorch's thousands of files are compiled at every
-        # start, which takes seconds. Where nothing can be written, Python goes on without.
-        sys.dont_write_bytecode = False
+        if sys.dont_write_bytecode:
+            _keep_compiled(folder)
         _offer_runtime_libraries()
     return folder
+
+
+class _Loader(importlib.machinery.SourceFileLoader):
+    """Loads a file of the engine and keeps it compiled, wherever that can be written."""
+
+    def get_code(self, name: str):
+        source = self.get_filename(name)
+        if not os.path.exists(importlib.util.cache_from_source(source)):
+            with contextlib.suppress(OSError, py_compile.PyCompileError):
+                py_compile.compile(source, doraise=True)
+        return super().get_code(name)
+
+
+def _keep_compiled(folder: Path) -> None:
+    """A packaged Python keeps no compiled code, so PyTorch's thousands of files would be compiled at every start, which
+    takes seconds. Changing that for all of Python would leave files in the app's own folder, so do it for this one."""
+    inside = os.path.normcase(folder)
+
+    def finder(path: str) -> importlib.machinery.FileFinder:
+        if os.path.normcase(path) != inside and not os.path.normcase(path).startswith(inside + os.sep):
+            raise ImportError("not part of the engine")
+        kinds = importlib.machinery
+        return kinds.FileFinder(path, (kinds.ExtensionFileLoader, kinds.EXTENSION_SUFFIXES),
+                                (_Loader, kinds.SOURCE_SUFFIXES), (kinds.SourcelessFileLoader, kinds.BYTECODE_SUFFIXES))
+
+    sys.path_hooks.insert(0, finder)
+    sys.path_importer_cache.pop(str(folder), None)
 
 
 def _offer_runtime_libraries() -> None:

@@ -177,7 +177,7 @@ run to warm up, four runs each, taking turns. Median, and the highest RAM.
 | Window visible, no AI installed | 1.1 to 1.2 s here, 2.9 s the first time on GitHub's computer |
 | Window visible, AI installed | 2.0 s, measured once |
 | Graphics card ready | 13 s after the start, in the background. 12 s of it is the first use of AMD's libraries; from source 14 to 16 s |
-| Self-test of all three models with empty caches | 65 s |
+| Self-test of all three models with empty caches | 65 to 68 s |
 
 A start right after switching the computer on was not measured.
 
@@ -199,5 +199,5 @@ A start right after switching the computer on was not measured.
 | AI engine for processors | 183 MB | 613 MB |
 | LaMa, STTN, ProPainter | 206, 66, 199 MB | the same |
 
-Installing the app takes 5 to 6 s and updating it 5 s. Installing the AMD engine and all models needs up to 3.4 GB while it
+Installing the app takes 5 to 7 s and updating it 5 to 6 s. Installing the AMD engine and all models needs up to 3.4 GB while it
 runs. Preparing them took about 2 minutes after 290 MB had been downloaded before, on a fast connection.

@@ -6,8 +6,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt, QUrl
+from PySide6.QtGui import QDragEnterEvent, QDropEvent, QMouseEvent
 from PySide6.QtWidgets import QApplication
 
 from cleanframe.media import probe
@@ -577,3 +577,16 @@ def test_a_low_window_keeps_the_preview_buttons_in_view(app, win):
     for w in (win.panel.clip, win.panel.frame, win.panel.status):
         bottom = w.mapTo(win, w.rect().bottomLeft()).y()
         assert w.visibleRegion().boundingRect() == w.rect() and bottom < win.height()
+
+
+def test_dropping_a_video_opens_it(app, win, clip, tmp_path):
+    other = tmp_path / "dropped here.mp4"
+    other.write_bytes(clip.read_bytes())
+    data = QMimeData()
+    data.setUrls([QUrl.fromLocalFile(str(other))])
+    copy, left, none = Qt.DropAction.CopyAction, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+    enter = QDragEnterEvent(QPoint(300, 300), copy, data, left, none)
+    app.sendEvent(win, enter)
+    assert enter.isAccepted()
+    app.sendEvent(win, QDropEvent(QPointF(300, 300), copy, data, left, none))
+    until(app, lambda: win.info and Path(win.info.path).name == other.name)

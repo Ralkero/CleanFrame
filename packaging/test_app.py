@@ -28,6 +28,7 @@ from pathlib import Path
 
 warnings.filterwarnings("ignore")
 
+import av
 import numpy as np
 import psutil
 import win32api
@@ -37,6 +38,7 @@ import win32process
 import win32ui
 from PIL import Image
 from pywinauto import Application
+from win32com.shell import shell, shellcon
 
 from cleanframe.evaluation import synth
 from cleanframe.media import probe
@@ -298,7 +300,11 @@ class Tests:
         check(not (w.home / "runtime").exists(), "asking must not create folders")
 
     def test_export_from_terminal(self) -> None:
-        """Import, reconstruction and export through the packaged libraries, with every encoder."""
+        """Import, reconstruction and export through the packaged libraries, with every encoder. Sound is copied."""
+        def sound(file: Path) -> list[bytes]:
+            with av.open(str(file)) as video:
+                return [bytes(p) for p in video.demux(audio=0) if p.size]
+
         w = self.world()
         for encoder in ("libx264", "libx265", "libsvtav1"):
             out = w.root / f"Ergebnis {encoder}.mp4"
@@ -307,6 +313,7 @@ class Tests:
             check(done.returncode == 0 and out.is_file(), f"{encoder}: {done.stdout[-500:]} {done.stderr[-1500:]}")
             (a, frames_a), (b, frames_b) = probe(self.clip), probe(out)
             check(len(frames_a) == len(frames_b) and (a.width, a.height) == (b.width, b.height), f"{encoder}: {b}")
+            check(sound(self.clip) and sound(self.clip) == sound(out), f"{encoder}: the sound was changed")
 
     def test_window(self) -> None:
         """Opens a video given as argument, runs one worker, closes without leaving anything."""
@@ -327,12 +334,17 @@ class Tests:
             win.close()
 
     def test_basic_workflow(self) -> None:
-        """Paint, preview, undo, export by hand without AI."""
+        """Paint, undo, redo, preview and look at the picture, without AI."""
         w = self.world()
         with Window(w, self.app, self.clip) as win:
             win.wait_words("Frame 1 of 50")
             win.press("Rectangle")
             win.drag(AREA)
+            win.wait_words("Not rendered yet")
+            win.press("Undo")
+            win.wait_words("Nothing is painted")
+            win.press("Redo")
+            win.wait_words("Not rendered yet")
             win.press("Preview clip")
             until(lambda: any((w.home / "results").rglob("*.run")), 90, "a stored result")
             win.wait_words("Done in", 30)
@@ -465,7 +477,8 @@ class Tests:
         w = self.world()
         place = w.root / "Programme" / "CleanFrame"
         before = time.monotonic()
-        self.install(place, "/TASKS=associate")
+        spare = "CI" in os.environ  # On a person's computer, the icon could replace one that is there.
+        self.install(place, "/TASKS=associate" + ",desktopicon" * spare)
         self.numbers["install_s"] = round(time.monotonic() - before, 1)
         try:
             info = self.registered()
@@ -473,6 +486,8 @@ class Tests:
             check(info["DisplayIcon"].lower() == str(place / "CleanFrame.exe").lower(), f"{info['DisplayIcon']}")
             menu = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/CleanFrame.lnk"
             check(menu.is_file(), "no entry in the start menu")
+            icon = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_DESKTOPDIRECTORY, None, 0)) / "CleanFrame.lnk"
+            check(not spare or icon.is_file(), "no icon on the desktop")
             command = winreg.QueryValue(winreg.HKEY_CURRENT_USER,
                                         r"Software\Classes\CleanFrame.Project\shell\open\command")
             check(command == f'"{place / "CleanFrame.exe"}" "%1"', command)
@@ -497,6 +512,7 @@ class Tests:
             self.uninstall(w, place)
         check(not place.exists(), f"left behind: {list(place.rglob('*'))[:5] if place.exists() else ''}")
         check(not menu.exists(), "the entry in the start menu is left")
+        check(not spare or not icon.exists(), "the icon on the desktop is left")
         check(sorted(p.name for p in (w.home / "results").rglob("*.run")) == results, "removing it deleted results")
         self.install(place)
         (w.home / "my own.txt").write_text("mine")
@@ -516,7 +532,12 @@ class Tests:
             return "skipped: no --engine"
         w = self.with_engine()
         before = time.monotonic()
+        def files() -> set[Path]:
+            return set(self.app.rglob("*"))
+
+        mine = files()
         done = w.run(self.app / "CleanFrameWorker.exe", "selftest", seconds=600)
+        check(files() == mine, f"files appeared in the app's folder: {sorted(files() - mine)[:3]}")
         self.numbers["self_test_with_empty_caches_s"] = round(time.monotonic() - before, 1)
         result = json.loads(done.stdout[done.stdout.index("{\n"):])
         self.numbers["self_test"] = result
