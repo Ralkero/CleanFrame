@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.4.0-preview.1 (unreleased)
+
+A new window, for trying out. The classic one stays, and stays the usual one. The preview build starts the new one by itself.
+
+- **New window**, made with Qt Quick: More → "Try the new window…", or `cleanframe --new`. Everything the classic one can do is there.
+  - A timeline with pictures, zoom to single frames, all areas, markers and a loop range.
+  - Masks as they are really used, in seven views with colours of your choice. Presets for precise work.
+  - A protection brush for what must never change, in the AI step and in the export too.
+  - Lasso, straight lines, a magnifier up to 800 %, exact brush sizes from 1 px.
+  - Hold Q for the original. Split in both directions, side by side, difference.
+  - A queue for previews and exports, with details about the running job. You can go on working meanwhile.
+  - Playback at full size, also in 4K.
+  - Recent files, command search (Ctrl+K), workspaces, panels that can be resized.
+  - How to use it: `docs/ui/USING.md`.
+- **Classic window:** expansion and soft edge are drawn on the picture and always in view, hold Q for the original, Esc asks before
+  it stops a job, and the picture no longer moves when a job starts.
+- **Both:** the brush covers exactly the pixels under it; it used to be one pixel wider and shifted. Playback keeps an even rhythm.
+  The name of the graphics card is known at once instead of after ten seconds.
+- Blending finished 4K areas takes about half the time.
+
+Projects with protection, markers or a loop range are saved in a new format that 0.3 cannot open; a copy for 0.3 is kept beside
+them. All others stay as they were.
+
 ## 0.3.0-beta.1 (unreleased)
 
 An ordinary Windows app: no Python, no terminal, nothing to prepare.

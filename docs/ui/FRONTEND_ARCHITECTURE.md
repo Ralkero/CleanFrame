@@ -1,32 +1,90 @@
-# Architecture of a new frontend
+# Architecture of the new window
 
-Two were built and work. The first is [recommended](FRONTEND_EVALUATION.md).
-
-## Qt Quick: one program, one helper
+One Python program with Qt Quick, beside the classic window and on top of the same core. This page first describes what is in
+`src/cleanframe/quick`, then plans for sound, then the Rust prototype.
 
 ```text
-┌──────────── CleanFrame (Python, Qt Quick) ─────────────┐
-│ window thread    QML interface, input, all drawing      │
-│ player thread    PyAV → blend finished pixels           │
-│ picture thread   PyAV → small pictures for the timeline │
-│ result thread    matching, reading finished pixels      │
-└───────┬─────────────────────────────────────────────────┘
+┌─────────────────── CleanFrame (Python, Qt Quick) ───────────────────┐
+│ window thread     QML, input, all drawing (basic render loop)       │
+│ player thread     PyAV → keep the originals of repaired parts →     │
+│                   blend finished pixels (six helpers for the rows)  │
+│ picture thread    PyAV → small pictures for the timeline            │
+│ result thread     matching the project with the results on disk     │
+└───────┬─────────────────────────────────────────────────────────────┘
         │ JSON lines
 ┌───────┴───────────────┐
-│ cleanframe.worker     │  unchanged: PyTorch, ROCm, export
+│ cleanframe.worker     │  the same as for the classic window: PyTorch, ROCm, export
 └───────────────────────┘
 ```
 
-Everything except the interface is CleanFrame's own code, called directly: project files, masks, matching, blending,
-the connection to the worker. Nothing exists twice. Video goes to the graphics card as the decoder's YUV planes
-(`quick/video.py`), and a shader makes colours, marks, comparison and magnifier. Pictures never pass through QML.
+## Who owns what
 
-Rules for the real window: draw on one thread (`QSG_RENDER_LOOP=basic`), never call a window function from Python that waits
-for drawing, keep `studio.py` free of interface details so that it can be tested without a window.
+| Object | In QML | Decides |
+|---|---|---|
+| `Studio` | `studio` | The open project: opening, saving, recovery, frames on screen |
+| `Editor` | `studio.paint` | Areas, paint, settings, presets, undo |
+| `Tools` | `studio.hand` | What the mouse does on the picture |
+| `View` | `studio.look` | Zoom, place, comparison, magnifier, mask views |
+| `Playback` | `studio.time` | Playhead, speed, repeating |
+| `Timeline` | `studio.strip` | Visible time, dragging, snapping, markers |
+| `Work` | `studio.jobs` | What goes into the queue and what comes of it |
+| `Commands` | `studio.cmd` | Every action once: name, keys, what it does, why it is not possible now |
+| `Prefs` | `studio.likes` | What the user prefers. Never changes a result |
 
-## Rust: a window, two helpers
+QML shows and passes on. It has no rules about masks, times or results. Buttons, menus, tooltips, shortcuts and the command search all read `commands.py`, so
+they cannot disagree.
 
-The rest of this page describes the Rust prototype.
+## Rules worth keeping
+
+- **Everything is drawn on one thread** (`QSG_RENDER_LOOP=basic`). With two, Python's lock and Qt's drawing thread can wait
+  for each other for ever. Measured, the simple way costs nothing.
+- **The video never passes through QML.** `video.py` puts the decoder's YUV planes into textures, and one shader makes colours, comparison,
+  magnifier, difference and masks. The masks are one texture with four values for each pixel, made by `desk/marks.py`
+  with the function that reconstruction uses. A change of paint uploads only the rectangle that it touched.
+- **What was asked last wins.** Jumps carry a number, and answers to older questions are never drawn. Pictures that belong to
+  an earlier state of the results are drawn again, not kept: phase 1.4A had a fault there that no test of the program's *state* could
+  see. `tools/check_pixels.py` therefore reads the drawn window and compares every pixel with a calculation of its own, with
+  the graphics card and with Windows' software renderer. It can put the old fault back (`--stale`) to prove that it notices.
+- **A panel that stays open is not a `Popup`.** Qt switches off the window's shortcuts while one is open. The queue was one,
+  and no key worked beside it.
+- **The timeline is one painted item** (`canvas.py`). Hundreds of small ones made zooming slow in the prototype.
+- **Dialogs are the classic ones** (export, setup, storage, components, updates, About), opened over the new window.
+
+## When something fails
+
+| | What happens |
+|---|---|
+| The new window cannot start | The classic one opens, says why, and stays the choice until it is changed |
+| The worker crashes | The running job is marked as failed, the queue waits, paint and window are untouched. "Try again" starts a new worker and reuses finished parts |
+| The window crashes | The worker ends when its input closes. At the next start the recovery copy is offered |
+| A result on disk is damaged or gone | It is noticed when it is read, shown as unfinished, and made again |
+| The graphics device is lost | Qt makes a new one, and the video item uploads everything again. **Not provoked in a test** |
+
+## Tests
+
+`tests/test_quick.py` uses the window like a person: clicks, drags, keys and wheel turns. `tests/test_access.py` walks through it by
+keyboard, `tests/test_graphics.py` compares pixels, `tests/test_launcher.py` starts and switches windows, `tests/test_gpu.py` uses the graphics
+card. `tools/acceptance.py` does a whole project at 4K with ProPainter. `tools/check_sizes.py` tries screen sizes and scalings.
+
+## Playback and sound
+
+There is no sound in any version. The plan:
+
+1. FFmpeg decodes the audio stream on the player thread; `swresample` brings it to 48 kHz stereo float.
+2. A ring buffer of 200 ms feeds the sound card, on Rust with `cpal` (Apache 2.0), on Qt with `QAudioSink` (LGPL).
+3. **The sound card is the clock.** The number of samples played gives the time, and the video frame that is due follows
+   from it. This replaces the present clock in one place.
+4. Pause and jump empty the buffer; a request number keeps old samples out, as for frames.
+5. Half and double speed use FFmpeg's `atempo`, which keeps the pitch. Outside 0.5 to 2 the sound is off.
+6. Reverse playback decodes one group of frames forward and shows it backwards. With long groups at 4K that needs up to
+   several GB, so it would use smaller pictures.
+
+J/K/L: L locks an area and K is new for markers. Offering J/K/L means moving those, which is a decision about habits and
+listed in the [backlog](UI_FEATURE_BACKLOG.md).
+
+# The Rust prototype
+
+Kept in `experiments/frontend/rust`, no longer developed.
 
 ```text
 ┌──────────────── window (Rust, egui, wgpu) ────────────────┐
@@ -106,32 +164,6 @@ behind.
 | Service crashes | Video, painting and saving still work; finished results are not shown until it is restarted |
 | Graphics device lost | Not handled in either prototype. Required before production |
 | Window crashes | The worker ends when its input closes; finished parts are on disk. A recovery copy of unsaved paint is missing in the prototype |
-
-## Playback and sound
-
-There is no sound in any version. The plan:
-
-1. FFmpeg decodes the audio stream on the player thread; `swresample` brings it to 48 kHz stereo float.
-2. A ring buffer of 200 ms feeds the sound card, on Rust with `cpal` (Apache 2.0), on Qt with `QAudioSink` (LGPL).
-3. **The sound card is the clock.** The number of samples played gives the time, and the video frame that is due follows
-   from it. This replaces the present clock in one place.
-4. Pause and jump empty the buffer; a request number keeps old samples out, as for frames.
-5. Half and double speed use FFmpeg's `atempo`, which keeps the pitch. Outside 0.5 to 2 the sound is off.
-6. Reverse playback decodes one group of frames forward and shows it backwards. With long groups at 4K that needs up to
-   several GB, so it would use smaller pictures.
-
-J/K/L: L locks an area and K is new for markers. Offering J/K/L means moving those, which is a decision about habits and
-listed in the [backlog](UI_FEATURE_BACKLOG.md).
-
-## Time left, more honestly
-
-The worker reports one fraction for each stage. The estimate assumes that all parts take the same time, which is wrong
-when areas differ in size. Better, with small changes in the worker:
-
-- report each finished window with area, frames, size and seconds;
-- estimate from the median time per pixel of the last ten windows, separately for each area size;
-- show nothing until three windows are done, then round: "about 25 minutes";
-- leave out the first window, as it includes loading the model and building kernels (106 s instead of a few seconds).
 
 ## Isolation of the prototypes
 

@@ -2,12 +2,15 @@
 #   -Engine FOLDER   a CleanFrame data folder with an AI engine and models: also tests AI on this computer's hardware
 #   -Install         also really installs, updates and removes the app for this user (refused if it is installed already)
 #   -Only NAMES      only these tests, for example window,portable
-param([string]$Engine, [switch]$Install, [string[]]$Only)
+#   -Preview         test dist\CleanFrame-UI-Preview instead
+param([string]$Engine, [switch]$Install, [string[]]$Only, [switch]$Preview)
 $ErrorActionPreference = 'Stop'
+if ($Preview -and $Install) { throw 'There is no installer for the preview.' }
 Set-Location (Split-Path $PSScriptRoot)
+$App = $Preview ? 'dist/CleanFrame-UI-Preview' : 'dist/CleanFrame'
 . $PSScriptRoot/env.ps1
 $Version = & $BuildPython packaging/build.py version
-& $BuildPython packaging/inspect_app.py dist/CleanFrame
+& $BuildPython packaging/inspect_app.py $App
 if ($LASTEXITCODE) { throw 'The content of the app is not right.' }
 
 $env:UV_PROJECT_ENVIRONMENT = "$Root\build\testenv"
@@ -15,9 +18,9 @@ uv sync --quiet --frozen --no-dev --group drive
 if ($LASTEXITCODE) { throw 'The test environment could not be prepared.' }
 $Python = "$Root\build\testenv\Scripts\python.exe"
 New-Item -ItemType Directory -Force build/reports | Out-Null
-$Arguments = @('--app', 'dist/CleanFrame', '--report', 'build/reports/packaged-tests.json',
+$Arguments = @('--app', $App, '--report', 'build/reports/packaged-tests.json',
     '--pictures', 'build/reports/pictures')
-$Portable = "dist/CleanFrame-Portable-$Version-x64.zip"
+$Portable = $Preview ? "dist/CleanFrame-UI-Preview-Portable-$Version-x64.zip" : "dist/CleanFrame-Portable-$Version-x64.zip"
 if (Test-Path $Portable) { $Arguments += '--portable', $Portable }
 if ($Install) { $Arguments += '--setup', "dist/CleanFrame-Setup-$Version-x64.exe" }
 if ($Engine) { $Arguments += '--engine', $Engine }

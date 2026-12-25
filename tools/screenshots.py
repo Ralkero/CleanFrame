@@ -1,10 +1,11 @@
 """Pictures of the new window for the documents and for looking them over, always of the same generated footage.
 
-    python tools/hidden_desktop.py python tools/screenshots.py --media build/p14/media --projects build/p14/bench \\
-        --results build/p14/bench/results --engine local/home --out build/shots [--only NAME …]
+    python tools/hidden_desktop.py python tools/screenshots.py --project build/accept/acceptance.cleanframe \\
+        --results RESULTS --engine local/home --out build/shots [--only NAME …]
 
-The projects are the finished ones that ``experiments/frontend/tools/bench.py`` makes with the AI engine. "queue" and
-"working" really run the AI. Each picture is made in the window itself, never put together afterwards.
+The project is the one that ``tools/acceptance.py`` makes: 4K, three areas, made by three AI engines. That run also
+takes the pictures of the queue and of a job at work. Each picture is made in the window itself, never put together
+afterwards. Results are only read.
 """
 
 from __future__ import annotations
@@ -12,27 +13,18 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import sys
 import tempfile
 from pathlib import Path
 
 ARGS = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-for _name in ("media", "projects", "results", "engine", "out"):
+for _name in ("project", "results", "engine", "out"):
     ARGS.add_argument(f"--{_name}", type=lambda p: Path(p).resolve(), required=True)
 ARGS.add_argument("--only", nargs="*", default=[])
 A = ARGS.parse_args()
 WORK = tempfile.TemporaryDirectory(prefix="cleanframe-shots-", ignore_cleanup_errors=True)
-HOME = Path(WORK.name) / "home"
-HOME.mkdir()
-(HOME / "storage.json").write_text(json.dumps({"components": str(A.engine)}), "utf-8")
-AI = {"queue", "working"}
-if not A.only or AI & set(A.only):  # Those make new results, which must not get into the ones of the benchmark.
-    shutil.copytree(A.results, HOME / "results")
-    os.environ["CLEANFRAME_RESULTS"] = str(HOME / "results")
-else:
-    os.environ["CLEANFRAME_RESULTS"] = str(A.results)
-os.environ["CLEANFRAME_HOME"] = str(HOME)
+os.environ["CLEANFRAME_RESULTS"] = str(A.results)
+os.environ["CLEANFRAME_HOME"] = WORK.name
 sys.path.insert(0, str(Path(__file__).parent))
 
 from PySide6.QtCore import Qt, QTimer  # noqa: E402
@@ -41,16 +33,17 @@ from quick_driver import Driver  # noqa: E402
 SHOTS = {}
 
 
-def shot(name: str, video: str = "1080p24", size: tuple[int, int] = (1440, 900)):
+def shot(name: str, size: tuple[int, int] = (1440, 900)):
     def add(work):
-        SHOTS[name] = work, video, size
+        SHOTS[name] = work, size
         return work
     return add
 
 
-@shot("welcome", "")
+@shot("welcome")
 def welcome(d) -> None:
-    pass
+    d.s.recent.add(str(A.project.with_name("The Quiet Hill.mp4")))
+    d.s.close_file()
 
 
 @shot("standard")
@@ -58,7 +51,7 @@ def standard(d) -> None:
     d.s.play.seek(60)
 
 
-@shot("4k", "4k24", (1920, 1080))
+@shot("4k", (1920, 1080))
 def big(d) -> None:
     d.s.play.seek(170)
 
@@ -69,7 +62,9 @@ def precision(d) -> None:
     d.s.edit.preset("precision")
     d.s.play.seek(40)
     d.spin(0.3)
-    d.s.view.show_rect(500, 858, 210, 130)
+    d.s.view.show_rect(900, 1700, 420, 240)
+    d.s.view.compare = "original"
+    d.s.edit.select(0)
 
 
 @shot("effective")
@@ -78,7 +73,8 @@ def effective(d) -> None:
     d.s.show_masks("blend")
     d.s.play.seek(40)
     d.spin(0.3)
-    d.s.view.show_rect(462, 862, 48, 30)
+    d.s.edit.select(0)
+    d.s.view.show_rect(920, 1720, 60, 36)
 
 
 @shot("magnifier")
@@ -87,7 +83,7 @@ def magnifier(d) -> None:
     d.s.view.compare = "original"
     d.key("Z")
     d.s.lens(4)
-    d.move(d.at(720, 902))
+    d.move(d.at(1560, 1815))
 
 
 @shot("areas")
@@ -95,19 +91,19 @@ def areas(d) -> None:
     d.s.play.seek(260)
     d.click("area.add")
     d.key("R")
-    d.drag([d.at(1240, 200), d.at(1500, 330)])
+    d.drag([d.at(2480, 500), d.at(3000, 760)])
     d.s.tools.target = "protect"
-    d.drag([d.at(1330, 235), d.at(1410, 295)])
+    d.drag([d.at(2660, 570), d.at(2820, 690)])
     d.s.tools.target = "remove"
     d.click("area.add")
     d.s.tools.tool = "lasso"
-    d.drag([d.at(300, 300), d.at(420, 250), d.at(520, 330), d.at(430, 420), d.at(310, 390)])
+    d.drag([d.at(600, 800), d.at(840, 700), d.at(1040, 860), d.at(860, 1040), d.at(620, 980)])
     d.s.play.seek(300)
     d.key("O")
     d.s.play.seek(260)
 
 
-@shot("timeline", "4k24")
+@shot("timeline")
 def timeline(d) -> None:
     d.s.cmd.run("workspace.timeline")
     d.s.play.seek(130)
@@ -155,11 +151,6 @@ def hover(d) -> None:
 @shot("settings")
 def own_settings(d) -> None:
     d.s.edit.select(1)
-    d.s.edit.setOwn(True)
-    d.s.edit.setValue("backend", "propainter")
-    d.s.edit.setValue("expand", 6)
-    d.s.edit.setValue("feather", 5)
-    d.click("section advanced")
     d.s.play.seek(60)
 
 
@@ -181,32 +172,6 @@ def difference(d) -> None:
     d.s.view.compare = "difference"
 
 
-@shot("working", "4k24", (1920, 1080))
-def working(d) -> None:
-    s = d.s
-    s.edit.setValue("backend", "propainter")
-    s.edit.setValue("expand", 9)
-    s.prefs.set("clip", 4.0)
-    s.play.seek(0)
-    d.click("preview")
-    d.until(lambda: s.work.progress["overall"] > 0.25, 300, "progress")
-    d.key("Ctrl+J")
-
-
-@shot("queue")
-def queue(d) -> None:
-    s = d.s
-    s.edit.setValue("backend", "lama")
-    s.edit.setValue("expand", 7)
-    for frame in (0, 120, 240, 360):
-        s.play.seek(frame)
-        d.click("preview")
-    d.until(lambda: sum(t.state == "done" for t in s.work.queue.tasks) == 1 and s.work.progress["overall"] > 0.1, 300,
-            "the second job")
-    d.key("Space")
-    d.key("Ctrl+J")
-
-
 @shot("export")
 def export(d) -> None:
     done = []
@@ -226,19 +191,19 @@ def export(d) -> None:
     d.until(lambda: done, 60, "the export window")
 
 
-@shot("compact", size=(1280, 720))
+@shot("compact", (1280, 720))
 def compact(d) -> None:
     d.s.prefs.set("density", "compact")
     d.s.cmd.run("workspace.minimal")
     d.s.play.seek(60)
 
 
-@shot("1600x900", size=(1600, 900))
+@shot("1600x900", (1600, 900))
 def middle(d) -> None:
     d.s.play.seek(170)
 
 
-@shot("2560x1440", "4k24", (2560, 1440))
+@shot("2560x1440", (2560, 1440))
 def large(d) -> None:
     d.s.play.seek(170)
 
@@ -259,24 +224,22 @@ def preferences(d) -> None:
 def take(name: str) -> None:
     from cleanframe.quick.recent import Recent
 
-    work, video, size = SHOTS[name]
+    work, size = SHOTS[name]
+    home = Path(WORK.name) / name  # Each one starts with the usual settings.
+    home.mkdir()
+    (home / "storage.json").write_text(json.dumps({"components": str(A.engine)}), "utf-8")
+    os.environ["CLEANFRAME_HOME"] = str(home)
     # The real folder has the name of whoever makes the pictures in it.
     Recent.folder = staticmethod(lambda path: "C:\\Videos")
-    d = Driver(size, name in AI)
+    d = Driver(size)
     d.window.setFlags(d.window.flags() | Qt.WindowType.FramelessWindowHint)
     d.window.resize(*size)
     d.window.show()
     try:
-        if not video:
-            for kind in ("1080p24", "4k24"):
-                d.open(A.projects / f"{kind}-cleaned.cleanframe")
-            d.s._dirty = False
-            d.s.close_file()
-            d.spin(0.3)
-        else:
-            d.open(A.projects / f"{video}-cleaned.cleanframe")
-            d.film()
-            d.s.prefs.set("autoplay", False)
+        d.open(A.project)
+        d.s.prefs.set("autoplay", False)
+        d.until(lambda: d.s.engine.hardware.get("gpu"), 60, "the graphics card")
+        d.film()
         work(d)
         d.spin(0.2)
         d.film()

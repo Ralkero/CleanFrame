@@ -26,6 +26,12 @@ gh attestation verify .\CleanFrame-Setup-0.3.0-beta.1-x64.exe -R Ralkero/CleanFr
 
 Do not switch off your virus scanner for CleanFrame. If it reports something, please open an issue.
 
+### The preview of the new window
+
+`CleanFrame UI Preview` is a folder with a program of its own. Start `CleanFrame.exe` in it; nothing is installed, and an installed
+CleanFrame stays as it is. It uses the same data folder, so the AI engine, models, projects and finished results that you have are there at once. To
+keep it apart, set `CLEANFRAME_HOME` to another folder before starting it. To remove it, delete the folder.
+
 ### What do I need?
 
 | | |

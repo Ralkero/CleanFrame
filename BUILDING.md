@@ -30,6 +30,16 @@ Logs are in `build/logs`, test reports and pictures in `build/reports`.
 | `scripts/test_packaged_app.ps1` | Inspects the content and tests the finished files |
 | `packaging/build.py sources`, `checksums`, `notes`, `version` | The rest, run with `build/env/Scripts/python` |
 
+### The preview of the new window
+
+```powershell
+scripts/build_windows.ps1 -Preview
+```
+
+makes `dist/CleanFrame-UI-Preview`, and leaves `dist/CleanFrame` alone. It is the same program with the same two windows. The only
+differences are its name, its place in the task bar, and that it starts with the new window. It is meant to lie beside an installed
+CleanFrame and has no installer. `build_portable.ps1 -Preview` packs it, `test_packaged_app.ps1 -Preview` tests it.
+
 ### Tests of the finished files
 
 They run with a made-up user profile and a search path that has only Windows in it, operate the real window with the mouse,
@@ -52,6 +62,8 @@ scripts/test_packaged_app.ps1 -Install -Engine "$env:USERPROFILE\.cleanframe"
 - **The AI engine is not in it.** `src/cleanframe/components/runtimes.json` lists exact packages with their checksums,
   and the app downloads them from AMD, PyTorch and PyPI. PyInstaller therefore cannot see what PyTorch imports, so the whole
   standard library is included.
+- **Only the parts of Qt Quick in use.** `cleanframe.spec` names them, otherwise PyInstaller brings all of them. If the new
+  window needs another one, add it to `QUICK_DLLS` or `QUICK_MODULES`; `test_new_window` notices what is missing.
 - **Files only from known places.** `check_origin` stops the build if a file would come from another program on this
   computer. PyInstaller had once taken OpenSSL from Git's folder.
 - **Microsoft's C++ libraries** come from the package `msvc-runtime`, and their signatures are checked.

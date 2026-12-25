@@ -1,7 +1,7 @@
 # Design system
 
-One file holds the values: [`experiments/frontend/assets/tokens.json`](../../experiments/frontend/assets/tokens.json).
-Both prototypes read it, so a changed colour changes both.
+One file holds the values: [`src/cleanframe/quick/assets/tokens.json`](../../src/cleanframe/quick/assets/tokens.json). QML, the timeline and the
+shader read it. The prototypes keep their own older copy.
 
 ## Principles
 
@@ -10,7 +10,7 @@ Both prototypes read it, so a changed colour changes both.
    error. Nothing is coloured for decoration.
 3. **Never only colour.** Every state also has a word, a symbol, a height or a pattern.
 4. **Show what will happen.** Masks show every pixel that will change. Numbers say what was really done.
-5. **Controls that do not work are not shown as if they did.** Ideas carry the word "concept".
+5. **A control that cannot work now says why.** Every command knows its reason, and the tooltip shows it.
 
 ## Colours
 
@@ -22,7 +22,7 @@ Both prototypes read it, so a changed colour changes both.
 | `viewport` | `#0A0C10` | around the picture | |
 | `text` | `#E6EAF0` | text | 14.4 |
 | `text2` | `#9DA8B8` | explanations, units | 7.2 |
-| `text3` | `#768293` | unavailable values | 4.5 |
+| `text3` | `#828E9E` | unavailable values, hints | 5.2 |
 | `accent` | `#579DFF` | selection, main action, focus | 6.4 |
 | `done` | `#42C98A` | finished | 8.3 |
 | `warn` | `#E8B45B` | partly finished, unsaved, snapping | 9.2 |
@@ -34,14 +34,14 @@ view "Blend mask" shows the same in black and white.
 
 ## Type and space
 
-- Inter, 12.5 px for controls, 11 px for units and secondary lines, 14 px semibold for section titles.
+- Inter, 12 px for controls, 11 px for units and secondary lines, 13 px semibold for the titles of sheets.
 - Two densities. Comfortable: controls 26 px, tracks 26 px, padding 12 px. Compact: 22, 21 and 8 px.
 - Corners 4 px for controls, 6 px for popups, none for panels. Lines are 1 px.
-- Movement only where it explains something: 80 ms for hover, 140 ms for panels.
+- Movement only where it explains something: 80 ms for hover, 140 ms for panels. "Less movement" switches it off.
 
 ## Icons
 
-[Lucide](https://lucide.dev), ISC licence, as a font in `assets/lucide.ttf`. The licence text is beside it. No emoji
+[Lucide](https://lucide.dev), ISC licence, as a font in `src/cleanframe/quick/assets`, only with the icons in use. The licence text is beside it. No emoji
 anywhere. An icon without words always has a tooltip with its name and its key, and the same name for screen readers.
 
 ## Controls
@@ -50,7 +50,8 @@ anywhere. An icon without words always has a tooltip with its name and its key, 
 |---|---|
 | Main button | One in each region: Export, Preview, Play |
 | Icon button | 26 px, 36 px in the tool rail. Selected: `accent` on `accent_dim` |
-| Number | Name, slider, field to type in. Double-click on the name restores the usual value (Rust) |
+| Number | Name, slider, field to type in, and an arrow back to the usual value when it differs |
+| Focus | A blue frame, on everything the keyboard can reach. Checked by a test for each control |
 | Section | Can be closed. Its title still tells the main value |
 | Message | At the lower edge of the picture, away by itself after 4 s; errors stay longer |
 | Dialog | Only for questions that cannot wait |
@@ -59,16 +60,22 @@ anywhere. An icon without words always has a tooltip with its name and its key, 
 
 | Region | Content |
 |---|---|
-| Top | File, undo, name and state of the project, search, layout, Export |
+| Top | File, undo, name and state of the project, graphics card, workspace, panels, search, settings, Export |
 | Left | Tools |
 | Middle | Picture, with the options of the chosen tool above it |
-| Right | Areas, settings, what gets changed, results; second page for running and past jobs |
+| Right | Areas, mask, repair, active time, advanced, results. Below them, always in view: preview |
 | Bottom | Time, playback, timeline |
-| Edge | One line: what the mouse does now, and the state of the AI engine |
+| Edge | One line: what the mouse does now or what to do next, the running job, and the queue |
 
-All panels can be resized and closed (F6, F7, F8). Five arrangements are ready in the Rust window: Standard (Ctrl+1),
-Precision, Timeline, Review and Minimal (Ctrl+5). "Reset the layout" is in the layout menu and in the search, and every
-command stays reachable by key or search when its panel is closed.
+Inspector and timeline can be resized, all panels closed. Five arrangements are ready: Standard, Precision, Timeline, Review
+and Minimal. "Reset the layout" is in the workspace menu and in the search, and every command stays reachable by key or search when
+its panel is closed.
+
+## Small windows
+
+What gives way first: words beside icons in the top bar, then the slider of the brush and the six comparison buttons (they
+become a list), then the picture strip of the timeline, then the lines between tools. Tested from 853 × 432 units, which is a screen of
+1280 × 720 at 150 %, to 3840 × 2112. See [FRONTEND_BENCHMARKS.md](FRONTEND_BENCHMARKS.md) for the measurements.
 
 ## Words
 

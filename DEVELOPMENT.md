@@ -27,9 +27,32 @@ On Windows set `PYTHONUTF8=1` if you print file names.
 | `test_components.py` | Engines from a local test server: stopped downloads, wrong files, repair, moving, failed tests |
 | `test_setup.py` | The setup and components windows, on made-up hardware |
 | `test_updates.py` | Version order, betas, wrong or missing answers, the report without private details |
+| `test_desk.py`, `test_blending.py`, `test_pace.py` | What both windows share: exact brush, masks, playing in time, the queue, the time left, blending |
+| `test_quick.py` | The new window, used with clicks, drags, keys and wheel turns, and the real worker |
+| `test_access.py` | The new window without a mouse: every control reachable, named and visibly focused; contrast |
+| `test_graphics.py` | Every pixel of the drawn window against a calculation of its own, on the graphics card and in software |
+| `test_launcher.py` | Which window starts, switching, and falling back to the classic one |
 | `test_gpu.py` | Each engine on the GPU, and that ProPainter is steadier than LaMa |
 
+`python tools/test.py` runs them all in about a minute and a half, in parts at the same time. It fails if any test is missing, skipped
+without a reason, or if a part ends early.
+
 The finished Windows files have their own tests, see [BUILDING.md](BUILDING.md).
+
+### The new window
+
+Start it with `.venv\Scripts\python -m cleanframe --new`. How it is built: [docs/ui/FRONTEND_ARCHITECTURE.md](docs/ui/FRONTEND_ARCHITECTURE.md).
+
+| Tool | |
+|---|---|
+| `tools/hidden_desktop.py` | Runs a program on a desktop that nobody sees. Everything below is meant to run in it |
+| `tools/quick_driver.py` | Uses the window like a person. The tests and all tools here are built on it |
+| `tools/check_pixels.py` | Compares the drawn window with what it should be. `--stale` breaks it on purpose |
+| `tools/check_sizes.py` | One Windows scaling at every screen size: overlaps, missing controls, exact painting |
+| `tools/acceptance.py` | A whole project at 4K with the AI engines: 27 steps in three programs |
+| `tools/screenshots.py` | The pictures in the documents |
+| `tools/shaders.py` | Compiles the shaders. The results are in the repository, so this is only needed after a change |
+| `experiments/frontend/tools/bench.py` | Measures all four windows |
 
 To use the app's own AI engines instead of the ones in `.venv`, set `CLEANFRAME_MANAGED=1`.
 
@@ -59,6 +82,12 @@ their size.
 
 ## Things that cost time to find
 
+- **Qt switches off the window's shortcuts while a `Popup` is open**, even one that is not modal. A panel that stays open must
+  be an ordinary item.
+- **A test of the state is not a test of the picture.** The window once showed an old picture while every value was right.
+- **On a desktop without a screen, Direct3D 11 waits for a refresh that never comes** unless `QT_D3D_NO_VBLANK_THREAD=1`.
+- **AMD's library needs about 10 s at its first use in each process.** Tests that do not need it hide the card
+  (`HIP_VISIBLE_DEVICES=-1`).
 - **AMD's libraries cannot open files in folders with foreign letters** unless the program's manifest sets UTF-8. Python's
   own `python.exe` does not, so this remains a problem when running from source.
 - **PyTorch needs `vcruntime140_threads.dll` and `msvcp140_atomic_wait.dll`**, which a new Windows does not have.

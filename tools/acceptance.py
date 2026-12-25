@@ -78,7 +78,7 @@ def ten_seconds(d, began: float) -> None:
     (A.out / "progress.json").write_text(json.dumps(trace), "utf-8")
     d.until(lambda: s.play.playing, 20, "playing by itself")
     d.key("Space")
-    task = q.tasks[-1]
+    [task] = q.tasks
     step(9, "a ten-second ProPainter preview is made on the graphics card and plays", task.state == "done" and
          task.reply["device"] == "cuda" and task.reply["summary"]["frames_rendered"] >= 240 and
          s.work.preview[1] - s.work.preview[0] in range(230, 251), seconds=round(time.monotonic() - began),
@@ -101,10 +101,13 @@ def edit() -> None:
         bad = [t.error for t in q.tasks if t.state == "failed"]
         assert not bad, bad
 
-    def start(name: str) -> None:
-        before = len(q.tasks)
+    def start(name: str):
+        """The job that a click adds, or None if everything was there already."""
+        before = {t.id for t in q.tasks}
         d.click(name)
-        d.until(lambda: len(q.tasks) > before, 20, "the new job")
+        d.until(lambda: {t.id for t in q.tasks} - before or (A.again and "finished already" in s.work.report), 20,
+                "the new job")
+        return next((t for t in q.tasks if t.id not in before), None)
 
     d.open(A.video)
     step(1, "4K at 24 frames a second is open", (s.info.width, s.info.height, round(s.info.frame_rate)) ==
@@ -152,6 +155,7 @@ def edit() -> None:
     s.view.masks = "all"
     d.key("F")
     s.prefs.set("clip", 10.0)
+    s.prefs.set("autoplay", True)
     s.play.seek(0)
     began = time.monotonic()
     d.click("preview")
@@ -197,15 +201,16 @@ def edit() -> None:
     step(14, "it has settings of its own", (a.backend, a.expand, b.backend, b.expand) == ("propainter", 1, "sttn", 4))
     s.prefs.set("autoplay", False)
     s.play.seek(0)
-    start("preview")
+    second = start("preview")
     done(900)
-    second = q.tasks[-1]
-    step(15, "the second area is made", second.state == "done", took=round(second.worked()),
-         summary=second.reply["summary"])
+    if second or not A.again:
+        found = second.reply["summary"]
+        step(15, "the second area is made", second.state == "done" and found["frames_rendered"] >= 240,
+             took=round(second.worked()), summary=found)
     now = runs()
     step(16, "the first area's results are untouched and were not made again",
          kept and all(now.get(k) == v for k, v in kept.items()) and
-         second.reply["summary"]["frames_reused"] >= 240, files=len(kept))
+         (second is None or second.reply["summary"]["frames_reused"] >= 240), files=len(kept))
     s.play.seek(60)
     d.until(lambda: s.shown.index == 60 and len(s.shown.done) == 2, 10, "both areas")
     found = {}
@@ -223,7 +228,7 @@ def edit() -> None:
     s.prefs.set("clip", 2.0)
     d.click("area.add")
     d.key("R")
-    d.drag([d.at(260, 110), d.at(960, 230)])
+    d.drag([d.at(150, 110), d.at(1085, 235)])
     s.edit.setOwn(True)
     s.edit.setValue("backend", "lama")
     for place in (48, 144):
@@ -310,7 +315,7 @@ def reopen() -> None:
     d.until(lambda: q.running() is not None, 60, "the export")
     began = time.monotonic()
     d.until(lambda: q.running() is None and not q.waiting(), 1500, "the end of the export")
-    task = q.tasks[-1]
+    [task] = q.tasks
     step(25, "the video is exported", task.state == "done" and EXPORT.exists(), seconds=round(time.monotonic() - began),
          megabytes=EXPORT.stat().st_size >> 20, unfinished_before=done_before["need"] - done_before["have"],
          error=task.error, **seen)
@@ -349,6 +354,7 @@ def error_outside(a, b) -> float:
 def legacy() -> None:
     from PySide6.QtWidgets import QApplication
 
+    from cleanframe.project import Project
     from cleanframe.ui import theme
     from cleanframe.ui.window import Window
 
@@ -373,9 +379,19 @@ def legacy() -> None:
         app.processEvents()
         time.sleep(0.01)
     win.grab().save(str(A.out / "27 classic window.png"))
-    doc = win.document
-    step(27, "the classic window opens it with everything", len(doc.layers) == 3 and [m.frame for m in doc.markers] ==
-         [100] and runs() == before, areas=[x.name for x in doc.layers], results=len(before))
+    doc, copy = win.document, A.out / "saved by the classic window.cleanframe"
+    seen = win.viewport.grab().toImage()
+    copy.unlink(missing_ok=True)
+    win._project().save(copy)
+    old, new = Project.load(PROJECT), Project.load(copy)
+    same = [(x.id, x.name, x.start, x.stop, x.locked) for x in old.document.layers] == \
+        [(x.id, x.name, x.start, x.stop, x.locked) for x in new.document.layers] and \
+        all((x.bitmap == y.bitmap).all() and old.document.settings_of(x) == new.document.settings_of(y)
+            for x, y in zip(old.document.layers, new.document.layers, strict=True))
+    step(27, "the classic window opens it with everything, and saving there loses nothing", same and
+         len(doc.layers) == 3 and old.markers == new.markers and len(new.markers) == 1 and runs() == before and
+         not seen.isNull(), areas=[x.name for x in doc.layers], results=len(before), format=old.format(),
+         markers=[(m.frame, m.name) for m in new.markers])
     win._dirty = False
     win.close()
 

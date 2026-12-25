@@ -1,5 +1,8 @@
 # Which technology for the new window?
 
+> **Decided on 25 December 2026: Qt Quick**, as recommended here. Phase 1.4B built it in `src/cleanframe/quick`; see
+> [README.md](README.md). The prototypes and the figures below are from phase 1.4A.
+
 December 2026. Six ways were looked at. Two became working prototypes, a third (Slint) a small trial. Figures come from
 [FRONTEND_BENCHMARKS.md](FRONTEND_BENCHMARKS.md) and were measured on one computer: Windows 11, Ryzen 9 5950X, RX 9070 XT.
 Where something was read and not tried, it says so.

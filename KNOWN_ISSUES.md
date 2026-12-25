@@ -8,6 +8,9 @@
 - **The 0.3 windows in front of a person.** They were operated by a program, with real mouse messages, on a hidden desktop.
   That covers what buttons do and how windows look, but not drag and drop, native file dialogs, several displays with
   different scaling, or how it feels.
+- **The new window of 0.4 in front of a person.** The same goes for it: real mouse and key messages, real drawing on the graphics
+  card, but on a hidden desktop. Not tested: speech output of a screen reader, two monitors with different scaling, dropping a file, touch and
+  pens, and a graphics driver that restarts.
 - **Installing for all users** (`/ALLUSERS`).
 - **Linux, including CachyOS.** Dependencies resolve for it, and nothing in the code is known to be Windows-only, but it
   has never been run there.
@@ -26,6 +29,15 @@
   installed until a new CleanFrame version. What is installed keeps working.
 - **From source only:** AI on the graphics card fails if a folder on the way has letters that are not in the system's own
   language. The Windows app does not have this problem.
+
+## The new window
+
+- **No sound during playback**, as in the classic one.
+- **Waiting jobs are not kept** when the program ends. Finished parts of them are.
+- **Pictures in the timeline show the original**, not the cleaned version.
+- **Projects with protection, markers or a loop range** cannot be opened by CleanFrame 0.3.0-beta.1 or older.
+- **On screens with less than about 460 units of height** (1280 × 720 at 150 %), the timeline shows no pictures.
+- **Do not open the same project in two windows at once**, also not in an installed CleanFrame and the preview: the last one to save wins.
 
 ## Limits
 

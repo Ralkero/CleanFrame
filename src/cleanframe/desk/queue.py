@@ -36,7 +36,7 @@ class Pace:
     frames are made. So only the latest third counts, or 20 seconds if that is more, but never over two minutes."""
 
     SHARE, SHORTEST, LONGEST = 1 / 3, 20.0, 120.0  # Of the time worked, and seconds.
-    LEAST = 6.0  # Seconds to go by before anything is said.
+    LEAST = 20.0  # Seconds to go by before anything is said. Shorter jobs do not need it.
 
     def __init__(self) -> None:
         self._seen: deque[tuple[float, float]] = deque()

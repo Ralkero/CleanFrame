@@ -3,10 +3,10 @@
 ```
  Window process (Qt, no PyTorch)              Worker process (PyTorch)
  ┌──────────────────────────────┐   JSON      ┌───────────────────────────────┐
- │ ui/window  ui/panel          │  lines on   │ worker                        │
- │ ui/viewport  ui/timeline     │◄──stdio────►│  pipeline/reconstruct ─► backends/*
- │ ui/results ─► Resolution     │             │  Resolution                   │
- │ ui/player ──► Compositor     │             │  pipeline/export ─► Compositor│
+ │ ui/  classic │ quick/  new   │  lines on   │ worker                        │
+ │ ─────────────┴────────────── │◄──stdio────►│  pipeline/reconstruct ─► backends/*
+ │ desk/results ──► Resolution  │             │  Resolution                   │
+ │ desk/playback ─► Compositor  │             │  pipeline/export ─► Compositor│
  └──────────────┬───────────────┘             └───────────────┬───────────────┘
                 └───── results folder: finished runs, by area ◄┘
 ```
@@ -14,7 +14,12 @@
 ## Decisions
 
 **Two processes.** Model loading and GPU calls can block for a minute. A separate process keeps the window responsive,
-survives a driver crash, and returns all GPU memory when it ends. `ui/engine.py` restarts it if it dies.
+survives a driver crash, and returns all GPU memory when it ends. `desk/engine.py` restarts it if it dies. At its start
+the worker names the graphics card at once and tries it afterwards, which takes AMD's library about ten seconds.
+
+**Two windows, one set of rules.** `ui/` is the classic window, `quick/` the new one, and only one of them runs at a time.
+Whatever both must do alike is in `desk/`, without any drawing. The new window is described in
+[docs/ui/FRONTEND_ARCHITECTURE.md](docs/ui/FRONTEND_ARCHITECTURE.md).
 
 **Reconstruct and export are separate steps.** An engine writes finished pixels to disk. The preview, the export and any
 re-export read from there. "What is finished?" is always answered by comparing the project with what is on disk
@@ -25,7 +30,9 @@ could be wrong.
 copied, never converted, and 10-bit and HDR samples stay as they are. The re-encode afterwards is the only other change.
 
 **Two masks.** The *removal mask* (hard edged, slightly grown) says what the engine must invent. The *blend mask* is
-solid over the paint and fades out inside the removal mask, so it never reaches a pixel the engine did not fill.
+solid over the paint and fades out inside the removal mask, so it never reaches a pixel the engine did not fill. Both come
+from one function, `masks.refined`, for the screen, the reconstruction and the export. **Protected** pixels are taken out of
+both, after growing and softening, so nothing can reach them. They are part of the recipe below.
 
 **Timing comes from the file.** `media/probe.py` indexes every packet's timestamp. All positions are frame numbers, and
 the exporter writes the source's own timestamps, so variable frame rate survives.
@@ -105,8 +112,8 @@ cleaned".
 8. `pipeline/export.py`: encodes to a temporary file, copies the other tracks, checks the result (frame count, timing,
    every audio packet), then renames it into place. It refuses to write over the source.
 
-In the window, `ui/results.py` does step 3 on its own thread after every change. `ui/session.py` keeps a recovery copy
-of unsaved work.
+In the window, `desk/results.py` does step 3 on its own thread after every change. `desk/session.py` keeps a recovery copy
+of unsaved work. `desk/queue.py` gives each job a copy of the project, so painting can go on.
 
 ## Adding an engine
 
@@ -173,6 +180,8 @@ checked against GitHub's hash, and starting the setup is always a click by the u
 | `components/` | AI engines: the list, downloads, installing, repairing |
 | `updates.py`, `about.py` | Looking for new versions; version details and the report for bug reports |
 | `evaluation/` | Test footage and metrics |
-| `ui/` | The desktop app: `chrome.py` is layout, `window.py` behaviour |
+| `desk/` | What both windows share: the worker, the queue, opening, recovery, playing in time, masks as pictures |
+| `ui/` | The classic window: `chrome.py` is layout, `window.py` behaviour. Also the dialogs both windows use, and `app.py`, which starts one of them |
+| `quick/` | The new window: Python objects that decide, and `ui/*.qml` that show |
 | `worker.py` | The inference process |
-| `project.py` | `.cleanframe` files (a zip of JSON and PNG masks) |
+| `project.py` | `.cleanframe` files (a zip of JSON and PNG masks). Format 3 only if there is protection, a marker or a loop range, otherwise 2 |

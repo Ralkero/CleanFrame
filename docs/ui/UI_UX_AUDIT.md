@@ -1,4 +1,34 @@
-# Audit of the present interface
+# Audit of the classic window
+
+> This is how the window of 0.3.0-beta.1 was, before phase 1.4B. What became of each finding:
+
+| ID | Finding | Classic window now | New window |
+|---|---|---|---|
+| A1 | Expansion and feather are not drawn | solved | solved, seven views |
+| A2 | Brush offset and extra width | solved, in shared code | solved |
+| A3 | Precision settings hidden | solved | solved, with presets |
+| A4 | Timeline without zoom or thumbnails | as before | solved |
+| A5 | Only one area's times visible | as before | solved |
+| A6 | No magnifier, no temporary eraser, no lines | as before | solved, and a lasso |
+| A7 | No quick look at the original | solved, hold Q | solved, hold Q |
+| A8 | One job at a time | as before | solved, queue |
+| A9 | Progress says little | as before | solved |
+| A10 | No loop of one's own | as before | solved |
+| A11 | No markers | kept, not shown | solved |
+| A12 | Fixed panel and list | as before | solved |
+| A13 | Uneven playback | solved, in shared code | solved |
+| A14 | Playback made smaller above 1600 px | as before | solved |
+| A15 | No recent files | as before | solved |
+| A16 | No jump to a time or frame | as before | solved |
+| A17 | Undo without names | as before | solved |
+| A18 | "One second" wrong for variable frame rates | solved | solved |
+| A19 | Esc stops a job at once | solved, asks first | solved, Esc never stops a job |
+| A20 | No sound | open | **open** |
+| A21 | Export always whole | open | **open** |
+
+The rest of this page is unchanged.
+
+---
 
 CleanFrame 0.3.0-beta.1, December 2026. The window was driven with real mouse and key events by
 [`experiments/frontend/tools/audit.py`](../../experiments/frontend/tools/audit.py), on generated footage. Counts, sizes

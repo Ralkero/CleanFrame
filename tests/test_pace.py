@@ -18,6 +18,6 @@ def test_a_slow_start_is_not_taken_for_the_speed():
 def test_nothing_is_said_before_there_is_something_to_go_by():
     pace = Pace()
     pace.add(0, 0.0)
-    assert pace.left(5) is None
-    pace.add(5, 0.3)
-    assert pace.left(6) is None
+    assert pace.left(15) is None
+    pace.add(25, 0.3)
+    assert pace.left(26) is None  # Two points do not make a speed.

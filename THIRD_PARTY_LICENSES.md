@@ -18,6 +18,8 @@ The texts are in the folder `licenses` of the app.
 |---|---|---|
 | Python 3.12 with OpenSSL, SQLite, libffi and others | PSF-2.0, Apache-2.0 and others | As built by [python-build-standalone](https://github.com/astral-sh/python-build-standalone) |
 | Qt 6 and PySide6 Essentials, only the modules in use | **LGPL-3.0** | Separate DLLs that can be replaced. [Parts of Qt](licenses/Qt%20parts.md) |
+| [Inter](https://github.com/rsms/inter), a font | OFL-1.1 | Unchanged, in the new window. [Text](src/cleanframe/quick/assets/INTER-LICENSE.txt) |
+| [Lucide](https://lucide.dev), icons | ISC | As a font. [Text](src/cleanframe/quick/assets/LUCIDE-LICENSE.txt) |
 | PyAV | BSD-3-Clause | |
 | FFmpeg with x264, x265 and others, from PyAV's package | **GPL-3.0-or-later** as built | [List](licenses/FFmpeg.txt) |
 | OpenCV (headless), with parts of its own | Apache-2.0 and others | FFmpeg's part of it is left out |

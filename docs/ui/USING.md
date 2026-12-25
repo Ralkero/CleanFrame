@@ -1,0 +1,135 @@
+# Using the new window
+
+CleanFrame has two windows, and both do the same work with the same files:
+
+- the **classic window**, the one of 0.1 to 0.3. It is what CleanFrame starts by itself;
+- the **new window**, in evaluation since 0.4.0-preview.1. Only the separate preview build starts it by itself.
+
+## Choosing a window
+
+| From | How |
+|---|---|
+| The classic window | More → "Try the new window…" |
+| The new window | CleanFrame menu → "Switch to the classic window…" |
+| A terminal | `cleanframe --new` or `cleanframe --legacy`, also with a file. This goes before the choice in the app and does not change it |
+
+Switching asks about unsaved work, starts the other window with the same video and is remembered. If the new window
+cannot start, for example because of a graphics driver, the classic one opens and says why.
+
+## Mask: what is changed
+
+| | |
+|---|---|
+| **Paint** | What you marked |
+| **Expansion** | Pixels added around it. They are replaced completely |
+| **Soft edge** | Pixels outside of that, in which the repair fades into the original (feathering) |
+| **Protected** | Pixels that stay exactly as they are, whatever is painted over them |
+| **Other areas** | Paint of the areas that are not selected |
+
+All colours can be changed in the settings, as can their strength. They only concern the screen.
+
+**M** hides the masks, and the arrow beside it chooses the view: everything together, only the paint, paint and expansion, the
+soft edge, everything that is replaced, the blending strength in black and white, or the protected pixels. The number of
+pixels stands at the lower edge of the picture. What you see is made by the same function that reconstruction and export use.
+
+**Presets.** *Standard* fits the size of the video (about 4 and 3 px at 1080p). *Precision* is 1 px of expansion and 1 px of
+soft edge, surroundings 1.00 and an automatic window. Own presets can be saved with "…". Zero expansion works and leaves
+just the paint.
+
+**Protection** belongs to an area. Take the protection brush (**K**), or switch a shape from "Remove" to "Protect".
+Protected pixels win over paint, expansion and soft edge. The AI does not get to replace them, and in the export they keep the values
+that the decoder gave. Changing the protection makes the finished results of that area out of date, as changing the paint does.
+
+**Settings of an area.** New areas share the project's settings. "Only this area" gives one its own. Finished areas keep the
+settings they were made with. A locked area (**L**) cannot be changed or made again.
+
+## Looking and comparing
+
+- **Hold Q**: the original, for as long as it is held. Nothing else changes: zoom, frame, playback and layout stay.
+- **C** steps through cleaned, original and split. **F5** to **F10** choose: cleaned, original, split side to side, split top to
+  bottom, side by side, difference. The difference can be amplified up to 64 times.
+- **Z** is the magnifier as a tool; **Shift+X** shows it with every tool. 200, 400 or 800 %, with a pixel grid if wanted, at
+  the pointer or in a corner.
+- Wheel: zoom at the pointer. Middle button, or the tool "Move picture" (**H**): move. **1** is actual size, **F** fits.
+- **Tab** hides all panels for a moment while the picture has the keyboard. Esc brings them back.
+
+## Timeline
+
+| Action | Effect |
+|---|---|
+| Click, or drag on the ruler or the film | Move the playhead |
+| Rest the pointer on the film | A larger picture with time, frame and state. The playhead stays |
+| Ctrl + wheel, **+**, **−** | Zoom, from the whole video to single frames |
+| Wheel, middle button | Scroll |
+| Drag the end of a bar | Change when an area starts or ends |
+| Drag a bar | Move the area in time |
+| Alt while dragging | Do not snap this once |
+| **I**, **O** | The area starts, ends here |
+| **Ctrl+B** | Split the area at the playhead. Finished results stay |
+| **Shift+[**, **Shift+]** | Loop range starts, ends here |
+| **Ctrl+M** | Marker, with name, kind, colour and note |
+| **Ctrl+G** | Go to a time (`1:02.5`), a frame (`f300`) or a step (`+2`) |
+
+The line under the film shows all areas together: high and green is finished, half height is partly finished, hatched is
+being made, an outline is not cleaned yet. The upper edge of the timeline changes its height. Below about 150 units it shows
+only the selected area.
+
+After a preview the clip plays by itself. This, and whether it repeats, are two separate settings.
+
+## Queue
+
+Every preview and export goes into the queue (**Ctrl+J**), and the window stays free. Each job works with the areas as they were
+when it was added. If you change one of them afterwards, the job says so, and a click brings it up to date. Waiting
+jobs can be moved and removed. A stopped or failed one can be started again and reuses everything that it had finished.
+Closing asks if something is running. Waiting jobs are not kept for the next start.
+
+The details of a running job name the area, the engine, the graphics card, the frames to go, the speed, the time left, the
+working size and the graphics memory. If something is not known, it is left out.
+
+## Workspace
+
+Standard, Precision, Timeline, Review and Minimal are ready-made arrangements, chosen at the top right. Panels can be resized,
+closed and brought back, and sections of the inspector folded. All of this is remembered. "Reset the layout" goes back to
+the beginning. Spacing is comfortable or compact; "automatic" takes compact on small screens.
+
+## Files
+
+- Recent files on the start page and beside "Open", with pins. They can be switched off, and cleared.
+- Unsaved work is copied every few seconds, and offered after a crash.
+- Where you were in a video (frame, zoom, timeline, selected area) is remembered for each file, on this computer only.
+
+## Projects and results
+
+| | |
+|---|---|
+| Projects of 0.1 to 0.3 | open in both windows |
+| Finished results | are shared by both windows, and by the installed CleanFrame if it uses the same results folder |
+| Project without protection, markers and loop range | is saved in the format of 0.2 and 0.3, which can open it |
+| Project with one of them | is saved in format 3. CleanFrame 0.3.0-beta.1 and older refuse it. If the project was opened in the older format, a copy "for CleanFrame 0.3" is kept beside it |
+| The classic window of 0.4 | respects protection, and keeps markers and loop range without showing them |
+
+## All keys
+
+**F1** shows them in the app, and **Ctrl+K** finds every command, also those without a key.
+
+| | |
+|---|---|
+| **File** | Open video or project `Ctrl+O`; Save project `Ctrl+S`; Save project as `Ctrl+Shift+S`; Export video `Ctrl+E`; Save this frame as a picture `Ctrl+Alt+S`; Copy this frame to the clipboard `Ctrl+Shift+C`; Close this video `Ctrl+W` |
+| **Edit** | Undo `Ctrl+Z`; Redo `Ctrl+Shift+Z` or `Ctrl+Y` |
+| **Tools** | Select `A`; Move picture `H`; Brush `B`; Eraser `E`; Rectangle `R`; Polygon `G`; Lasso `S`; Protection brush `K`; Magnifier `Z`; Smaller brush `[`; Larger brush `]` |
+| **Area** | New area `Ctrl+N`; Duplicate area `Ctrl+D`; Delete area `Shift+Delete`; Rename area `F2`; Clear this area's paint `Delete`; Split area at the playhead `Ctrl+B`; Area starts here `I`; Area ends here `O`; Go to where the area starts `Shift+I`; Lock area `L`; Area is used `Shift+V`; Show this area's paint `V`; Next area `Alt+Down`; Previous area `Alt+Up`; Zoom to this area's paint `Shift+F`; Copy area settings `Ctrl+Alt+C`; Paste area settings `Ctrl+Alt+V` |
+| **Preview** | Preview a clip `P`; Preview selected area only `Shift+P`; Check this frame `Ctrl+Shift+P`; Update all previews `Ctrl+P` |
+| **Queue** | Show the queue `Ctrl+J` |
+| **Playback** | Play or pause `Space`; One frame back `Left` or `,`; One frame forward `Right` or `.`; 1 second back `Shift+Left`; 1 second forward `Shift+Right`; 5 seconds back `Alt+Left`; 5 seconds forward `Alt+Right`; 10 seconds back `Ctrl+Alt+Left`; 10 seconds forward `Ctrl+Alt+Right`; First frame `Home`; Last frame `End`; Previous preview `Ctrl+Left`; Next preview `Ctrl+Right`; Previous marker `Shift+PgUp`; Next marker `Shift+PgDown`; Previous unfinished part `Ctrl+PgUp`; Next unfinished part `Ctrl+PgDown`; Previous start or end of an area `PgUp`; Next start or end of an area `PgDown`; Play slower `Shift+,`; Play faster `Shift+.`; Go to a time or frame `Ctrl+G` |
+| **Timeline** | Zoom in on the timeline `+` or `=`; Zoom out on the timeline `-`; Show the whole video on the timeline `Shift+Z`; Snap to the playhead, markers and edges `N` |
+| **Markers** | Add a marker here `Ctrl+M` |
+| **Loop range** | Loop range starts here `Shift+[`; Loop range ends here `Shift+]` |
+| **View** | View: Cleaned `F5`; View: Original `F6`; View: Split, side to side `F7`; View: Split, top to bottom `F8`; View: Side by side `F9`; View: Difference `F10`; Next way to compare `C`; Show or hide masks `M`; Fit picture to the window `F` or `0`; Actual size, 100% `1`; Zoom into the picture `Ctrl++` or `Ctrl+=`; Zoom out of the picture `Ctrl+-`; Magnifier `Shift+X` |
+| **Window** | Hide all panels for a moment `Tab`; Full screen `F11` |
+| **CleanFrame** | Search for a command `Ctrl+K`; Settings `Ctrl+,`; Keyboard shortcuts `F1`; Give up `Esc` |
+
+With the mouse while painting: Ctrl or Alt erases for as long as it is held, Shift draws a straight line from the end of the
+last stroke, Shift + wheel changes the brush size. A right click opens a menu. In the ruler, dragging with Shift sets the loop range.
+
+Without a mouse: Shift+Tab leaves the picture, then Tab and Shift+Tab go from control to control, Space presses, the arrow
+keys change values. Esc goes back to the picture.
