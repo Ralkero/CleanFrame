@@ -47,8 +47,9 @@ class AreaRow(QWidget):
 
     toggled, shown, locked, renamed = Signal(bool), Signal(bool), Signal(bool), Signal(str)
 
-    def __init__(self) -> None:
+    def __init__(self, item: QListWidgetItem) -> None:
         super().__init__()
+        self.item = item
         row = QHBoxLayout(self)
         row.setContentsMargins(6, 2, 4, 2)
         row.setSpacing(4)
@@ -93,6 +94,7 @@ class AreaRow(QWidget):
         symbol, colour, word = STATES[state]
         self.state.setText(f"{symbol} {word}")
         self.state.setStyleSheet(f"color: {colour}; font-size: 11px;")
+        self.item.setData(Qt.ItemDataRole.AccessibleTextRole, f"{self.full}, {word}")  # For screen readers.
         self.setToolTip(tip)
 
     def rename(self) -> None:
@@ -307,7 +309,8 @@ class Panel(QScrollArea):
         if self.areas.count() != len(doc.layers):
             self.areas.clear()
             for n in range(len(doc.layers)):
-                row, item = AreaRow(), QListWidgetItem()
+                item = QListWidgetItem()
+                row = AreaRow(item)
                 item.setSizeHint(QSize(100, 30))
                 self.areas.addItem(item)
                 self.areas.setItemWidget(item, row)

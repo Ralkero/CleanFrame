@@ -101,6 +101,8 @@ def family(pid: int) -> list[psutil.Process]:
 class Window:
     """CleanFrame.exe, operated through what Windows offers to screen readers, and with mouse messages."""
 
+    pictures = Path(tempfile.gettempdir())  # Of failures.
+
     def __init__(self, world: World, app: Path, *args, setup_seen: bool = True, home: Path | None = None) -> None:
         self.home = home or world.home
         if setup_seen and not (self.home / "settings.ini").exists():
@@ -119,8 +121,9 @@ class Window:
     def __exit__(self, kind, *_rest) -> None:
         if kind:
             try:
-                self.picture(Path(tempfile.gettempdir()) / "cleanframe-failure.png")
-                print("    picture of the failure:", Path(tempfile.gettempdir()) / "cleanframe-failure.png")
+                Window.pictures.mkdir(parents=True, exist_ok=True)
+                self.picture(file := Window.pictures / f"failure {int(time.time())}.png")
+                print("    picture of the failure:", file, "\n    on screen:", self.words().replace("\n", " | "))
             except Exception:
                 pass
         for p in family(self.process.pid):
@@ -232,8 +235,11 @@ class Window:
         for _ in range(20):
             if self.process.poll() is not None:
                 break
-            if self.process.poll() is None and "Don't save" in self.names("Button"):  # It asks about unsaved paint.
-                self.press("Don't save")
+            for answer in {"Stop and close", "Don't save"} & set(self.names("Button")):
+                try:
+                    self.press(answer, 2)
+                except Failed:
+                    pass  # It was closing already.
             time.sleep(0.3)
         code = self.process.wait(30)
         check(code == 0, f"CleanFrame.exe ended with code {code}")
@@ -347,7 +353,7 @@ class Tests:
             win.drag(AREA)
             win.press("Preview clip")
             until(lambda: any((w.home / "results").rglob("*.run")), 90, "a result from the new worker")
-            time.sleep(1)
+            win.wait_words("Done in", 60)
             win.close()
 
     def test_first_start(self) -> None:
@@ -402,7 +408,7 @@ class Tests:
             win.drag(AREA)
             win.press("Preview clip")
             until(lambda: any((place / "Data/results").rglob("*.run")), 90, "a result")
-            time.sleep(1)
+            win.wait_words("Done in", 60)
             win.close()
         check(not w.home.exists(), "something was written to the user profile")
         moved = w.root / "moved to another place"
@@ -474,7 +480,7 @@ class Tests:
                 win.drag(AREA)
                 win.press("Preview clip")
                 until(lambda: any((w.home / "results").rglob("*.run")), 90, "a result")
-                time.sleep(1)
+                win.wait_words("Done in", 60)
                 win.close()
             results = sorted(p.name for p in (w.home / "results").rglob("*.run"))
             (place / "_internal/from an older version.dll").write_bytes(b"old")
@@ -543,6 +549,7 @@ def main() -> int:
     args.version = re.search(r'__version__ = "(.+)"', source.read_text("utf-8"))[1]
     root = Path(tempfile.mkdtemp(prefix="cf-"))
     tests = Tests(args, root)
+    Window.pictures = args.pictures or Window.pictures
     results, bad = {}, 0
     for name in [n for n in vars(Tests) if n.startswith("test_")]:
         short = name.removeprefix("test_")

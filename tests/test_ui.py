@@ -112,6 +112,9 @@ def test_switches_work_without_a_mouse(app, win):
         assert getattr(win.document.layer, value) is not before, value
         control.toggle()
         assert getattr(win.document.layer, value) is before, value
+    from PySide6.QtCore import Qt
+
+    assert win.panel.areas.item(0).data(Qt.ItemDataRole.AccessibleTextRole).startswith("Area 1, ")
 
 
 def test_help_and_settings_without_a_video(app, monkeypatch, tmp_path):
