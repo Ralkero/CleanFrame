@@ -98,6 +98,66 @@ def plan(frames: int, height: int, full: bool, start_only: bool) -> list[dict]:
     return steps
 
 
+JOBS = [60, 110, 160, 210, 260, 310, 360, 410]
+
+
+def job_project(path: Path, shift: int) -> Path:
+    """One painted area at a place of its own, so that no program finds the results of another."""
+    from dataclasses import replace
+
+    from cleanframe.masks import MaskDocument, RefineSettings
+    from cleanframe.media import probe
+    from cleanframe.project import ProcessSettings, Project
+
+    info, index = probe(BUILD / "media" / "1080p24.mp4")
+    doc = MaskDocument(info.width, info.height, len(index))
+    doc.rectangle(470, 860 + shift, 1450, 940 + shift)
+    doc.defaults = replace(doc.defaults, backend="opencv", expand=1, feather=1)
+    Project(info.identity(), (info.width, info.height), doc, refine=RefineSettings(1, 1),
+            process=ProcessSettings(backend="opencv")).save(path)
+    return path
+
+
+def jobs(out: Path, env: dict) -> int:
+    """How long a preview of one second takes: the AI engine alone, and from the key until the picture in each window."""
+    stamp = int(time.time())
+
+    def fresh(who: str) -> dict:
+        """Results of an area count for it wherever it is moved to, so every program needs an empty folder."""
+        store = out / "job-results" / f"{stamp}-{who}"
+        store.mkdir(parents=True)
+        return {**env, "CLEANFRAME_RESULTS": str(store)}
+
+    shift = random.randrange(8) * 4
+    project = job_project(out / "job-alone.cleanframe", shift)
+    worker = subprocess.Popen([sys.executable, "-m", "cleanframe.worker"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              env=fresh("alone"), text=True, encoding="utf-8")
+    ms = []
+    for n, i in enumerate([None, *JOBS]):
+        begun = time.perf_counter()
+        ask = {"id": n, "op": "hello"} if i is None else {
+            "id": n, "op": "reconstruct", "project": str(project), "ranges": [[i - 12, i + 13]], "areas": None, "force": False, "quick": False}
+        worker.stdin.write(json.dumps(ask) + "\n")
+        worker.stdin.flush()
+        while (m := json.loads(worker.stdout.readline())).get("event") not in ("done", "failed") or m.get("id") != n:
+            pass
+        if i is not None:
+            ms.append(1000 * (time.perf_counter() - begun))
+            assert m["event"] == "done", m
+    worker.stdin.write(json.dumps({"op": "shutdown"}) + "\n")
+    worker.stdin.close()
+    worker.wait(30)
+    (out / "job-alone.json").write_text(json.dumps({"job": ms}), "utf-8")
+    print(f"engine alone: median {share(ms, .5):.0f}  worst {max(ms):.0f} ms", flush=True)
+    for k, which in enumerate(("widgets", "rust", "quick"), 1):
+        r = run(which, job_project(out / f"job-{which}.cleanframe", shift + k), [{"wait": "shown"}, {"wait": "engine"}, {"measure": "job", "frames": JOBS}],
+                out / "job", fresh(which), True)
+        (out / f"job-{which}.json").write_text(json.dumps(r), "utf-8")
+        ms = [x for x in r.get("job", {}).get("ms", []) if x]
+        print(f"{which}: " + (f"median {share(ms, .5):.0f}  worst {max(ms):.0f} ms  n={len(ms)}" if ms else "nothing measured"), "exit", r["exit"], r.get("trouble", ""), flush=True)
+    return 0
+
+
 def tree(pid: int) -> list:
     try:
         me = psutil.Process(pid)
@@ -198,6 +258,7 @@ def main() -> int:
     a.add_argument("--clips", default=",".join(CLIPS))
     a.add_argument("--full", default="1080p24,4k24,long1080p24")
     a.add_argument("--starts", type=int, default=0)
+    a.add_argument("--jobs", action="store_true")
     a.add_argument("--table", action="store_true")
     a = a.parse_args()
     out = a.out.resolve()
@@ -206,6 +267,8 @@ def main() -> int:
     from cleanframe.media import probe
 
     env = environment(out)
+    if a.jobs:
+        return jobs(out, env)
     done = 0
     clips = a.clips.split(",")
     everything = [(c, w) for c in clips for w in a.only.split(",")]
@@ -226,7 +289,7 @@ def main() -> int:
 
 
 def table(out: Path) -> int:
-    rows = [json.loads(f.read_text("utf-8")) for f in sorted(out.glob("*.json"))]
+    rows = [json.loads(f.read_text("utf-8")) for f in sorted(out.glob("*.json")) if not f.name.startswith("job-")]
     order = {"widgets": 0, "rust": 1, "quick": 2}
     rows.sort(key=lambda r: (list(CLIPS).index(r["clip"]), order[r["frontend"]]))
     starts: dict = {}
@@ -244,6 +307,9 @@ def table(out: Path) -> int:
             if not isinstance(m, dict) or k.startswith("at "):
                 continue
             if "at" in m:
+                # The picture that was there before does not count, only what playing brings.
+                begin = 1 if len(m["frames"]) > 1 and m["at"][0] < 0.02 else 0
+                m = {**m, "at": m["at"][begin:], "frames": m["frames"][begin:]}
                 gaps = [1000 * (b - a) for a, b in zip(m["at"], m["at"][1:])]
                 if gaps:
                     skipped = sum(max(0, b - a - 1) for a, b in zip(m["frames"], m["frames"][1:]))

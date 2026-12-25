@@ -83,6 +83,51 @@ impl Bench {
                 }
                 None
             }
+            // From asking for a preview until the first repaired picture of it is drawn.
+            "job" => {
+                a.quiet = Some(Duration::from_millis(2));
+                if self.stage == 0 {
+                    let begun = *self.begun.get_or_insert(now);
+                    if now.duration_since(begun).as_secs_f64() < 1.2 {
+                        return None; // A finished preview starts to play by itself.
+                    }
+                    self.begun = None;
+                    s.play(false);
+                    s.prefs.preview_seconds = 1.0;
+                    s.seek(self.list[self.n]);
+                    self.since = Some(now);
+                    self.stage = 1;
+                    return None;
+                }
+                let t = self.since?;
+                if self.stage == 1 {
+                    if now.duration_since(t).as_secs_f64() > 0.7 {
+                        if shown != Some(self.list[self.n]) || s.open.as_ref().and_then(|o| o.shown.as_ref()).is_some_and(|f| f.cleaned) {
+                            println!("WRONG: not at an unfinished frame {} {shown:?}", self.list[self.n]);
+                        }
+                        self.since = Some(Instant::now());
+                        self.stage = 2;
+                        s.run("preview");
+                    }
+                    return None;
+                }
+                let cleaned = s.open.as_ref().and_then(|o| o.shown.as_ref()).is_some_and(|f| f.cleaned && f.pending.is_empty());
+                if self.stage == 2 && cleaned {
+                    self.stage = 3; // Drawn after this step, so its time is taken at the next one.
+                    s.ctx.request_repaint();
+                    return None;
+                }
+                if self.stage == 3 {
+                    self.ms.push(now.duration_since(t).as_secs_f64() * 1000.0);
+                    self.n += 1;
+                    self.stage = 0;
+                    if self.n == self.list.len() {
+                        a.quiet = None;
+                        return self.over();
+                    }
+                }
+                None
+            }
             "play" => {
                 a.quiet = Some(Duration::from_millis(200));
                 let Some(begun) = self.begun else {
@@ -102,8 +147,9 @@ impl Bench {
                 println!("PHASE end");
                 a.quiet = None;
                 let dropped = s.player.stats.dropped;
+                let cleaned = s.open.as_ref().and_then(|o| o.shown.as_ref()).is_some_and(|f| f.cleaned && f.pending.is_empty());
                 s.play(false);
-                Some(json!({"measure": self.what, "at": self.at, "frames": self.frames, "dropped": dropped}))
+                Some(json!({"measure": self.what, "at": self.at, "frames": self.frames, "dropped": dropped, "cleaned": cleaned}))
             }
             "idle" => {
                 a.quiet = Some(Duration::from_millis(500));

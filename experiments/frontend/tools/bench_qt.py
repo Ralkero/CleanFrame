@@ -89,6 +89,13 @@ class Widgets:
     def dropped(self):
         return None
 
+    def ready(self) -> bool:
+        return bool(self.win.engine.hardware)
+
+    def preview(self) -> None:
+        self.win.panel.length.setValue(1.0)
+        self.win.preview_clip()
+
     def cleaned(self):
         return bool(self.last and self.last.cleaned is not None and not self.last.pending)
 
@@ -179,6 +186,12 @@ class Quick:
 
     def dropped(self):
         return self.s.player.dropped
+
+    def ready(self) -> bool:
+        return bool(self.s.hardware)
+
+    def preview(self) -> None:
+        self.s.preview(1.0)
 
     def cleaned(self):
         return bool(self.s.shown and self.s.shown.repaired)
@@ -271,6 +284,18 @@ def measure(v: dict) -> None:
         seen = list(drawn)
         different = sum(a[1] != b[1] for a, b in zip([(0, None), *seen], seen))
         return tell(measure=what, asked=len(v["frames"]), drawn=different, seconds=time.perf_counter() - begun)
+    elif what == "job":
+        for i in v["frames"]:
+            spin(seconds=1.2)  # A finished preview starts to play by itself.
+            ui.play(False)
+            ui.seek(i)
+            spin(seconds=0.7)
+            if ui.shown() != i or ui.cleaned():
+                print("WRONG: not at an unfinished frame", i, ui.shown(), ui.cleaned(), flush=True)
+            t = time.perf_counter()
+            ui.preview()
+            # Drawings do not say whether they are repaired, so look for the state first, then for the next drawing.
+            ms.append(1000 * (time.perf_counter() - t) + until_drawn(time.perf_counter() - 0.001) if spin(ui.cleaned, 30) else None)
     elif what in ("play", "idle"):
         print("PHASE", what, flush=True)
         begun = time.perf_counter()
@@ -373,6 +398,8 @@ ui.video = info.width, info.height
 for step in steps:
     if "measure" in step:
         measure(step)
+    elif step.get("wait") == "engine":
+        spin(ui.ready, 60)
     elif step.get("wait") not in (None, "shown"):
         spin(seconds=float(step["wait"]) / 1000 if str(step["wait"]).isdigit() else 0.5)
 sys.stdout.flush()
