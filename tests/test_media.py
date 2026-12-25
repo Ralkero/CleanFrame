@@ -97,6 +97,23 @@ def test_export_keeps_frames_timing_and_exact_audio(clip, make_project, tmp_path
     assert not list(tmp_path.glob("*exporting*"))
 
 
+def test_export_keeps_the_last_frames_when_the_sound_track_comes_first(clip, make_project, tmp_path):
+    """The decoder holds back the last pictures until it is told that the video ends."""
+    swapped = tmp_path / "sound first.mp4"
+    with av.open(str(clip)) as source, av.open(str(swapped), "w") as out:
+        tracks = {s.index: out.add_stream_from_template(s) for s in (source.streams.audio[0], source.streams.video[0])}
+        for packet in source.demux():
+            if packet.size:
+                packet.stream = tracks[packet.stream.index]
+                out.mux(packet)
+    with av.open(str(swapped)) as c:
+        assert [s.type for s in c.streams] == ["audio", "video"]
+    project, info, index = make_project(swapped)
+    result = run(project, info, index, tmp_path / "out.mp4")
+    assert result.frames == len(index) == len(probe(result.path)[1]) == 50 and not result.notes
+    assert audio_packets(swapped) == audio_packets(result.path)
+
+
 def test_export_never_touches_other_files_and_leaves_none_behind(clip, make_project, tmp_path, monkeypatch):
     project, info, index = make_project(clip)
     mine = [tmp_path / n for n in ("out.partial.mp4", "out.exporting-abc.mp4", "out.part")]

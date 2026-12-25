@@ -17,6 +17,8 @@ An ordinary Windows app: no Python, no terminal, nothing to prepare.
 
 Fixed:
 
+- Exports of videos whose sound track is stored before the picture track lost the last frames, up to about a second. This
+  affects 0.1 too. Exporting again is enough; finished AI work is reused.
 - AI on the graphics card failed when the Windows user name or a data folder had letters that are not in the system's own
   language, such as a Japanese name on an English Windows. This is fixed in the Windows app, not when running from source.
 - Switches and tools did not react to screen readers and other assistive tools.

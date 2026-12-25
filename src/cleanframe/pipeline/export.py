@@ -120,7 +120,9 @@ def _encode(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, p
         streams = [video] + [s for s in source.streams if s.index in wanted]
         try:
             for packet in source.demux(streams):
-                if packet.stream_index != video.index:
+                # The packet that marks the end always has stream_index 0, whichever track it belongs to. Asking its
+                # stream instead keeps the last pictures of videos whose sound comes first.
+                if packet.stream.index != video.index:
                     if packet.size == 0:
                         continue
                     if writer is None:
