@@ -361,6 +361,28 @@ def test_playback_goes_on_after_pictures_that_were_never_drawn(desk, clip):
     d.until(lambda: d.s.shown.index > 5, 5, "pictures that move")
 
 
+def test_pausing_stops_at_the_frame_that_is_shown(desk, clip):
+    d = desk(clip)
+    s = d.s
+    s.play.setLoop("video")
+    ways = {"space": lambda: d.key("Space"), "the button": lambda: d.click("play"), "a dialog that opens": s.play.halt,
+            "another frame": lambda: s.play.step(1)}
+    for way, pause in ways.items():
+        d.key("Space")
+        before = s.shown.index
+        d.until(lambda b=before: s.shown.index not in (b, b + 1), 5, "playing")
+        pause()
+        assert not s.play.playing, way
+        d.until(lambda: s.shown.index == s.play.position, 5, f"the frame of the playhead after {way}")
+        d.spin(0.1)
+        at = s.play.position
+        seen = set()
+        for _ in range(20):
+            d.spin(0.015)
+            seen.add(s.shown.index)
+        assert seen == {at} and s.play.position == at, f"it went on after {way}: {sorted(seen)}"
+
+
 def test_space_plays_while_a_number_is_being_typed(desk, clip):
     d = desk(clip)
     s = d.s

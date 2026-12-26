@@ -48,9 +48,9 @@ class Playback(QObject):
     def seek(self, i: int) -> None:
         if self.index is None:
             return
-        self.halt()
+        ran = self._end()
         i = min(max(0, i), len(self.index) - 1)
-        if i != self.position or self.s.shown is None or self.s.shown.index != i:
+        if ran or i != self.position or self.s.shown is None or self.s.shown.index != i:
             self.position = i
             self.s.player.show_frame(i)
         self.moved.emit()
@@ -139,11 +139,17 @@ class Playback(QObject):
         self.moved.emit()
 
     def halt(self) -> None:
-        """Without asking for another picture."""
-        self.after = 0
-        if self.playing:
+        """Stay at the frame that is shown."""
+        if self._end():
+            self.s.player.show_frame(self.position)  # The player goes on until it is asked for something else.
+
+    def _end(self) -> bool:
+        """Whether it was playing. Whoever calls this has to give the player something else to do."""
+        self.after, ran = 0, self.playing
+        if ran:
             self.playing = False
             self.stateChanged.emit()
+        return ran
 
     def restart(self) -> None:
         """Take over a new speed or range while playing."""

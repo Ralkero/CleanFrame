@@ -21,6 +21,7 @@ A new window, for trying out. The classic one stays, and stays the usual one. Th
 - **Both:** "Use areas from another project…" takes paint, protection, times and settings to another video, for the same logo in the same place.
 - **Both:** stopping a job in the first ten seconds could leave the AI engine switched off until a restart, or take the next job down.
 - **New window:** playback could stand still until a restart, when pictures arrived faster than the window drew them, such as while results came in.
+  Pausing stops the picture; it used to go on while the button said that it was paused.
   Space plays while the cursor is in a number or time field, too, and a click on the timeline ends typing there.
 - **New icon** for the app, its installer and project files. The installer names its desktop shortcut as such, and first.
 - **New window, while rendering:** a second playhead shows where the render is. The bar and its name say which place is being made, such as

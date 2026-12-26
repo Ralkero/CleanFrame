@@ -20,7 +20,7 @@ AI. **No person has used the new window on a physical screen yet.**
 
 | | Result |
 |---|---|
-| All automatic tests, `tools/test.py` | 356 passed, none skipped |
+| All automatic tests, `tools/test.py` | 357 passed, none skipped |
 | Whole project at 4K, 27 steps, ProPainter, STTN and LaMa on the RX 9070 XT, `tools/acceptance.py` | all passed, in a complete run from an empty data folder |
 | Every pixel of the drawn window, on the graphics card and with Windows' software renderer | as calculated; the old fault, put back on purpose, is noticed |
 | 1280 × 720 to 3840 × 2160 at 100, 125, 150, 175, 200 and 250 % | nothing overlaps or is out of reach; a brush of one pixel paints that pixel. Windows below 840 × 430 units were left out |
