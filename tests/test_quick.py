@@ -7,7 +7,6 @@ from pathlib import Path
 import av
 import numpy as np
 import pytest
-from PySide6.QtCore import QObject
 
 from cleanframe.desk import session
 from cleanframe.evaluation import synth
@@ -17,6 +16,7 @@ from cleanframe.media import FrameReader, probe
 from cleanframe.pipeline import store
 from cleanframe.project import ExportSettings, ProcessSettings, Project
 from cleanframe.quick import playback, view
+from cleanframe.quick.prefs import Prefs
 from cleanframe.quick.timeline import TimeView
 
 
@@ -882,13 +882,25 @@ def test_areas_of_another_project_are_painted_previewed_and_undone(desk, clip, t
 def test_a_tooltip_does_not_cover_the_menu_that_its_button_opened(desk):
     d = desk()
 
-    def tips() -> list[str]:
-        return [o.property("text") for o in d.window.findChildren(QObject)
-                if o.metaObject().className().startswith("Tip") and o.property("visible") and o.property("text")]
+    def tip() -> bool:
+        return any(str(i.property("text") or "").startswith("Everything else: files") for i in d.items())
 
     button = d.place("main menu")
     d.move(button)
-    d.until(lambda: any(t.startswith("Everything else") for t in tips()), 5, "the tooltip")
+    d.until(tip, 5, "the tooltip")
     d.click("main menu")
     d.spin(1.0)  # Longer than a tooltip waits.
-    assert not tips()
+    assert not tip()
+
+
+def test_folded_sections_are_remembered(desk, clip, caplog):
+    """What QML hands over is a script object. It was refused by the settings file, so nothing was kept."""
+    d = desk(clip)
+    before = d.s.prefs.get("sections")["method"]
+    d.click("section method")
+    d.spin(0.1)
+    now = d.s.prefs.get("sections")
+    assert type(now) is dict and now["method"] is not before
+    assert not [r for r in caplog.records if r.levelname == "ERROR"]
+    d.s.store.sync()
+    assert Prefs(d.s.store).get("sections") == now, "after the next start"

@@ -1,6 +1,7 @@
 """The first-launch setup, the components window and starting the worker, with a made-up engine and small packages."""
 
 import sys
+import time
 from dataclasses import replace
 
 import pytest
@@ -300,3 +301,54 @@ def test_components_say_what_was_really_tested():
     assert proof(result, "") == proof(result, "lama") == "works on the graphics card"
     assert proof(result, "sttn") == "test failed" and proof(result, "propainter") == "not tested yet"
     assert proof({"engines": {"opencv": ran(True, "cpu")}}, "") == "not tested yet"
+
+
+SLOW_WORKER = """
+import json, sys, time
+first = json.loads(sys.stdin.readline())
+print(json.dumps({"id": first["id"], "event": "event", "hardware": {"started": time.time()}}), flush=True)
+%s
+"""  # Like the real one with a graphics card: it answers at once, and is ready ten seconds later.
+
+
+def test_a_worker_that_ends_while_the_card_is_prepared_is_replaced(app, home, monkeypatch):  # noqa: F811
+    """It counted as one that can never start, and every later job failed."""
+    command = sys.executable, ["-c", SLOW_WORKER % "sys.stdin.read()"]
+    monkeypatch.setattr(engine_module, "worker_command", lambda: command)
+    e, broken, failed = engine_module.Engine(), [], []
+    e.broken.connect(broken.append)
+    until(app, lambda: e.hardware)
+    for _ in range(4):  # Any number of times, if CleanFrame itself ended it.
+        old, before = e.process, e.hardware
+        e.request("reconstruct", done=None, failed=lambda m, h: failed.append(m),
+                  cancelled=lambda: failed.append("stopped"))
+        e._force_stop([j for j in e._jobs.values() if j.op == "reconstruct"])
+        until(app, lambda: e.process is not old and e.hardware != before)  # noqa: B023
+    assert failed == ["stopped"] * 4 and not broken
+    # What starts next, because the job was stopped, must reach the new worker and not go down with the old one.
+    old = e.process
+    e.request("reconstruct", done=None, failed=lambda m, h: failed.append(m), cancelled=lambda: e.request(
+        "export", done=None, failed=lambda m, h: failed.append(m)))
+    e._force_stop([j for j in e._jobs.values() if j.op == "reconstruct"])
+    until(app, lambda: e.process is not old and any(j.op == "export" for j in e._jobs.values()))
+    until(app, lambda: e._greeted)
+    assert failed == ["stopped"] * 4 and any(j.op == "export" for j in e._jobs.values())
+    old, before = e.process, e.hardware
+    old.kill()  # Not by CleanFrame.
+    until(app, lambda: e.process is not old and e.hardware != before)
+    assert not broken
+    e.close()
+
+
+def test_a_worker_that_always_ends_at_the_card_is_not_started_forever(app, home, monkeypatch):  # noqa: F811
+    log = home.parent / "starts.txt"
+    command = sys.executable, ["-c", SLOW_WORKER % f"open({str(log)!r}, 'a').write('x'); sys.exit(3)"]
+    monkeypatch.setattr(engine_module, "worker_command", lambda: command)
+    e, broken = engine_module.Engine(), []
+    e.broken.connect(broken.append)
+    until(app, lambda: broken)
+    for _ in range(100):
+        app.processEvents()
+        time.sleep(0.005)
+    assert len(broken) == 1 and log.read_text() == "xxx"
+    e.close()

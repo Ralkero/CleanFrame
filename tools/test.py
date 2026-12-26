@@ -19,6 +19,10 @@ ROOT = Path(__file__).resolve().parents[1]
 TIMES = ROOT / "build" / "test-times.json"  # How long each test took last time, to give every part as much work.
 
 
+WITH_CARD = ("test_stopping_keeps_what_is_finished_and_the_next_job_runs", "test_a_worker_that_dies_is_started_again",
+             "test_worker_crash_is_reported_and_recovered", "test_cancel_and_pause")
+
+
 def main() -> int:
     args = sys.argv[1:]
     parts = min(10, max(2, (os.cpu_count() or 4) // 3))
@@ -33,7 +37,9 @@ def main() -> int:
         print(listed.stdout[-3000:], listed.stderr[-3000:])
         return 1
     gpu = [t for t in tests if "test_gpu" in t]
-    rest = [t for t in tests if t not in gpu]
+    # Stopping and replacing the worker is different while it prepares the card.
+    card = [t for t in tests if t.split("::")[-1] in WITH_CARD]
+    rest = [t for t in tests if t not in gpu and t not in card]
     try:
         took = json.loads(TIMES.read_text("utf-8"))
     except (OSError, ValueError):
@@ -43,7 +49,7 @@ def main() -> int:
         least = min(shares, key=lambda s: s[0][0])
         least[0][0] += took.get(t, 1.0) + 0.05
         least[1].append(t)
-    groups = [g for g in [gpu, *(s[1] for s in shares)] if g]
+    groups = [g for g in [gpu, card, *(s[1] for s in shares)] if g]
     began, running = time.time(), []
     folder = Path(tempfile.mkdtemp(prefix="cleanframe-tests-"))
     # AMD's libraries need ten seconds for the first use of the card, in each of many processes. Only the tests that are
@@ -56,7 +62,7 @@ def main() -> int:
         command = [*pytest, "--basetemp", str(folder / f"t{n}"), "-rs", "--durations=0", "--durations-min=0.1",
                    f"@{names}"]
         running.append((group, out, subprocess.Popen(command, cwd=ROOT, stdout=out,
-                                                     env=env if group is gpu else hidden,
+                                                     env=env if group is gpu or group is card else hidden,
                                                      stderr=subprocess.STDOUT)))
     bad = seen = skipped = 0
     slow = []

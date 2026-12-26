@@ -6,7 +6,7 @@ import json
 import logging
 
 from PySide6.QtCore import QObject, QSettings, Signal
-from PySide6.QtQml import QQmlPropertyMap
+from PySide6.QtQml import QJSValue, QQmlPropertyMap
 
 from .theme import C
 
@@ -71,6 +71,8 @@ class Prefs(QObject):
             self.set(name, DEFAULTS[name])
 
     def _from_qml(self, name: str, value) -> None:
+        if isinstance(value, QJSValue):  # Lists and objects made in QML.
+            value = value.toVariant()
         if name in DEFAULTS and value != self._values[name]:
             self._keep(name, value)
             self.changed.emit(name)

@@ -20,7 +20,7 @@ AI. **No person has used the new window on a physical screen yet.**
 
 | | Result |
 |---|---|
-| All automatic tests, `tools/test.py` | 340 passed, none skipped |
+| All automatic tests, `tools/test.py` | 350 passed, none skipped |
 | Whole project at 4K, 27 steps, ProPainter, STTN and LaMa on the RX 9070 XT, `tools/acceptance.py` | all passed, in a complete run from an empty data folder |
 | Every pixel of the drawn window, on the graphics card and with Windows' software renderer | as calculated; the old fault, put back on purpose, is noticed |
 | 1280 × 720 to 3840 × 2160 at 100, 125, 150, 175, 200 and 250 % | nothing overlaps or is out of reach; a brush of one pixel paints that pixel. Windows below 840 × 430 units were left out |
@@ -38,6 +38,8 @@ They are fixed, and each has a test now:
 - After switching to "Original", the masks came back only with the next frame.
 - Masks of areas that are not active at a frame were drawn on it.
 - The time left could say nine hours at the start of a five-minute job.
+- Which sections of the inspector are folded was not remembered. Found in the first real use.
+- A worker that ended while it prepared the graphics card was not replaced, and a forced stop took the next job with it.
 - An old picture stayed on screen after a result changed (in the prototype).
 
 ### Not tested

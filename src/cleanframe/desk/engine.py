@@ -68,12 +68,16 @@ class Engine(QObject):
         self._jobs: dict[int, Job] = {}
         self._buffer = b""
         self._closing = False
+        self._greeted = False  # Whether this worker has answered at all.
+        self._killed = False  # Whether CleanFrame ended it.
+        self._stopped: list[Job] = []  # Told that they were stopped when the next worker is there.
+        self._early = 0  # How many in a row ended by themselves before their graphics card was ready.
         self.hardware: dict = {}
         self.process: QProcess | None = None
         self._start()
 
     def _start(self) -> None:
-        self._buffer = b""
+        self._buffer, self._greeted, self._killed = b"", False, False
         process = QProcess(self)
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONUTF8", "1")
@@ -85,7 +89,7 @@ class Engine(QObject):
         process.errorOccurred.connect(self._error)
         self.process = process
         process.start(*worker_command())
-        self.request("hello", done=self._hello, event=self._hello,
+        self.request("hello", done=self._prepared, event=self._hello,
                      failed=lambda m, h: log.warning("Hardware check failed: %s %s", m, h))
 
     def _error(self, error) -> None:
@@ -102,7 +106,7 @@ class Engine(QObject):
 
     def stop(self) -> None:
         """End the worker, so that its files can be replaced. ``start`` begins a new one."""
-        self._jobs = {}
+        self._jobs, self._stopped = {}, []
         self.close()
         self.hardware = {}
 
@@ -118,9 +122,14 @@ class Engine(QObject):
 
     def _hello(self, reply: dict) -> None:
         """Comes twice if there is a graphics card: at once, and after its first use. That may show a problem."""
+        self._greeted = True
         if self.hardware != reply["hardware"]:
             self.hardware = reply["hardware"]
             self.ready.emit(self.hardware)
+
+    def _prepared(self, reply: dict) -> None:
+        self._early = 0
+        self._hello(reply)
 
     def request(self, op: str, *, done, failed, progress=None, cancelled=None, event=None, status=None,
                 **data) -> Job:
@@ -152,9 +161,9 @@ class Engine(QObject):
     def _force_stop(self, jobs: list[Job]) -> None:
         if any(j.id in self._jobs for j in jobs) and self.process:
             log.warning("The worker did not stop in time; restarting it")
-            for j in jobs:
-                if self._jobs.pop(j.id, None):
-                    j.cancelled()
+            # The next job may start as soon as they know, and must not be given to a worker that is about to end.
+            self._stopped = [j for j in jobs if self._jobs.pop(j.id, None)]
+            self._killed = True
             self.process.kill()
 
     def _write(self, message: dict) -> None:
@@ -187,14 +196,20 @@ class Engine(QObject):
         if self._closing:
             return
         jobs, self._jobs = list(self._jobs.values()), {}
+        stopped, self._stopped = self._stopped, []
         self.lost.emit()
-        crashed_at_start = any(j.op == "hello" for j in jobs)
-        if crashed_at_start:  # Do not loop if it can never start.
+        # The first use of a graphics card takes ten seconds. A worker that ends then has started before, so another one
+        # may do better. But do not loop if it can never start, or always ends at the card.
+        if not self._killed and any(j.op == "hello" for j in jobs):
+            self._early += 1
+        if not self._killed and (not self._greeted or self._early > 2):
             text = last_output() or f"It ended with code {self.process.exitCode()} and without a message."
             log.error("The worker ended while starting: %s", text)
             self.broken.emit(text)
         else:
             self._start()
+        for job in stopped:
+            job.cancelled()
         for job in jobs:
             job.failed("The processing engine stopped unexpectedly.",
                        "This can happen if the graphics driver resets or memory runs out. Finished work was kept, so "
