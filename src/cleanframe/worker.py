@@ -217,22 +217,25 @@ class Worker:
         from .project import Project
 
         project = Project.load(Path(message["project"]))
-        n = project.document.n_frames
+        start, stop = message.get("range") or (0, project.document.n_frames)
+        n = stop - start
         report.course = course = Course(report, export=n, check=n)
         project, info, index, job = self._job(message, report, project)
         compositor, extra = None, {}
         if message.get("clean", True):
-            done = job.run([(0, len(index))])
+            if any(p.area.start < stop and start < p.area.stop for p in job.found.active()):
+                done = job.run([(start, stop)])
+                extra = {"summary": asdict(done)}
+                log.info("Export needed %s", {k: v for k, v in asdict(done).items() if k != "log"})
             compositor = Compositor(job.found.pieces, strict=True)
-            extra = {"summary": asdict(done)}
-            log.info("Export needed %s", {k: v for k, v in asdict(done).items() if k != "log"})
 
         def tell(stage: str, fraction: float) -> None:
-            part = "export" if stage == "Exporting" else "check"
+            part = "check" if stage.startswith("Checking") else "export"
             course(part, stage, fraction, frames=[round(fraction * n), n] if part == "export" else None, area="",
                    layer="", at=None)
 
-        return {**extra, **asdict(export(info, index, compositor, Path(message["target"]), project.export, tell))}
+        return {**extra, **asdict(export(info, index, compositor, Path(message["target"]), project.export, tell,
+                                       (start, stop), replace=message.get("replace", True)))}
 
     def do_clear(self, message: dict, report) -> dict:
         """Delete results the user chose. With ``dry`` only say how much would be freed.

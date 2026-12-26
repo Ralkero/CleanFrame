@@ -13,6 +13,18 @@ def clock(seconds: float) -> str:
     return f"{h}:{m:02d}:{tail}" if h else f"{m}:{tail}"
 
 
+def read_time(text: str) -> float | None:
+    """Seconds from ``1:02:03.5``, ``2:03``, ``12.5`` or ``12.5s``. None if it is none of these."""
+    parts = text.strip().lower().removesuffix("s").strip().replace(",", ".").split(":")
+    try:
+        values = [float(p) for p in parts]
+    except ValueError:
+        return None
+    if not 1 <= len(values) <= 3 or any(v < 0 for v in values) or any(v != v or v > 1e7 for v in values):
+        return None
+    return sum(v * 60 ** n for n, v in enumerate(reversed(values)))
+
+
 def where(index: FrameIndex, spans: list[tuple[int, int]]) -> str:
     t = index.time
     shown = [f"{clock(t(a)).split('.')[0]}–{clock(t(b)).split('.')[0]}" if b - a > 1 else f"frame {a + 1}"

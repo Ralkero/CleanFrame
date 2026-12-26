@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 
+from ..desk.targets import said
 from ..desk.words import clock
 from ..project import MARKER_KINDS, Marker
 from .playback import full_clock
@@ -266,12 +267,13 @@ class Timeline(QObject):
 
     @Slot(str)
     def zoomTo(self, what: str) -> None:  # noqa: N802
-        """``area``, ``preview``, ``loop`` or ``frames``."""
+        """``area``, ``preview``, ``loop``, ``part`` or ``frames``."""
         if not self.frames():
             return
         layer = self.s.edit.document.layer
         preview = self.s.work.here() or (self.s.work.previews[-1] if self.s.work.previews else None)
         span = {"area": (layer.start, layer.stop), "preview": preview, "loop": self.s.loop,
+                "part": self.s.part or (0, self.frames()),
                 "frames": (max(0, self.s.play.position - 5), min(self.frames(), self.s.play.position + 6))}[what]
         if span is None:
             return self.s.say(f"There is no {'loop range' if what == 'loop' else 'preview'} yet.")
@@ -350,7 +352,7 @@ class Timeline(QObject):
         doc = self.s.edit.document
         places = {0, self.frames(), self.s.play.position, *(m.frame for m in doc.markers),
                   *(p for x in doc.layers for p in (x.start, x.stop)), *(p for r in self.s.work.previews for p in r),
-                  *(self.s.loop or ())} - set(besides)
+                  *(self.s.loop or ()), *(self.s.part or ())} - set(besides)
         x = self.x(frame)
         near = min(places, key=lambda p: abs(self.x(p) - x), default=None)
         if near is not None and abs(self.x(near) - x) <= NEAR:
@@ -359,7 +361,8 @@ class Timeline(QObject):
         return frame
 
     def hit(self, x: float, y: float) -> dict:
-        """What is under the mouse: ``ruler``, ``marker``, ``loop``, ``film`` or ``area``, with its part."""
+        """What is under the mouse: ``ruler``, ``marker``, ``loop``, ``part`` of the export, ``film`` or
+        ``area``, with its part."""
         lanes, doc = self.lanes(), self.s.edit.document
         if doc is None or not self.frames():
             return {"kind": ""}
@@ -373,6 +376,11 @@ class Timeline(QObject):
                     "body" if a < x < b else ""
                 if part:
                     return {"kind": "loop", "part": part}
+            if self.s.part and y < lanes.ruler:
+                near = min((abs(x - self.x(f) - side), part) for f, part, side in
+                           ((self.s.part[0], "start", -3), (self.s.part[1], "stop", 3)))
+                if near[0] <= NEAR:
+                    return {"kind": "part", "part": near[1]}
             return {"kind": "ruler"}
         if y >= lanes.tracks:
             row = int((y - lanes.tracks + self.rows_up) // lanes.row)
@@ -405,9 +413,10 @@ class Timeline(QObject):
             marker = next(m for m in self.s.edit.document.markers if m.id == hit["id"])
             self.drag = {"what": "marker", "id": marker.id, "x": x, "moved": False}
             self.s.play.seek(marker.frame)
-        elif hit["kind"] == "loop":
-            self.drag = {"what": f"loop {hit['part']}", "was": self.s.loop, "from": self.edge_at(x), "moved": False,
-                         "x": x}
+        elif hit["kind"] in ("loop", "part"):
+            self.drag = {"what": f"{hit['kind']} {hit['part']}",
+                         "was": self.s.loop if hit["kind"] == "loop" else self.s.part,
+                         "from": self.edge_at(x), "moved": False, "x": x}
         else:
             doc = self.s.edit.document
             self.s.edit.select(hit["index"])
@@ -447,6 +456,9 @@ class Timeline(QObject):
             self._drag_marker(d, self.snap(self.frame_at(x), free, (self._marker(d["id"]).frame,)))
         elif what.startswith("loop"):
             self.set_loop(self._pulled(d, x, free, what[5:]))
+            d["moved"] = True
+        elif what.startswith("part"):
+            self.set_part(self._pulled(d, x, free, what[5:]))
             d["moved"] = True
         else:
             doc = self.s.edit.document
@@ -491,6 +503,10 @@ class Timeline(QObject):
                 self.s.play.seek(self.frame_at(x))
         elif d and d["what"].startswith("loop") and not d["moved"]:
             self.s.play.seek(self.frame_at(x))
+        elif d and d["what"].startswith("part"):
+            if d["moved"]:
+                self.s.touch()
+                self.s.play.restart()
         elif d and (d["what"] == "new loop" or d["what"].startswith("loop")):
             self.s.touch()
             self.s.play.restart()
@@ -506,6 +522,8 @@ class Timeline(QObject):
             self.zoomTo("area")
         elif kind["kind"] == "loop":
             self.zoomTo("loop")
+        elif kind["kind"] == "part":
+            self.zoomTo("part")
         elif kind["kind"] == "marker":
             self.s.markerWanted.emit(kind["id"])
 
@@ -514,7 +532,7 @@ class Timeline(QObject):
         hit = self.hit(x, y)
         if self.drag and self.drag["what"] == "pan":
             return "closed hand"
-        if hit["kind"] in ("area", "loop") and not hit.get("locked"):
+        if hit["kind"] in ("area", "loop", "part") and not hit.get("locked"):
             if hit["part"] in ("start", "stop"):
                 return "horizontal"
             layer = self.s.edit.document.layers[hit["index"]] if hit["kind"] == "area" else None
@@ -685,6 +703,55 @@ class Timeline(QObject):
         self.s.touch()
         self.s.play.restart()
 
+    # -- what an export contains
+    def set_part(self, part: tuple[int, int] | None) -> None:
+        """None, or everything, is the whole video."""
+        if part:
+            a = min(max(0, part[0]), self.frames() - 1)
+            part = a, min(max(a + 1, part[1]), self.frames())
+            part = None if part == (0, self.frames()) else part
+        if part != self.s.part:
+            self.s.part = part
+            self.canvas_changed.emit()
+            self.markersChanged.emit()
+
+    def between_markers(self, at: int | None = None) -> tuple[int, int] | None:
+        """From the last marker at or before the playhead to the next one after it."""
+        doc, at = self.s.edit.document, self.s.play.position if at is None else at
+        frames = [m.frame for m in doc.markers] if doc else []
+        before, after = [f for f in frames if f <= at], [f for f in frames if f > at]
+        return (max(before), min(after)) if before and after else None
+
+    @Slot(str)
+    def partHere(self, what: str) -> None:  # noqa: N802
+        """Set the export range from ``start`` or ``stop`` at the playhead, ``area``, ``preview``, ``loop``,
+        ``markers``, or ``off`` for the whole video."""
+        doc, here, n = self.s.edit.document, self.s.play.position, self.frames()
+        if doc is None:
+            return
+        old = self.s.part or (0, n)
+        new = {"off": lambda: (0, n), "start": lambda: (here, old[1] if old[1] > here else n),
+               "stop": lambda: (old[0] if old[0] <= here else 0, here + 1),
+               "area": lambda: (doc.layer.start, doc.layer.stop), "preview": self.s.work.here,
+               "loop": lambda: self.s.loop, "markers": self.between_markers}[what]()
+        if new is None:
+            return self.s.say({"preview": "Move the playhead into a preview first.",
+                               "loop": "There is no loop range yet.",
+                               "markers": "Move the playhead between two markers first."}[what])
+        self.set_part(new)
+        self.s.touch()
+        self.s.play.restart()
+        if self.s.part:
+            self.s.say(f"An export now contains only {self._part_text()}.", action="part.off",
+                       button="Entire video")
+        else:
+            self.s.say("An export contains the entire video.")
+
+    def _part_text(self) -> str:
+        part = self.s.part
+        return "" if not part or not self.frames() else said(float(self.times[part[0]]), float(self.times[part[1]]),
+                                                             part[1] - part[0])
+
     @Slot()
     def toggleTracks(self) -> None:  # noqa: N802
         self.collapsed = not self.collapsed
@@ -731,6 +798,7 @@ class Timeline(QObject):
     loopText = Property(str, lambda s: "" if not s.s.loop else  # noqa: N815
                         f"{clock(float(s.times[s.s.loop[0]]))} to {clock(float(s.times[s.s.loop[1]]))}",
                         notify=markersChanged)
+    partText = Property(str, _part_text, notify=markersChanged)  # noqa: N815
     hoverOn = Property(bool, hover_shown, notify=hovered)  # noqa: N815
     hoverX = Property(float, lambda s: s.hover_x if s.hover_x is not None else -1.0, notify=hovered)  # noqa: N815
     hoverFrame = Property(int, hover_frame, notify=hovered)  # noqa: N815

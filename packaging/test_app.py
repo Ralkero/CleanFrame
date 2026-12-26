@@ -562,7 +562,10 @@ class Tests:
     def uninstall(self, world: World, place: Path, *options) -> None:
         program = next(place.glob("unins*.exe"))
         subprocess.run([str(program), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", *options], timeout=300,
-                       env={**os.environ, "USERPROFILE": str(world.profile)}, check=True)
+                       # This program's own folders must not reach it, or it would delete those instead.
+                       env={**{k: v for k, v in os.environ.items() if not k.startswith("CLEANFRAME_")},
+                            **{k: v for k, v in world.env.items() if k.startswith("CLEANFRAME_")},
+                            "USERPROFILE": str(world.profile)}, check=True)
         until(lambda: not place.exists() and self.registered() is None, 60, "the uninstaller")
 
     def test_installer(self) -> None:

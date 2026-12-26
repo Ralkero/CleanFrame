@@ -110,5 +110,19 @@ Rectangle {
         CmdButton { command: "settings" }
         Item { width: 2 }
         TextButton { command: "export"; text: "Export"; primary: true }
+        IconButton {
+            objectName: "export more"
+            glyph: "chevron-down"; glyphSize: 13; implicitWidth: 18; label: studio.strip.partText ? "Only " + studio.strip.partText + " is exported" : "What an export contains"
+            tint: studio.strip.partText ? Theme.c.range : Theme.c.text2
+            enabled: studio.media.open
+            onClicked: exportMenu.popup(this, width - exportMenu.width, height + 3)
+            Choices {
+                id: exportMenu
+                CmdChoice { command: "export" }
+                PartMenu {}
+                Gap {}
+                CmdChoice { command: "export.reveal" }
+            }
+        }
     }
 }

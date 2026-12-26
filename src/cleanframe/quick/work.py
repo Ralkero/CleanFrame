@@ -228,8 +228,8 @@ class Work(QObject):
 
     @Slot(str, bool, bool)
     def start(self, what: str, one: bool = False, force: bool = False) -> None:
-        """``clip`` around the playhead, ``frame``, ``loop`` range, ``area`` for its whole time, ``previews`` that exist
-        already, or ``rest`` of the video. ``one`` means only the selected area."""
+        """``clip`` around the playhead, ``frame``, ``loop`` range, ``part`` that is exported, ``area`` for its whole
+        time, ``previews`` that exist already, or ``rest`` of the video. ``one`` means only the selected area."""
         layers = self._layers(one) if self.s.info else []
         if not layers or not self.ready_for(layers):
             return
@@ -241,6 +241,8 @@ class Work(QObject):
             if not self.s.loop:
                 return self.s.say("Drag with Shift in the ruler to choose a range first.")
             ranges = [self.s.loop]
+        elif what == "part":
+            ranges = [self.s.part or (0, len(index))]
         elif what == "area":
             ranges = [(self.s.edit.document.layer.start, self.s.edit.document.layer.stop)]
         elif what == "rest":
@@ -286,13 +288,20 @@ class Work(QObject):
         if task.state == WAITING and q.running():
             self.s.say(f"Added to the queue: {task.title}", action="queue", button="Show")
 
-    def export(self, target: str, settings: ExportSettings, clean: bool) -> None:
+    def export(self, target: str, settings: ExportSettings, clean: bool, span: tuple[int, int] | None = None,
+               replace: bool = False) -> None:
+        """``span``: only these frames. ``replace``: the user agreed to replace a file that is there."""
         self.exports, self.s.dirty = settings, True
         project = self.s.project()
-        n = len(self.s.index)
+        t = self.s.index.time
+        only = f", {clock(t(span[0]))} – {clock(t(span[1]))}" if span else ""
         self.queue.tasks = [t for t in self.queue.tasks if not (t.state in OVER and t.target == target)]
-        self._add(Task("export", f"Export “{Path(target).name}”", project.id, Path(self.s.info.path).name,
-                       ranges=[(0, n)], target=target, clean=clean))
+        self._add(Task("export", f"Export “{Path(target).name}”{only}", project.id, Path(self.s.info.path).name,
+                       ranges=[span or (0, len(self.s.index))], target=target, clean=clean, replace=replace))
+
+    def targets(self) -> list[str]:
+        """Where exports that are not done yet will be saved."""
+        return [t.target for t in self.queue.tasks if t.kind == "export" and t.state not in OVER]
 
     # -- what comes back
     def _news(self, task: Task, message: dict) -> None:

@@ -18,7 +18,7 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication
 from .. import __version__, about, paths, updates
 from ..backends.registry import BACKENDS
 from ..components import runtimes
-from ..desk import opening, previews
+from ..desk import opening, previews, targets
 from ..desk.engine import Engine
 from ..desk.loading import Loader
 from ..desk.opening import Opened
@@ -87,6 +87,7 @@ class Studio(QObject):
         self.shown: Shown | None = None
         self._undrawn = False  # Whether ``shown`` still has to reach the screen.
         self.loop: tuple[int, int] | None = None
+        self.part: tuple[int, int] | None = None  # What an export contains, if not the whole video.
         self.session: Session | None = None
         self.project_id, self.project_path = "", None
         self._opened_format, self._extra, self._dirty = 0, {}, False
@@ -260,6 +261,7 @@ class Studio(QObject):
         self._opened_format = project.opened_format if project else 0
         self._extra = project.extra if project else {}
         self.loop = project.loop if project else None
+        self.part = project.export_range if project else None
         if project and not got.recovered:
             self.project_id = opening.tell_copies_apart(self.project_id, path)
         self.session = Session(self.project_id, got.info.path, self.project_path)
@@ -300,7 +302,7 @@ class Studio(QObject):
             return
         self._remember()
         self.play.halt()
-        self.info = self.index = self.shown = self.loop = None
+        self.info = self.index = self.shown = self.loop = self.part = None
         self._dirty, self.project_path = False, None
         self.player.set_compositor(None)
         self.player.unload()
@@ -356,7 +358,7 @@ class Studio(QObject):
         out = Project(self.info.identity(), (self.info.width, self.info.height), doc, d.refine,
                       ProcessSettings(backend=d.backend, context=d.context, window=d.window, **self.limits),
                       self.work.exports or ExportSettings(), id=self.project_id, previews=list(self.work.previews),
-                      markers=list(doc.markers), loop=self.loop, extra=self._extra)
+                      markers=list(doc.markers), loop=self.loop, export_range=self.part, extra=self._extra)
         out.opened_format = self._opened_format or out.opened_format
         return out
 
@@ -604,6 +606,24 @@ class Studio(QObject):
         if frame is None:
             return self.say("Type a time such as 1:23.5, or a frame such as f120.")
         return self.play.seek(frame)
+
+    @Slot(str, result=str)
+    def badName(self, pattern: str) -> str:  # noqa: N802
+        return targets.wrong(pattern)
+
+    @Slot(str, result=str)
+    def sampleName(self, pattern: str) -> str:  # noqa: N802
+        name = Path(self.info.path).stem if self.info else "Holiday"
+        return targets.fill(pattern, name=name, project=self.project_path.stem if self.project_path else name,
+                            range=targets.range_name(83, 93.5), height="1080p", codec="hevc", quality="high") + ".mp4"
+
+    nameFields = Property(str, lambda _s: ", ".join(f"{{{f}}}" for f in targets.FIELDS), constant=True)  # noqa: N815
+
+    def watch_part(self) -> None:
+        """Play what an export would contain, again and again."""
+        self.play.seek(self.part[0])
+        self.play.setLoop("part")
+        self.play.play()
 
     def next_view(self) -> None:
         order = ("cleaned", "original", "split")

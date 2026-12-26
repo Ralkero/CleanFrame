@@ -20,6 +20,8 @@ log = logging.getLogger(__name__)
 JUMP = 0.02  # Seconds. Times in files are rounded, some to whole milliseconds. Only more than this is a real gap.
 LEAD = (0.25, 2.0, 15.0)  # Seconds to begin before the place that is looked for. Some codecs need a run-up.
 PIECE = 4800  # The longest silence handed out in one go.
+KINDS = {"u8": np.uint8, "s16": np.int16, "s32": np.int32, "s64": np.int64, "flt": np.float32, "dbl": np.float64,
+         "fltp": np.float32}
 SPEEDS = (0.5, 2.0)  # Between these, ``atempo`` changes the speed and keeps the pitch.
 
 
@@ -34,14 +36,19 @@ def limit(samples: np.ndarray) -> np.ndarray:
 
 
 class SoundReader:
-    """One track as stereo at ``rate``, or with ``channels=0`` as it is in the file. Belongs to one thread."""
+    """One track as stereo at ``rate``. Or with ``channels=0`` exactly as it is in the file, sample by sample, with the
+    names of its format and channels in ``form`` and ``layout_name``. Belongs to one thread."""
 
     def __init__(self, info: MediaInfo, index: FrameIndex, track: int, rate: int = 0, channels: int = 2) -> None:
         self.container = open_input(info.path)
         self._only(track)
         self.origin = float(int(index.pts[0]) * Fraction(index.time_base))
         self.rate = rate or self.stream.codec_context.sample_rate or 48000
-        self.layout = "stereo" if channels == 2 else "mono" if channels == 1 else ""
+        ctx = self.stream.codec_context
+        self.exact = channels == 0
+        self.layout_name = "stereo" if channels == 2 else "mono" if channels == 1 else ctx.layout.name
+        self.form = av.AudioFormat(ctx.format.name).packed.name if self.exact else "fltp"
+        self.wide = ctx.layout.nb_channels if self.exact else channels
         self.damaged = 0  # Packets that could not be decoded.
 
     def _only(self, track: int) -> None:
@@ -99,7 +106,7 @@ class SoundReader:
                         yield place, self._array(made)
                         place += made.samples
                 shape, due, place = kind, seconds, round(seconds * self.rate)
-                tool = av.AudioResampler("fltp", self.layout or frame.layout.name, self.rate)
+                tool = av.AudioResampler(self.form, self.layout_name, self.rate)
             due += frame.samples / frame.sample_rate
             frame.pts = None  # The resampler only has to count. Rounded times would make it insert or drop samples.
             for made in tool.resample(frame):
@@ -111,19 +118,21 @@ class SoundReader:
                 yield place, self._array(made)
                 place += made.samples
 
-    @staticmethod
-    def _array(frame: av.AudioFrame) -> np.ndarray:
+    def _array(self, frame: av.AudioFrame) -> np.ndarray:
+        if self.exact:
+            return frame.to_ndarray().reshape(-1, self.wide)
         return limit(np.nan_to_num(frame.to_ndarray().T.astype(np.float32, copy=False)))
 
     def read(self, start: int, stop: int) -> Iterator[np.ndarray]:
         """All positions from ``start`` to ``stop`` without a gap, in pieces of any length."""
-        at, wide = start, 2 if self.layout == "stereo" else 1 if self.layout else self.stream.channels
+        at = start
+        silence = np.full((PIECE, self.wide), 128 if self.form == "u8" else 0, KINDS[self.form])
         for place, samples in self.segments(start / self.rate):
             if place + len(samples) <= at:
                 continue
             while at < min(place, stop):
                 n = min(PIECE, min(place, stop) - at)
-                yield np.zeros((n, wide), np.float32)
+                yield silence[:n]
                 at += n
             if at >= stop:
                 return
@@ -134,7 +143,7 @@ class SoundReader:
                 return
         while at < stop:
             n = min(PIECE, stop - at)
-            yield np.zeros((n, wide), np.float32)
+            yield silence[:n]
             at += n
 
 

@@ -82,6 +82,7 @@ Rectangle {
                     CmdChoice { command: "loop.preview" }
                     CmdChoice { command: "loop.area" }
                     CmdChoice { command: "loop.custom"; title: "Repeat the loop range" + (line.loopText ? ", " + line.loopText : "") }
+                    CmdChoice { command: "loop.part" }
                     CmdChoice { command: "loop.video" }
                     Gap {}
                     CmdChoice { command: "range.start" }
@@ -153,7 +154,7 @@ Rectangle {
             width: body.head; height: parent.height - 9
             clip: true
             component Label: Words { x: Theme.pad; width: body.head - x - 6; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2 }
-            Label { y: 0; height: lanes.ruler; text: studio.media.rate }
+            Label { y: 0; height: lanes.ruler; text: line.partText ? "Export range" : studio.media.rate; color: line.partText ? Theme.c.range : Theme.c.text2 }
             Label { y: lanes.ruler; height: lanes.flags; text: line.loopText ? "Loop " + line.loopText : line.markers.length ? "Markers" : ""; color: line.loopText && studio.likes.loop === "custom" ? Theme.c.accent : Theme.c.text2 }
             Label { visible: lanes.high > 14; y: lanes.film; height: Math.min(20, lanes.high); text: "Video" }
             Label { visible: lanes.high > 44; y: lanes.film + lanes.high - 20; height: 18; text: studio.jobs.coverage.short; color: Theme.c.text3 }
@@ -327,6 +328,7 @@ Rectangle {
         CmdChoice { command: "range.start" }
         CmdChoice { command: "range.stop" }
         CmdChoice { command: "range.off" }
+        PartMenu {}
         Gap {}
         CmdChoice { command: "preview" }
         CmdChoice { command: "preview.loop" }

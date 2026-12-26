@@ -75,6 +75,7 @@ class Project:
     opened_format: int = FORMAT
     markers: list[Marker] = field(default_factory=list)
     loop: tuple[int, int] | None = None  # What playback repeats, if the user chose a range.
+    export_range: tuple[int, int] | None = None  # The frames to export, if not all: [first, after the last).
     extra: dict = field(default_factory=dict)  # Entries this version does not know. They are written back unchanged.
 
     def format(self) -> int:
@@ -120,6 +121,8 @@ class Project:
         if new >= 3:
             data["markers"] = [asdict(m) for m in self.markers]
             data["loop"] = list(self.loop) if self.loop else None
+        if self.export_range:  # Older versions do not know it, and then export everything.
+            data["export_range"] = list(self.export_range)
         partial = path.with_name(path.name + ".part")
         with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("project.json", json.dumps(data, indent=1))
@@ -159,22 +162,24 @@ class Project:
                     doc.add_layer(record=False)
                 doc.current = min(max(0, data.get("current", 0)), len(doc.layers) - 1)
                 markers = [_known(Marker, m) for m in data.get("markers") or [] if 0 <= m["frame"] < doc.n_frames]
-                loop = tuple(int(v) for v in data["loop"]) if data.get("loop") else None
+                loop, part = (tuple(int(v) for v in data[k]) if data.get(k) else None for k in ("loop", "export_range"))
                 if loop and not 0 <= loop[0] < loop[1] <= doc.n_frames:
                     loop = None
+                if part and not 0 <= part[0] < part[1] <= doc.n_frames:
+                    part = None
         except (OSError, KeyError, ValueError, TypeError, zipfile.BadZipFile, zlib.error) as exc:
             raise CleanFrameError(f"“{Path(path).name}” is not a readable CleanFrame project.",
                                   f"Details: {exc}") from exc
         project = cls(data["source"], (doc.width, doc.height), doc, _known(RefineSettings, data["refine"]),
                       _known(ProcessSettings, data["process"]), _known(ExportSettings, data["export"]), data["id"],
-                      [tuple(r) for r in data["previews"]], opened, markers, loop,
+                      [tuple(r) for r in data["previews"]], opened, markers, loop, part,
                       {k: v for k, v in data.items() if k not in KNOWN})
         doc.defaults = project.defaults()
         return project
 
 
 KNOWN = {"format", "id", "app_version", "source", "width", "height", "frames", "refine", "process", "export", "current",
-         "previews", "layers", "markers", "loop"}
+         "previews", "layers", "markers", "loop", "export_range"}
 
 
 def _known(kind, values: dict):

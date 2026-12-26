@@ -169,23 +169,44 @@ class Dialogs:
         self._export(painted)
 
     def _export(self, painted: bool) -> None:
-        from ..ui.dialogs import ExportDialog
+        from ..ui.dialogs import ExportDialog, Options
 
-        s, extra = self.s, ""
-        now = s.work.coverage
-        if painted and now["need"] > now["have"]:
-            extra = (f"{now['need'] - now['have']:,} frames are not finished yet. They are made first, as part of the "
-                     "export. Finished ones are reused.")
+        s = self.s
         s.play.halt()
-        dialog = ExportDialog(None, s.info, s.index, s.encoders, painted, s.store.value("export_folder", ""), extra)
+        layer, work, between = s.edit.document.layer, s.work, s.line.between_markers()
+        here = work.here() or work.preview
+        spans = [("Current preview", here, "" if here else "none yet"),
+                 ("Loop range", s.loop, "" if s.loop else "none yet"),
+                 (f"Time of “{layer.name}”", (layer.start, layer.stop), ""),
+                 ("Between the markers around the playhead", between, "" if between else "none")]
+        if s.part:
+            spans.insert(0, ("Export range", s.part, ""))
+        folders = [f for f in s.prefs.get("export_folders") if Path(f).is_dir()]
+        dialog = ExportDialog(None, s.info, s.index, s.encoders, painted, s.store.value("export_folder", ""), Options(
+            spans, s.part, s.play.position, self._unfinished, s.prefs.get("export_name"),
+            s.project_path.stem if s.project_path else "", s.prefs.get("export_last"), folders, work.targets()))
         with self.quiet():
             if not self.run(dialog):
                 return
             target, settings, clean = dialog.result_settings()
+        if dialog.span != s.part:
+            s.line.set_part(dialog.span)
+            s.touch()
+        s.prefs.set("export_last", dialog.remember())
+        folder = str(Path(target).parent)
+        s.prefs.set("export_folders", [folder, *(f for f in s.prefs.get("export_folders") if f != folder)][:8])
         if clean and not s.work.ready_for(s.edit.document.used_layers()):
             return
         s.store.setValue("export_folder", str(Path(target).parent))
-        s.work.export(target, settings, clean)
+        s.work.export(target, settings, clean, dialog.span, dialog.replace)
+
+    def _unfinished(self, a: int, b: int) -> str:
+        flags = self.s.work.found.overall
+        if flags is None:
+            return ""
+        left = int(((flags[a:b] > 0) & (flags[a:b] < 3)).sum())
+        return (f"{left:,} frames are not finished yet. They are made first, as part of the export. Finished ones are "
+                "used as they are.") if left else "Everything in it is finished, so only the file has to be written."
 
     # -- the app
     def _busy(self) -> bool:

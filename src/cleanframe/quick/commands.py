@@ -250,6 +250,7 @@ class Commands(QObject):
             why=lambda: silent() or ("" if len(s.info.audio) > 1 else "This video has only one sound track"))
         for how, title in (("off", "No repeat, play on"), ("preview", "Repeat the preview"),
                            ("area", "Repeat the selected area"), ("custom", "Repeat the loop range"),
+                           ("part", "Repeat the export range"),
                            ("video", "Repeat the whole video")):
             add(f"loop.{how}", title, g, lambda h=how: play.setLoop(h),
                 icon="repeat" if how != "off" else "arrow-right", on=lambda h=how: prefs.get("loop") == h)
@@ -293,6 +294,31 @@ class Commands(QObject):
             why=no_preview)
         add("range.off", "Remove the loop range", g, lambda: line.loopHere("off"), icon="x",
             why=lambda: "" if s.loop else "There is no loop range")
+
+        g = "Export range"
+        whole = lambda: "" if s.part else "The entire video is exported already"  # noqa: E731
+        words = "export in out point cut trim part selection"
+        add("part.start", "Export range starts here", g, lambda: line.partHere("start"), "Alt+[",
+            icon="arrow-right-from-line", words=words)
+        add("part.stop", "Export range ends here", g, lambda: line.partHere("stop"), "Alt+]",
+            icon="arrow-right-to-line", words=words)
+        add("part.area", "Export range from the selected area", g, lambda: line.partHere("area"), icon="scissors",
+            words=words)
+        add("part.preview", "Export range from this preview", g, lambda: line.partHere("preview"), icon="scissors",
+            why=no_preview, words=words)
+        add("part.loop", "Export range from the loop range", g, lambda: line.partHere("loop"), icon="scissors",
+            why=lambda: "" if s.loop else "There is no loop range yet", words=words)
+        add("part.markers", "Export range between the markers here", g, lambda: line.partHere("markers"),
+            icon="scissors", words=words,
+            why=lambda: no_marker() or ("" if line.between_markers() else
+                                        "Move the playhead between two markers first"))
+        add("part.off", "Export the entire video", g, lambda: line.partHere("off"), icon="rotate-ccw", why=whole,
+            words="reset remove export range")
+        add("part.watch", "Play the export range", g, s.watch_part, icon="play", why=whole)
+        add("part.make", "Preview the export range", g, lambda: work.start("part"), icon="sparkles",
+            why=lambda: work.why_not() or whole(), words="render clean export range")
+        add("line.part", "Zoom timeline to the export range", g, lambda: line.zoomTo("part"), icon="scan-search",
+            why=whole)
 
         g = "View"
         for mode, title, icon, key in (

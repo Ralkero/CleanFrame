@@ -5,23 +5,11 @@ from __future__ import annotations
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from ..desk import previews
-from ..desk.words import clock
+from ..desk.words import clock, read_time
 
 SPEEDS = (0.1, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 4.0)
 LOOPS = {"off": "No repeat", "preview": "Repeat the preview", "area": "Repeat the selected area",
-         "custom": "Repeat the loop range", "video": "Repeat the whole video"}
-
-
-def read_time(text: str) -> float | None:
-    """Seconds from ``1:02:03.5``, ``2:03``, ``12.5`` or ``12.5s``. None if it is none of these."""
-    parts = text.strip().lower().removesuffix("s").strip().replace(",", ".").split(":")
-    try:
-        values = [float(p) for p in parts]
-    except ValueError:
-        return None
-    if not 1 <= len(values) <= 3 or any(v < 0 for v in values) or any(v != v or v > 1e7 for v in values):
-        return None
-    return sum(v * 60 ** n for n, v in enumerate(reversed(values)))
+         "custom": "Repeat the loop range", "part": "Repeat the export range", "video": "Repeat the whole video"}
 
 
 class Playback(QObject):
@@ -113,6 +101,8 @@ class Playback(QObject):
                 return self.s.edit.document.layer.start, self.s.edit.document.layer.stop
             case "custom":
                 return self.s.loop
+            case "part":
+                return self.s.part or (0, n)
             case "video":
                 return 0, n
         return None

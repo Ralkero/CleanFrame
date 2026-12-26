@@ -26,6 +26,8 @@ DEFAULTS = {
     "legend": True, "presets": [],
     # Magnifier
     "lens_zoom": 4.0, "lens_docked": False, "lens_grid": True,
+    # Exports. ``export_last`` are the choices of the last one.
+    "export_name": "{name} - cleaned{range}", "export_last": {}, "export_folders": [],
     # Files
     "history": True, "reopen": False,
     # Layout

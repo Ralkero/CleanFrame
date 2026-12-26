@@ -85,4 +85,6 @@ def exported(reply: dict, clock) -> str:
     if summary.get("frames_reused"):
         detail += (f"\n{summary['frames_reused']:,} repaired frames were already finished and "
                    f"{summary['frames_rendered']:,} were rendered.")
+    if "again" in (sound := reply.get("sound", "")):  # Everything else is as it should be, so no need to say it.
+        detail += f"\n{sound}"
     return detail + ("\n\n" + "\n".join(reply["notes"]) if reply["notes"] else "")

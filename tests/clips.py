@@ -43,7 +43,8 @@ def film(path: Path, *, fps=25, frames: int = 100, tracks=(), size=(64, 48), tim
          codec: str = "libx264", flashes=(), gop: int = 12, subtitles=(), chapters=(), vcodec_options=None) -> Path:
     """``tracks``: dictionaries with ``samples`` (channels by samples), ``rate``, ``codec``, and optionally ``delay``
     in seconds, ``language``, ``title`` and ``holes`` as ranges of seconds that are left out. ``times``: when each
-    picture is shown, for an uneven film."""
+    picture is shown, for an uneven film. ``subtitles``: for each track a list of (from, to, text) for text, or of
+    (moment, shown) for Blu-ray pictures. ``chapters``: (from, to, name)."""
     fps = Fraction(fps).limit_denominator(1001)
     base = Fraction(1, 90000)
     when = [Fraction(n) / fps for n in range(frames)] if times is None else [Fraction(t).limit_denominator(90000)
@@ -54,7 +55,10 @@ def film(path: Path, *, fps=25, frames: int = 100, tracks=(), size=(64, 48), tim
                                                      **(vcodec_options or {})})
         v.width, v.height, v.pix_fmt = *size, "yuv420p"
         v.time_base = v.codec_context.time_base = base
-        sound = []
+        sound, words = [], []
+        for n, lines in enumerate(subtitles):
+            words.append(av.open(str(_text(path.with_suffix(f".{n}.srt"), lines) if len(lines[0]) == 3
+                                     else _pictures(path.with_suffix(f".{n}.sup"), lines))))
         for t in tracks:
             a = out.add_stream(t["codec"], rate=t["rate"], layout=LAYOUTS[len(t["samples"])])
             if "options" in t:
@@ -64,6 +68,14 @@ def film(path: Path, *, fps=25, frames: int = 100, tracks=(), size=(64, 48), tim
                     a.metadata[key] = t[key]
             sound.append((t, a))
         packets = []
+        for file in words:
+            s = out.add_stream_from_template(file.streams[0])
+            for p in file.demux():
+                if p.size:
+                    p.stream = s
+                    late = round(Fraction(start).limit_denominator(1000) / p.time_base)
+                    p.pts, p.dts = p.pts + late, p.pts + late
+                    packets.append(p)
         for i in range(len(when)):
             picture = np.full((size[1], size[0], 3), 235 if i in lit else 20 + i * 7 % 60, np.uint8)
             picture[: size[1] // 4, : size[0] // 2] = (i * 37 % 256, i * 11 % 256, i % 256)
@@ -92,6 +104,29 @@ def film(path: Path, *, fps=25, frames: int = 100, tracks=(), size=(64, 48), tim
             out.set_chapters([{"id": n, "start": round(a * 1000), "end": round(b * 1000),
                                "time_base": Fraction(1, 1000), "metadata": {"title": name}}
                               for n, (a, b, name) in enumerate(chapters)])
+    return path
+
+
+def _text(path: Path, lines) -> Path:
+    def stamp(t: float) -> str:
+        ms = round(t * 1000)
+        return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+
+    path.write_text("".join(f"{n}\n{stamp(a)} --> {stamp(b)}\n{text}\n\n" for n, (a, b, text) in enumerate(lines, 1)),
+                    "utf-8")
+    return path
+
+
+def _pictures(path: Path, moments) -> Path:
+    """Blu-ray subtitles with nothing in them but whether something is shown."""
+    out = b""
+    for n, (at, visible) in enumerate(moments):
+        head = (1920).to_bytes(2, "big") + (1080).to_bytes(2, "big") + b"\x10" + n.to_bytes(2, "big") + \
+            (b"\x80" if visible else b"\x00") + b"\x00\x00" + (b"\x01" + bytes(8) if visible else b"\x00")
+        for kind, data in ((0x16, head), (0x80, b"")):
+            stamp = round(at * 90000).to_bytes(4, "big")
+            out += b"PG" + stamp + stamp + bytes([kind]) + len(data).to_bytes(2, "big") + data
+    path.write_bytes(out)
     return path
 
 

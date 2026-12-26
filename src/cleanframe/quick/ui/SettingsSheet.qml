@@ -45,6 +45,13 @@ Sheet {
                 Check { text: "Snap to the playhead, markers and edges"; tip: "Hold Alt while dragging to leave it out once"; on: l.snap; onFlipped: on => l.snap = on }
                 Check { text: "Follow the playhead"; on: l.follow; onFlipped: on => l.follow = on }
                 Check { text: "Keep the playhead in the middle"; on: l.centered; onFlipped: on => l.centered = on }
+                Part { text: "Exports" }
+                RowLayout {
+                    Words { text: "Names"; Layout.preferredWidth: 90 }
+                    Entry { id: names; objectName: "export name"; Layout.fillWidth: true; implicitHeight: Theme.control; label: "Pattern for the names of exports"; text: l.export_name; maximumLength: 200
+                        onEditingFinished: { if (!studio.badName(text)) l.export_name = text; else text = Qt.binding(() => l.export_name) } }
+                }
+                About { text: studio.badName(names.text) || "For example “" + studio.sampleName(names.text) + "”. Possible: " + studio.nameFields }
                 Part { text: "Colours of the masks" }
                 About { text: "Only how masks look on screen. This never changes a result." }
                 Repeater {

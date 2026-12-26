@@ -98,6 +98,7 @@ class Task:
     force: bool = False
     target: str = ""
     clean: bool = True
+    replace: bool = False  # Whether the user agreed to replace a file that already has the name.
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
     state: str = WAITING
     stage: str = ""
@@ -285,7 +286,8 @@ class Queue(QObject):
         calls = {"done": mine(self._done), "failed": mine(self._failed), "status": mine(self._status),
                  "cancelled": mine(self._stopped), "event": mine(self._event)}
         if task.kind == "export":
-            self.engine.request("export", project=str(task.file), target=task.target, clean=task.clean, **calls)
+            self.engine.request("export", project=str(task.file), target=task.target, clean=task.clean,
+                                range=task.ranges[0] if task.ranges else None, replace=task.replace, **calls)
         else:
             self.engine.request("reconstruct", project=str(task.file), ranges=task.ranges, areas=task.areas,
                                 force=task.force, quick=task.quick, **calls)

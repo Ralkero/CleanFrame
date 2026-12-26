@@ -45,10 +45,13 @@ class Compositor:
         self.pieces = [p for p in pieces if p.area.enabled and (strict or p.area.visible)]
         self.strict, self.on_damage = strict, on_damage
 
-    def first_gap(self) -> int | None:
+    def first_gap(self, start: int = 0, stop: int | None = None) -> int | None:
         """The first frame that lacks a result, for checking before an export."""
-        gaps = [p.area.start + int(np.argmin(p.ready[p.area.start : p.area.stop])) for p in self.pieces
-                if not p.ready[p.area.start : p.area.stop].all()]
+        gaps = []
+        for p in self.pieces:
+            a, b = max(start, p.area.start), min(p.area.stop if stop is None else stop, p.area.stop)
+            if a < b and not p.ready[a:b].all():
+                gaps.append(a + int(np.argmin(p.ready[a:b])))
         return min(gaps, default=None)
 
     def state(self, i: int) -> tuple[bool, bool]:

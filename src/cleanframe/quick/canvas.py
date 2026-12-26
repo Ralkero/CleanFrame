@@ -66,6 +66,7 @@ class Canvas(QQuickPaintedItem):
         self._cover(p, s, line, lanes, w)
         self._wave(p, s, line, lanes, w)
         self._tracks(p, s, line, lanes, w)
+        self._part(p, s, line, lanes, w)
         self._flags(p, s, line, lanes, w, h)
         self.took = 1000 * (perf_counter() - begun)
         self.painted += 1
@@ -246,6 +247,29 @@ class Canvas(QQuickPaintedItem):
                 text = p.fontMetrics().elidedText("  ·  ".join(words), Qt.TextElideMode.ElideRight, int(room.width()))
                 p.drawText(room, Qt.AlignmentFlag.AlignVCenter, text)
         p.restore()
+
+    def _part(self, p: QPainter, s, line, lanes, w: float) -> None:
+        """The export range: brackets in the ruler, and what is not exported is darker."""
+        if not s.part:
+            return
+        a, b = line.x(s.part[0]), line.x(s.part[1])
+        end = line.view.at(line.view.duration)
+        dark = color("back", 0.62)
+        for left, right in ((0.0, min(a, w)), (max(0.0, b), min(w, end))):
+            if right > left:
+                p.fillRect(QRectF(left, lanes.film, right - left, lanes.tracks - 4 - lanes.film), dark)
+        tint, high = color("range"), lanes.ruler
+        left, right = max(-2.0, a), min(w + 2, b)
+        if right > left:
+            p.fillRect(QRectF(left, 0, right - left, 3), tint)
+            p.fillRect(QRectF(left, 3, right - left, high - 3), color("range", 0.10))
+        for x, way in ((a, -1), (b, 1)):
+            if -12 < x < w + 12:
+                p.fillRect(QRectF(x - 6 if way < 0 else x, 0, 6, high), tint)
+                p.setPen(QPen(color("back"), 1))
+                p.drawLine(QPointF(x + way * 3, 6), QPointF(x + way * 3, high - 5))
+                p.setPen(QPen(tint, 1, Qt.PenStyle.DashLine))
+                p.drawLine(QPointF(x, high), QPointF(x, lanes.tracks - 4))
 
     def _flags(self, p: QPainter, s, line, lanes, w: float, h: float) -> None:
         top, high = lanes.ruler + 1, lanes.flags - lanes.ruler - 1

@@ -14,6 +14,7 @@ import numpy as np
 
 from .. import guard
 from ..errors import MediaError
+from . import cut as cutting
 from .color import planes
 from .probe import MediaInfo
 
@@ -36,6 +37,7 @@ class Encoder:
         return "p010le" if self.id == "hevc_amf" and pix_fmt == "yuv420p10le" else pix_fmt
 
 
+KEEP = "copy"  # Instead of an encoder: the pictures stay as they are.
 QUALITIES = ("smaller", "high", "very_high", "lossless")
 QUALITY_LABELS = {
     "smaller": "Smaller file",
@@ -209,17 +211,37 @@ def to_p010(frame: av.VideoFrame) -> av.VideoFrame:
     return out
 
 
-class VideoWriter:
-    """Writes the new video track and copies the rest from the source container."""
+#: Codecs that MP4 and MOV can hold. MKV takes everything.
+_VIDEO = {".mp4": {"h264", "hevc", "av1", "libdav1d", "vp9", "mpeg4", "mpeg2video"},
+          ".mov": {"h264", "hevc", "prores", "mpeg4", "mpeg2video", "mjpeg", "dnxhd"},
+          ".webm": {"vp8", "vp9", "av1", "libdav1d"}}
 
-    def __init__(self, path: Path, source: av.container.InputContainer, info: MediaInfo, first: av.VideoFrame,
-                 encoder_id: str, quality: str, *, keep_subtitles: bool = True, container_format: str = "") -> None:
+
+def can_keep(info: MediaInfo, suffix: str) -> bool:
+    """Whether the pictures themselves can be copied to this kind of file, without encoding them again."""
+    return suffix == ".mkv" or info.codec in _VIDEO.get(suffix, ())
+
+
+class VideoWriter:
+    """Writes the new video track and copies the rest from the source container.
+
+    With a ``cut`` (see cut.py) all times are counted from its beginning, and sound that cannot be copied gets a new
+    track in ``encoded``. ``encoder_id`` may be ``copy``, which keeps the pictures as they are. ``first`` is then not
+    needed."""
+
+    def __init__(self, path: Path, source: av.container.InputContainer, info: MediaInfo, first: av.VideoFrame | None,
+                 encoder_id: str, quality: str, *, keep_subtitles: bool = True, container_format: str = "",
+                 cut: cutting.Cut | None = None) -> None:
         self.notes: list[str] = []
-        enc = encoder(encoder_id)
+        self.cut = cut
+        enc = encoder(encoder_id) if encoder_id != KEEP else None
         suffix = path.suffix.lower()
-        if suffix not in enc.containers:
+        if enc is None:
+            if not can_keep(info, suffix):
+                raise MediaError(f"{suffix} cannot hold this video without encoding it again.", "Export as MKV.")
+        elif suffix not in enc.containers:
             raise MediaError(f"{enc.label} cannot be saved as {suffix}.", f"Use {' or '.join(enc.containers)}.")
-        if quality not in enc.quality:
+        elif quality not in enc.quality:
             raise MediaError(f"{enc.label} has no “{QUALITY_LABELS.get(quality, quality)}” setting.")
         fmt = {".mp4": "mp4", ".mov": "mov", ".mkv": "matroska", ".webm": "webm"}[suffix]
         muxer = {"movflags": "+faststart+use_metadata_tags"} if suffix in (".mp4", ".mov") else {}
@@ -233,6 +255,23 @@ class VideoWriter:
 
     def _open(self, source, info, first, enc, quality, suffix, keep_subtitles) -> None:
         src = source.streams[info.video_stream]
+        if enc is None:
+            self.video = self.container.add_stream_from_template(src)
+            if info.rotation:
+                self.video.set_display_rotation(info.rotation)
+        else:
+            self.video = self._encoder(src, info, first, enc, quality, suffix)
+        for key, value in src.metadata.items():
+            if key.lower() in ("language", "title", "handler_name"):
+                self.video.metadata[key] = value
+        self._others(source, info, suffix, keep_subtitles)
+        try:
+            self.container.start_encoding()
+        except (av.FFmpegError, ValueError) as exc:
+            raise MediaError("The export could not be started with these settings.",
+                             f"Try another format or codec.\n\nDetails: {exc}") from exc
+
+    def _encoder(self, src, info, first, enc, quality, suffix):
         options = dict(enc.quality[quality])
         if enc.id == "libx265":
             extra = ["log-level=error"]
@@ -258,40 +297,50 @@ class VideoWriter:
             ctx.codec_tag = "hvc1"  # Without this Apple players refuse the file.
         if info.rotation:
             out.set_display_rotation(info.rotation)
-        for key, value in src.metadata.items():
-            if key.lower() in ("language", "title", "handler_name"):
-                out.metadata[key] = value
-        self.video = out
+        return out
 
+    def _others(self, source, info, suffix, keep_subtitles) -> None:
         self.copied: dict[int, object] = {}
-        self.audio_copied = 0
+        self.encoded: dict[int, object] = {}
+        self.order: list[tuple[str, int]] = []  # Kind and source of every track after the video.
+        plans = {p.track.index: p for p in self.cut.sounds} if self.cut else {}
+        clean = cutting.tags if self.cut else dict
         for track in [*info.audio, *info.subtitles]:
             if track.kind == "subtitle" and not keep_subtitles:
                 continue
             what = "Audio" if track.kind == "audio" else "Subtitle"
+            plan = plans.get(track.index)
+            if plan and plan.how in ("exact", "encode"):
+                new = self.container.add_stream(plan.encoder, rate=plan.rate, layout=plan.layout)
+                if plan.bit_rate:
+                    new.codec_context.bit_rate = plan.bit_rate
+                new.metadata.update(clean(source.streams[track.index].metadata))
+                new.disposition = source.streams[track.index].disposition
+                self.encoded[track.index] = new
+                self.order.append((track.kind, track.index))
+                continue
             if not can_copy(track.kind, track.codec, suffix):
                 self.notes.append(f"{what} track ({track.label()}) cannot be stored in {suffix} without converting "
                                   "it, so it was left out. Export as MKV to keep it.")
                 continue
             s = source.streams[track.index]
             copy = self.container.add_stream_from_template(s)
-            copy.metadata.update(s.metadata)
+            copy.metadata.update(clean(s.metadata))
             copy.disposition = s.disposition
             self.copied[track.index] = copy
-            self.audio_copied += track.kind == "audio"
+            self.order.append((track.kind, track.index))
         if info.other:
             self.notes.append(f"{len(info.other)} extra data track(s) (such as camera data or fonts) were not kept.")
 
-        for key, value in source.metadata.items():
+        for key, value in clean(source.metadata).items():
             if key not in ("major_brand", "minor_version", "compatible_brands", "encoder"):
                 self.container.metadata[key] = value
-        if chapters := source.chapters():
+        chapters = source.chapters()
+        if self.cut:
+            chapters = cutting.chapters(chapters, self.cut.begin, self.cut.end)
+        if chapters:
             self.container.set_chapters(chapters)
-        try:
-            self.container.start_encoding()
-        except (av.FFmpegError, ValueError) as exc:
-            raise MediaError("The export could not be started with these settings.",
-                             f"Try another format or codec.\n\nDetails: {exc}") from exc
+        self.chapters = len(chapters)
 
     def write(self, frame: av.VideoFrame) -> None:
         if self.pix_fmt == "p010le" and frame.format.name != "p010le":
@@ -299,6 +348,14 @@ class VideoWriter:
         frame.pict_type = 0  # Let the encoder choose; otherwise it copies the source's frame types.
         for packet in self.video.encode(frame):
             self.container.mux(packet)
+
+    def write_sound(self, packet: av.Packet) -> None:
+        """A packet that was encoded for one of the ``encoded`` tracks."""
+        self.container.mux(packet)
+
+    def copy_picture(self, packet: av.Packet) -> None:
+        packet.stream = self.video
+        self.container.mux(packet)
 
     def copy(self, packet: av.Packet) -> int:
         """Returns how many packets were written: 1, or 0 for a track that is not kept."""
@@ -311,7 +368,7 @@ class VideoWriter:
 
     def close(self, *, flush: bool = True) -> None:
         try:
-            if flush:
+            if flush and self.video.codec_context is not None and self.video.codec_context.is_encoder:
                 for packet in self.video.encode(None):
                     self.container.mux(packet)
         finally:
