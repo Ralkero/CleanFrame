@@ -83,6 +83,7 @@ class Studio(QObject):
         self.info: MediaInfo | None = None
         self.index: FrameIndex | None = None
         self.shown: Shown | None = None
+        self._undrawn = False  # Whether ``shown`` still has to reach the screen.
         self.loop: tuple[int, int] | None = None
         self.session: Session | None = None
         self.project_id, self.project_path = "", None
@@ -404,13 +405,17 @@ class Studio(QObject):
         if self.info is None or shown.index >= len(self.index):
             self.player.drawn()
             return
-        self.shown = shown
+        if self._undrawn:  # It took the place of one that is never drawn, which the player would wait for forever.
+            self.player.drawn()
+        self.shown, self._undrawn = shown, True
         self.play.follow(shown.index)
         self.edit.follow()
         self.pictureChanged.emit()
 
     def picture_drawn(self) -> None:
-        self.player.drawn()
+        if self._undrawn:
+            self._undrawn = False
+            self.player.drawn()
 
     def _moved(self) -> None:
         self.line.headChanged.emit()

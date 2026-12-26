@@ -20,6 +20,8 @@ A new window, for trying out. The classic one stays, and stays the usual one. Th
   The name of the graphics card is known at once instead of after ten seconds.
 - **Both:** "Use areas from another project…" takes paint, protection, times and settings to another video, for the same logo in the same place.
 - **Both:** stopping a job in the first ten seconds could leave the AI engine switched off until a restart, or take the next job down.
+- **New window:** playback could stand still until a restart, when pictures arrived faster than the window drew them, such as while results came in.
+  Space plays while the cursor is in a number or time field, too, and a click on the timeline ends typing there.
 - Blending finished 4K areas takes about half the time.
 
 Projects with protection, markers or a loop range are saved in a new format that 0.3 cannot open; a copy for 0.3 is kept beside

@@ -13,5 +13,6 @@ Entry {
     onActiveFocusChanged: if (activeFocus) selectAll()
     onEditingFinished: { if (text !== value) entered(text); text = Qt.binding(() => value) }
     onAccepted: focus = false
+    Keys.onSpacePressed: { focus = false; studio.cmd.run("play") } // Never part of a time, and everywhere else it plays.
     Keys.onEscapePressed: { text = Qt.binding(() => value); focus = false }
 }

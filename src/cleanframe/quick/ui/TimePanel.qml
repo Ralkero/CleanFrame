@@ -188,6 +188,7 @@ Rectangle {
                 cursorShape: ({ "horizontal": Qt.SplitHCursor, "open hand": Qt.OpenHandCursor, "closed hand": Qt.ClosedHandCursor, "pointing": Qt.PointingHandCursor })[shape] ?? Qt.ArrowCursor
                 Accessible.name: "Timeline"
                 onPressed: e => {
+                    forceActiveFocus() // Whatever is being typed ends here, so that keys are commands again.
                     if (e.button === Qt.RightButton) {
                         const hit = line.context(e.x, e.y)
                         if (hit.kind === "marker") { flagMenu.key = hit.id; flagMenu.popup(field, e.x, e.y) }

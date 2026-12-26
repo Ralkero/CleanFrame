@@ -339,6 +339,49 @@ def test_playback_keeps_time_at_every_speed(desk, clip):
         assert moved == pytest.approx(30 * speed * passed, abs=4), speed
 
 
+def test_playback_goes_on_after_pictures_that_were_never_drawn(desk, clip):
+    import time
+
+    d = desk(clip)
+    d.s.play.setLoop("video")
+    for _ in range(3):
+        for i in (10, 11, 12):  # The window is busy meanwhile, so it finds them all waiting and draws only the last.
+            d.s.player.show_frame(i)
+            time.sleep(0.1)
+        d.until(lambda: d.s.shown.index == 12 and not d.s.player._pending, 5, "every picture is accounted for")
+    d.window.hide()  # Results that come in while nothing can be drawn.
+    for i in range(5):
+        d.s.player.show_frame(20 + i)
+        d.spin(0.08)
+    d.window.show()
+    d.spin(0.2)
+    d.s.play.seek(0)
+    d.until(lambda: d.s.shown.index == 0, 5, "the start")
+    d.key("Space")
+    d.until(lambda: d.s.shown.index > 5, 5, "pictures that move")
+
+
+def test_space_plays_while_a_number_is_being_typed(desk, clip):
+    d = desk(clip)
+    s = d.s
+    d.key("R")
+    d.drag([d.at(60, 60), d.at(120, 100)])
+    before = s.edit.settings().expand
+    d.click("Expansion number")
+    d.key("Up")
+    d.key("Space")
+    d.until(lambda: s.play.position > 0, 5, "playing after a number")
+    assert s.edit.settings().expand == before + 1
+    s.play.seek(0)
+    d.click("time")
+    d.key("Space")
+    d.until(lambda: s.play.position > 0, 5, "playing after a time")
+    s.play.seek(0)
+    d.click("Expansion number")
+    d.click("timeline", 200, 40)
+    assert not d.window.activeFocusItem().inherits("QQuickTextInput"), "a click on the timeline ends typing"
+
+
 # -- the timeline
 def test_the_time_view_zooms_around_a_point_and_never_leaves_the_video():
     v = TimeView()

@@ -32,6 +32,7 @@ TextField {
     onEditingFinished: if (text !== shown()) send(parseFloat(text.replace(",", ".")))
     onAccepted: focus = false
     Keys.onEscapePressed: { text = Qt.binding(() => shown()); focus = false }
+    Keys.onSpacePressed: { focus = false; studio.cmd.run("play") } // Never part of a number, and everywhere else it plays.
     Keys.onUpPressed: e => { send(number + step * (e.modifiers & Qt.ShiftModifier ? 10 : 1)); selectAll() }
     Keys.onDownPressed: e => { send(number - step * (e.modifiers & Qt.ShiftModifier ? 10 : 1)); selectAll() }
     WheelHandler { enabled: box.activeFocus; onWheel: e => box.send(box.number + (e.angleDelta.y > 0 ? 1 : -1) * box.step * (e.modifiers & Qt.ShiftModifier ? 10 : 1)) }

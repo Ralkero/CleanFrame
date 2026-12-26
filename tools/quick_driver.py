@@ -44,8 +44,16 @@ class Driver:
             self.app.sendEvent(self.window, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.ActiveWindowFocusReason))
         if self.window.rendererInterface().graphicsApi() == QSGRendererInterface.GraphicsApi.Software:
             # Without a screen the video is left out, so nobody reports that a picture was drawn.
-            self.screen = QTimer(interval=8, timeout=self.s.picture_drawn)
+            self.reported = -1
+            self.screen = QTimer(interval=8, timeout=self._draw)
             self.screen.start()
+
+    def _draw(self) -> None:
+        """As the real one: once for each picture that is drawn, not for those it never got to see."""
+        shown = self.s.shown
+        if shown is not None and shown.serial != self.reported and self.window.isVisible():
+            self.reported = shown.serial
+            self.s.picture_drawn()
 
     # -- waiting
     def spin(self, seconds: float = 0.0) -> None:
