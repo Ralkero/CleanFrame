@@ -248,6 +248,7 @@ class AreaState:
     damaged: list[tuple[int, int]]
     blocked: list[str]  # Areas that newly touch it.
     changed: str = ""  # Why earlier results do not apply, in words. Empty if there were none.
+    some: np.ndarray = None  # Where at least one of its places is ready. ``ready`` needs all of them.
 
     @property
     def needed(self) -> int:
@@ -322,9 +323,11 @@ class Resolution:
             state = out.get(a.id)
             if state is None:
                 state = out[a.id] = AreaState(a.id, a.name, a.enabled, a.start, a.stop, p.ready.copy(), [],
-                                              {"settings": asdict(p.settings), "paint": p.paint}, [], [])
+                                              {"settings": asdict(p.settings), "paint": p.paint}, [], [],
+                                              some=p.ready.copy())
             else:
                 state.ready &= p.ready
+                state.some |= p.ready
             state.recipes.append(p.recipe)
             state.damaged += p.lost
             state.blocked += [n for n in p.blocked if n not in state.blocked]

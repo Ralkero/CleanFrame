@@ -13,7 +13,7 @@ from ..project import MARKER_KINDS, Marker
 from .playback import full_clock
 
 NEAR = 7  # Points within which something is caught.
-STATES = ("Nothing to remove here", "Not cleaned yet", "Some areas are not finished", "Finished")
+STATES = ("Nothing to remove here", "Not cleaned yet", "Partly finished", "Finished")
 
 
 class TimeView:
@@ -549,7 +549,8 @@ class Timeline(QObject):
         for layer in self.s.edit.document.layers:
             state = found.areas.get(layer.id)
             if layer.enabled and state is not None and layer.start <= i < layer.stop and len(found.areas) > 1:
-                lines.append(f"{layer.name}: {'finished' if state.ready[i] else 'not cleaned'}")
+                level = "finished" if state.ready[i] else "partly finished" if state.some[i] else "not cleaned"
+                lines.append(f"{layer.name}: {level}")
         for m in self.s.edit.document.markers:
             if m.frame == i:
                 lines.append(self.title_of(m) + (f": {m.note}" if m.note else ""))
@@ -691,6 +692,21 @@ class Timeline(QObject):
 
     headChanged = Signal()  # noqa: N815
     head = Property(float, lambda s: s.view.at(s.s.play._time()), notify=headChanged)
+    renderChanged = Signal()  # noqa: N815
+
+    @Slot(int, result=float)
+    def place(self, frame: int) -> float:
+        return self.x(frame)
+
+    # Where the render is. It moves on its own, so its place is worked out again whenever the view changes.
+    def _render(self) -> dict:
+        now = self.s.work.render()
+        doc = self.s.edit.document
+        row = next((n for n, x in enumerate(doc.layers) if now and x.id == now[0]), -1) if doc else -1
+        return {"row": row, "name": now[1].split("  ·  ")[0] if row >= 0 else ""}
+
+    render = Property("QVariantMap", _render, notify=renderChanged)
+    renderAt = Property(int, lambda s: s.s.work.render_at(), notify=renderChanged)  # noqa: N815
     layout = Property("QVariantMap", _lanes, notify=canvas_changed)
     level = Property(float, lambda s: s.view.level, _set_level, notify=changed)
     begin = Property(float, lambda s: s.view.begin / max(1e-6, s.view.duration), notify=changed)

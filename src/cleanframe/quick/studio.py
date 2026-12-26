@@ -509,6 +509,8 @@ class Studio(QObject):
                        "error")
         if self.tools.points:
             return tip(self.tools.about)
+        if text := work.misfit():
+            return tip(text, "undo", "Undo", "warn")
         if layer.locked and painting:
             return tip(f"“{layer.name}” is locked, so it cannot be changed.", "lock", "Unlock", "warn")
         if not any(not x.is_empty() for x in doc.layers):

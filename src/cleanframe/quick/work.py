@@ -12,7 +12,7 @@ from ..components import runtimes
 from ..desk import previews
 from ..desk.opening import usable
 from ..desk.queue import DONE, FAILED, KINDS, OVER, PAUSED, RUNNING, STOPPED, STOPPING, WAITING, Queue, Task
-from ..desk.results import FULL, Found, Results
+from ..desk.results import FULL, PART, Found, Results
 from ..desk.words import clock
 from ..project import ExportSettings
 from .canvas import BUSY
@@ -52,6 +52,8 @@ class Work(QObject):
         self._soon = QTimer(self, singleShot=True, interval=300, timeout=self.check)
         self._clock = QTimer(self, interval=1000)
         self._clock.timeout.connect(self.progressed)
+        self._shown = None  # What the timeline says about the render.
+        self.progressed.connect(self._moved)
         self.results.found.connect(self._found)
         self.results.damaged.connect(self._damaged)
         q = self.queue
@@ -84,7 +86,14 @@ class Work(QObject):
         if dirty:
             self.s.dirty = True
         self.check()
+        before = self.misfit()
         self.queue.compare(self.s.project_id, self.s.edit.document)
+        now = self.misfit()
+        if before and before != now:
+            for n in [n["id"] for n in self.s._notices if n["text"] == before]:
+                self.s.dismiss(n)
+        if now and not before:
+            self.s.say(now, action="undo", button="Undo", kind="warn")
         self.s.told.emit()
 
     def _found(self, found: Found) -> None:
@@ -143,6 +152,38 @@ class Work(QObject):
             if state.damaged:
                 failed.setdefault(state.id, []).extend(state.damaged)
         return busy, waiting, failed
+
+    def render(self) -> tuple[str, str] | None:
+        """The area on the timeline that is being made, and what its bar says meanwhile."""
+        t = next(iter(self._mine(RUNNING, PAUSED, STOPPING)), None)
+        if t is None or not t.about.get("layer"):
+            return None
+        return t.about["layer"], f"{t.about['area']}  ·  " + {PAUSED: "paused", STOPPING: "stopping"}.get(
+            t.state, "rendering")
+
+    def render_at(self) -> int:
+        """The frame that is being made, or -1."""
+        t = next(iter(self._mine(RUNNING, PAUSED, STOPPING)), None)
+        at = t.about.get("at") if t is not None and t.about.get("layer") else None
+        return -1 if at is None else at
+
+    def _moved(self) -> None:
+        line = getattr(self.s, "line", None)
+        if line is None:
+            return
+        line.renderChanged.emit()
+        if (now := self.render()) != self._shown:
+            self._shown = now
+            line.canvas_changed.emit()
+
+    def misfit(self) -> str:
+        """Said while something is rendered that an edit has made useless, long before it is done."""
+        for t in self._mine(RUNNING, PAUSED):
+            if t.edited and t.kind not in ("export", "frame"):  # Those give what was asked for, whatever comes after.
+                names = " and ".join(f"“{n}”" for n in t.edited)
+                return (f"The running render does not include your last change to {names}, so what it still makes will "
+                        "not show. Undo the change, or stop the render and preview again.")
+        return ""
 
     def marks(self) -> list[tuple[int, int, int]]:
         busy, _, failed = self.at_work_frames()
@@ -520,11 +561,16 @@ class Work(QObject):
         """What is finished, in numbers."""
         found = self.found
         if found.overall is None or not len(found.overall):
-            return {"need": 0, "have": 0, "share": 0.0, "text": "Nothing to clean yet"}
+            return {"need": 0, "have": 0, "share": 0.0, "text": "Nothing to clean yet", "short": ""}
         need, have = int((found.overall > 0).sum()), int((found.overall == FULL).sum())
         text = "Nothing to clean yet" if not need else "All finished" if need == have else \
             f"{have:,} of {need:,} frames finished"
-        return {"need": need, "have": have, "share": have / need if need else 0.0, "text": text}
+        if part := int((found.overall == PART).sum()):
+            text += f", {part:,} partly"
+        short = f"{100 * have // need}% finished" if need else ""
+        if part and not have:
+            short = f"{100 * part // need}% partly done"
+        return {"need": need, "have": have, "share": have / need if need else 0.0, "text": text, "short": short}
 
     tasks = Property("QVariantList", _tasks, notify=queueChanged)
     waiting = Property(int, lambda s: len(s.queue.waiting()), notify=queueChanged)

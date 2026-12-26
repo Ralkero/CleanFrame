@@ -23,6 +23,9 @@ A new window, for trying out. The classic one stays, and stays the usual one. Th
 - **New window:** playback could stand still until a restart, when pictures arrived faster than the window drew them, such as while results came in.
   Space plays while the cursor is in a number or time field, too, and a click on the timeline ends typing there.
 - **New icon** for the app, its installer and project files. The installer names its desktop shortcut as such, and first.
+- **New window, while rendering:** a second playhead shows where the render is. The bar and its name say which place is being made, such as
+  "Area 2 of 2", because paint in places far from each other goes through the video once for each. Frames where only some places are done count as partly finished.
+  An edit that no longer fits the running render is told at once, with a button to undo it.
 - Blending finished 4K areas takes about half the time.
 
 Projects with protection, markers or a loop range are saved in a new format that 0.3 cannot open; a copy for 0.3 is kept beside

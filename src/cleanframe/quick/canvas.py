@@ -151,6 +151,7 @@ class Canvas(QQuickPaintedItem):
         p.save()
         p.setClipRect(QRectF(0, lanes.tracks, w, max(0.0, lanes.bottom - lanes.tracks)))
         busy, waiting, failed = s.work.at_work_frames()
+        render = s.work.render()
         for row, (n, layer) in enumerate(line.layers()):
             y = lanes.tracks + row * lanes.row - line.rows_up
             if y > lanes.bottom or y + lanes.row < lanes.tracks:
@@ -171,7 +172,7 @@ class Canvas(QQuickPaintedItem):
             p.fillPath(shape, fill)
             p.save()
             p.setClipPath(shape, Qt.ClipOperation.IntersectClip)
-            strip = 4.0
+            strip = 5.0
             state = found.areas.get(layer.id)
             foot = bar.bottom() - strip
             if on:
@@ -180,6 +181,9 @@ class Canvas(QQuickPaintedItem):
                 if level == FULL:
                     p.fillRect(QRectF(line.x(a), foot, max(1.0, line.x(b) - line.x(a)), strip),
                                color("done", 1.0 if on else 0.4))
+                elif level == PART:  # Lower as well, not only in another colour.
+                    p.fillRect(QRectF(line.x(a), foot + strip / 2, max(1.0, line.x(b) - line.x(a)), strip / 2),
+                               color("warn", 1.0 if on else 0.4))
             for spans, name, pattern in ((waiting.get(layer.id, []), "busy", Qt.BrushStyle.Dense6Pattern),
                                          (busy.get(layer.id, []), "busy", Qt.BrushStyle.BDiagPattern),
                                          (failed.get(layer.id, []), "error", Qt.BrushStyle.DiagCrossPattern)):
@@ -194,7 +198,8 @@ class Canvas(QQuickPaintedItem):
                 for gx in (bar.left() + 3.5, bar.right() - 3.5):
                     p.setPen(QPen(color("text", 0.75), 1.4))
                     p.drawLine(QPointF(gx, bar.top() + 4), QPointF(gx, bar.bottom() - 4))
-            words = [layer.name]
+            making = render is not None and render[0] == layer.id
+            words = [render[1] if making else layer.name]
             if layer.is_empty():
                 words.append("nothing painted yet")
             if not on:
@@ -204,7 +209,7 @@ class Canvas(QQuickPaintedItem):
             room = QRectF(bar).adjusted(9, 0, -9, -3)
             room.setLeft(max(room.left(), 8.0))
             if room.width() > 24:
-                p.setFont(font(11, QFont.Weight.Medium if chosen else QFont.Weight.Normal))
+                p.setFont(font(11, QFont.Weight.Medium if chosen or making else QFont.Weight.Normal))
                 p.setPen(color("text" if on else "text3"))
                 text = p.fontMetrics().elidedText("  ·  ".join(words), Qt.TextElideMode.ElideRight, int(room.width()))
                 p.drawText(room, Qt.AlignmentFlag.AlignVCenter, text)

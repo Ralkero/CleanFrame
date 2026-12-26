@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gc
 import logging
+import re
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
@@ -121,6 +122,24 @@ class _Clock:
         self.seconds[self.name] += time.perf_counter() - self.began
 
 
+def titles(pieces: list[Piece]) -> dict[int, str]:
+    """What people read while each piece is made, by ``id``. Paint in places far from each other is one area but
+    several pieces, one after the other, and each goes through the whole video."""
+    spots: dict[str, list[Piece]] = {}
+    for p in pieces:
+        spots.setdefault(p.area.id, []).append(p)
+    out = {}
+    for own in spots.values():
+        for k, p in enumerate(own, 1):
+            if len(own) == 1:
+                out[id(p)] = p.area.name
+            elif len(spots) == 1 and re.fullmatch(r"Area \d+", p.area.name):  # Nothing else could be meant.
+                out[id(p)] = f"Area {k} of {len(own)}"
+            else:
+                out[id(p)] = f"{p.area.name}, spot {k} of {len(own)}"
+    return out
+
+
 class Job:
     """One request: some ranges of frames, for all areas or some of them."""
 
@@ -167,22 +186,24 @@ class Job:
             self._note_use(pieces)
             total = sum(w.stop - w.start for _, ws in todo for w in ws)
             done, cost = 0, {id(p): self._cost(p, sum(w.stop - w.start for w in ws)) for p, ws in todo}
-            spent, whole = 0.0, sum(cost.values())
+            spent, whole, names = 0.0, sum(cost.values()), titles(pieces)
             self.course.expect("render", whole)
             # One engine at a time, beginning with the one that is loaded.
             order = sorted(todo, key=lambda t: (t[0].settings.backend != self.engines.loaded(), t[0].settings.backend))
             for piece, windows in order:
                 if not windows:
                     continue
-                name, own = piece.area.name, cost[id(piece)]
+                name, own = names[id(piece)], cost[id(piece)]
                 size = sum(w.stop - w.start for w in windows)
 
-                def tell(f: float, d=done, n=size, name=name, before=spent, own=own, p=piece) -> None:
+                def tell(f: float, at: float, d=done, n=size, name=name, before=spent, own=own, p=piece) -> None:
                     self.course("render", f"Rendering {name}", (before + f * own) / whole, area=name,
-                                engine=p.settings.backend, frames=[round(d + f * n), total],
-                                size=[p.region.rect.w, p.region.rect.h], scale=p.sizing["scale"])
+                                layer=p.area.id, at=round(at), engine=p.settings.backend,
+                                frames=[round(d + f * n), total], size=[p.region.rect.w, p.region.rect.h],
+                                scale=p.sizing["scale"])
 
-                self._run_piece(piece, windows, name, tell)
+                tell(0.0, piece.span(windows[0])[0])
+                self._run_piece(piece, windows, piece.area.name, tell)
                 done += size
                 spent += own
             with self._timed("lookup"):
@@ -326,7 +347,9 @@ class Job:
                 self.engines.load(engine, device)
         return engine, device
 
-    def _run_piece(self, piece: Piece, windows: list[Window], name: str, report: Callable[[float], None]) -> None:
+    def _run_piece(self, piece: Piece, windows: list[Window], name: str,
+                   report: Callable[[float, float], None]) -> None:
+        """``report`` is told the share that is done, and which frame that is."""
         engine, device = self._load(piece)
         r = piece.region.rect
         # Measured again for every job, because the memory limit is enforced and may have changed.
@@ -340,18 +363,22 @@ class Job:
             self._save_recipe(piece)
         per_frame = piece.count * 3
         crops: dict[int, np.ndarray] = {}
-        total, done = sum(w.stop - w.start for w in windows), 0
+        total, done, reached = sum(w.stop - w.start for w in windows), 0, 0
         for n_done, window in enumerate(windows):
             check_space(store.folder, per_frame * (window.stop - window.start))
             self.event(area=piece.area.id, busy=list(piece.span(window)))
             for i in [i for i in crops if not window.start <= i < window.stop]:
                 del crops[i]
             n = window.stop - window.start
+            begin, end = piece.span(window)
+            if begin < reached < end:  # Runs overlap, but what is shown should not step back each time.
+                begin = reached
+            reached = end
             self._strict = n_done < trial
             try:
                 result, scale = self._first or self._infer_window(
                     engine, piece, window, crops, piece.sizing["scale"],
-                    lambda f, d=done, n=n: report((d + f * n) / total))
+                    lambda f, d=done, n=n, a=begin, b=end: report((d + f * n) / total, a + f * (b - a)))
             except _TooLong:
                 # It fitted at first, but only just. Starting over with a shorter length costs a run or two; splitting
                 # every later run in half would cost far more, and give each less to work with.

@@ -31,6 +31,9 @@ def area_state(layer, state: AreaState | None, index: FrameIndex, working=(), fa
         if state.done:
             lines.append(f"Finished: {where(index, runs_of(state.ready))} "
                          f"({whole * state.done / max(1, state.needed):.1f} of {whole:.1f} s)")
+        if (half := state.some & ~state.ready).any():
+            lines.append(f"Partly finished: {where(index, runs_of(half))}. The paint is in places far from each other, "
+                         "and each is made on its own.")
         changed = state.changed if not state.done else ""  # An earlier version that is still here counts as done.
         if changed:
             lines.append(f"Not finished, because {changed} since its last preview. Undo brings it back.")
@@ -62,7 +65,7 @@ def area_state(layer, state: AreaState | None, index: FrameIndex, working=(), fa
     elif (state.changed and not state.done) or state.blocked:
         kind = "changed"
     else:
-        kind = "part" if state.done else "none"
+        kind = "part" if state.some.any() else "none"
     return kind, "\n".join(lines)
 
 

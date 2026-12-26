@@ -133,16 +133,18 @@ class Results(QThread):
                            self._shapes, project_id=project.id, bad=set(self.bad))
         out = Found(Compositor(match.pieces, on_damage=self._on_damage), {a.id: a for a in match.areas()},
                     match.recipes())
-        need, have = np.zeros(total, np.int16), np.zeros(total, np.int16)
+        need, have, some = np.zeros(total, np.int16), np.zeros(total, np.int16), np.zeros(total, bool)
         for a in out.areas.values():
             flags = np.zeros(total, np.uint8)
             flags[a.start : a.stop] = NOTHING
+            flags[a.some] = PART
             flags[a.ready] = FULL
             out.by_area[a.id] = levels(flags)
             if a.enabled:
                 need[a.start : a.stop] += 1
                 have += a.ready
-        out.overall = np.where(need == 0, 0, np.where(have == 0, NOTHING, np.where(have < need, PART, FULL)))
+                some |= a.some
+        out.overall = np.where(need == 0, 0, np.where(~some, NOTHING, np.where(have < need, PART, FULL)))
         out.coverage = levels(out.overall)
         return out
 

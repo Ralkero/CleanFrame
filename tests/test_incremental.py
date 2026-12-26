@@ -520,6 +520,35 @@ def test_quick_check_is_shown_but_never_exported(setup):
     assert not setup.run((70, 71), quick=True)[1]
 
 
+def test_the_render_says_which_place_and_frame_it_is_at(setup):
+    setup.area((20, 14, 70, 30), first=True)
+    setup.doc.rectangle(*CORNER)
+    seen, about = [], {}
+
+    def report(_stage, _fraction):
+        if about.get("layer"):
+            seen.append((about["area"], about["at"]))
+
+    report.status = about.update
+    job, _ = setup.run(report=report)
+    assert len(job.found.pieces) == 2
+    assert list(dict.fromkeys(name for name, _ in seen)) == ["Area 1 of 2", "Area 2 of 2"]
+    for name in ("Area 1 of 2", "Area 2 of 2"):
+        frames = [at for n, at in seen if n == name]
+        assert frames[0] == 0 and frames[-1] == FRAMES and frames == sorted(frames) and len(set(frames)) > 5
+    # Finished in one place only is neither finished nor nothing.
+    job.found.pieces[1].store.folder.joinpath("recipe.json").unlink()
+    for path in job.found.pieces[1].store.folder.glob("*.run"):
+        path.unlink()
+    state = setup.found().areas()[0]
+    assert state.some.all() and not state.ready.any()
+    setup.doc.layer.name = "Logo"
+    seen.clear()
+    about.clear()
+    setup.run(report=report)
+    assert {name for name, _ in seen} == {"Logo, spot 2 of 2"}
+
+
 def test_forced_repeat_and_model_loading(setup):
     setup.area(TOP, first=True)
     setup.area(CORNER, settings=AreaSettings("lama", 3, 2))

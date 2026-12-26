@@ -138,7 +138,7 @@ Rectangle {
             Label { y: 0; height: lanes.ruler; text: studio.media.rate }
             Label { y: lanes.ruler; height: lanes.flags; text: line.loopText ? "Loop " + line.loopText : line.markers.length ? "Markers" : ""; color: line.loopText && studio.likes.loop === "custom" ? Theme.c.accent : Theme.c.text2 }
             Label { visible: lanes.high > 14; y: lanes.film; height: Math.min(20, lanes.high); text: "Video" }
-            Label { visible: lanes.high > 44; y: lanes.film + lanes.high - 20; height: 18; text: studio.jobs.coverage.need ? Math.floor(100 * studio.jobs.coverage.share) + "% finished" : ""; color: Theme.c.text3 }
+            Label { visible: lanes.high > 44; y: lanes.film + lanes.high - 20; height: 18; text: studio.jobs.coverage.short; color: Theme.c.text3 }
             Item {
                 y: lanes.tracks; width: parent.width; height: Math.max(0, parent.height - y)
                 clip: true
@@ -148,6 +148,7 @@ Rectangle {
                         id: track
                         required property int index
                         required property var model
+                        readonly property bool making: line.render.row === index
                         visible: !lanes.single || model.chosen
                         y: (lanes.single ? 0 : index) * lanes.row - lanes.up
                         width: body.head; height: lanes.row
@@ -157,7 +158,7 @@ Rectangle {
                         onDoubleClicked: { studio.paint.select(index); studio.cmd.run("area.rename") }
                         background: Rectangle { border.color: Theme.c.accent; border.width: track.visualFocus ? 1.5 : 0; color: track.model.chosen ? Theme.alpha(Theme.c.accent, 0.16) : track.hovered ? Theme.c.raised : "transparent"; Rectangle { width: 3; height: parent.height - 1; color: track.model.tint; opacity: track.model.on ? 1 : 0.4 } Rectangle { y: parent.height - 1; width: parent.width; height: 1; color: Theme.c.soft_line } }
                         contentItem: Item {
-                            Words { x: Theme.pad; width: parent.width - x - icons.width - 6; height: parent.height; text: track.model.name; font.pixelSize: Theme.sizeSmall; color: track.model.on ? Theme.c.text : Theme.c.text3 }
+                            Words { x: Theme.pad; width: parent.width - x - icons.width - 6; height: parent.height; text: track.making ? line.render.name : track.model.name; font.pixelSize: Theme.sizeSmall; color: track.making ? Theme.c.busy : track.model.on ? Theme.c.text : Theme.c.text3 }
                             Row {
                                 id: icons
                                 anchors { right: parent.right; rightMargin: 3; verticalCenter: parent.verticalCenter }
@@ -204,6 +205,19 @@ Rectangle {
                 onExited: line.leave()
                 onDoubleClicked: e => line.doubleClick(e.x, e.y)
                 onWheel: e => line.wheel(e.x, e.y, e.angleDelta.x / 120, e.angleDelta.y / 120, e.modifiers)
+            }
+            Item { // Where the render is: like the playhead, in the colour of work.
+                id: maker
+                objectName: "render head"
+                readonly property bool on: line.renderAt >= 0
+                property real frame: line.renderAt
+                Behavior on frame { enabled: maker.on && maker.visible; SmoothedAnimation { duration: 500; velocity: -1 } }
+                x: { line.begin; line.level; field.width; return Math.round(line.place(Math.round(frame))) - 0.5 }
+                width: 2; height: parent.height
+                visible: on && x > -8 && x < field.width + 8
+                Rectangle { width: 2; y: lanes.ruler; height: parent.height - y; color: Theme.c.busy }
+                Rectangle { x: -5; y: lanes.ruler - 9; width: 12; height: 9; radius: 2; color: Theme.c.busy }
+                Rectangle { x: -2.25; y: lanes.ruler - 3; width: 6.5; height: 6.5; rotation: 45; color: Theme.c.busy }
             }
             Rectangle { // The playhead.
                 objectName: "playhead"

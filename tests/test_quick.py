@@ -611,6 +611,98 @@ def test_a_waiting_job_says_when_an_edit_overtakes_it(desk, clip):
     assert d.s.work.coverage["share"] == 1, "the results of the old paint are gone"
 
 
+def follow(d) -> list[tuple]:
+    """What the timeline says about the render from now on: the area, its bar's words and the frame, once each."""
+    seen = []
+
+    def look():
+        now = (*(d.s.work.render() or ("", "")), d.s.line.renderAt)
+        if not seen or seen[-1] != now:
+            seen.append(now)
+
+    d.s.line.renderChanged.connect(look)
+    return seen
+
+
+def test_the_timeline_follows_the_render_through_every_place(desk, clip):
+    from cleanframe.desk.results import FULL, PART
+
+    d = desk(clip, ai=True)
+    d.s.prefs.set("autoplay", False)
+    d.key("R")
+    d.drag([d.at(20, 15), d.at(60, 40)])
+    d.drag([d.at(350, 190), d.at(410, 225)])  # Far away, but in the same area.
+    seen = follow(d)
+    d.click("clean")
+    finish(d)
+    texts = list(dict.fromkeys(text for _, text, _ in seen if text))
+    assert texts == ["Area 1 of 2  ·  rendering", "Area 2 of 2  ·  rendering"]
+    for text in texts:
+        frames = [at for _, t, at in seen if t == text]
+        assert frames[0] == 0 and frames == sorted(frames), frames
+    assert d.s.work.render() is None and d.s.line.renderAt == -1, "it stays after the render"
+    key = d.s.edit.document.layer.id
+    assert d.s.work.found.by_area[key] == [(0, 50, FULL)]
+    # With one place finished and the other not, every frame is half done. It must not look as if nothing was.
+    second = d.s.work.found.compositor.pieces[1].store.folder
+    for path in second.glob("*.run"):
+        path.unlink()
+    d.s.work.check()
+    d.settle()
+    assert d.s.work.found.by_area[key] == [(0, 50, PART)] and d.s.work.found.coverage == [(0, 50, PART)]
+    assert d.s.work.coverage["text"] == "0 of 50 frames finished, 50 partly"
+    assert d.s.work.coverage["short"] == "100% partly done"
+    seen.clear()
+    d.click("clean")
+    finish(d)
+    assert {text for _, text, _ in seen if text} == {"Area 2 of 2  ·  rendering"}, "a place changed its number"
+
+
+def test_areas_keep_their_names_while_they_are_rendered(desk, clip):
+    d = desk(clip, ai=True)
+    d.s.prefs.set("autoplay", False)
+    d.key("R")
+    d.drag([d.at(20, 15), d.at(60, 40)])
+    first = d.s.edit.document.layer.id
+    d.key("Ctrl+N")
+    d.drag([d.at(350, 190), d.at(410, 225)])
+    d.drag([d.at(20, 190), d.at(60, 225)])
+    second = d.s.edit.document.layer.id
+    seen = follow(d)
+    d.click("clean")
+    finish(d)
+    said = list(dict.fromkeys((key, text.split("  ")[0]) for key, text, _ in seen if text))
+    assert said[0] == (first, "Area 1") and len(said) == 3
+    assert said[1:] == [(second, "Area 2, spot 1 of 2"), (second, "Area 2, spot 2 of 2")]
+
+
+def test_an_edit_that_no_longer_fits_the_render_is_told_at_once(desk, clip):
+    d = desk(clip, ai=True)
+    d.s.prefs.set("autoplay", False)
+    work = d.s.work
+    d.key("R")
+    d.drag([d.at(100, 180), d.at(320, 220)])
+    d.click("clean")
+    d.until(lambda: work.queue.running() is not None, 30, "start")
+    work.act("pause", "")
+    d.until(lambda: work.queue.running() is None or work.queue.running().state == "paused", 10, "a pause")
+    assert work.queue.running() is not None and not work.misfit()
+    d.key("B")
+    d.click(d.at(60, 60))  # One dab, as if by accident.
+    d.until(lambda: any("does not include your last change to “Area 1”" in t for t in words(d)), 5, "the warning")
+    assert d.s.tip["button"] == "Undo" and d.s.tip["action"] == "undo", "it has to stay in view"
+    d.s.cmd.run(d.s.tip["action"])
+    d.settle()
+    assert not work.misfit() and not any("does not include" in t for t in words(d)) and "render" not in d.s.tip["text"]
+    d.key("Ctrl+N")  # More work is no mistake.
+    d.click(d.at(60, 60))
+    d.settle()
+    assert not work.misfit()
+    work.act("resume", "")
+    finish(d)
+    assert work.has_results(d.s.edit.document.layers[0].id)
+
+
 def test_stopping_keeps_what_is_finished_and_the_next_job_runs(desk, clip):
     d = desk(clip, ai=True)
     d.s.prefs.set("autoplay", False)

@@ -108,6 +108,7 @@ class Task:
     reply: dict = field(default_factory=dict)
     error: str = ""
     hint: str = ""
+    edited: list[str] = field(default_factory=list)  # Names of areas that are not as they were when it was queued.
     outdated: str = ""  # Why the result is not what the project has now.
     began: float = 0.0
     ended: float = 0.0
@@ -203,6 +204,7 @@ class Queue(QObject):
                 continue
             different = [names.get(a, "An area that was deleted") for a, look in task.looks.items()
                          if now.get(a) != look]
+            task.edited = list(different)
             if task.areas is None:
                 different += [names[a] for a in now if a not in task.looks]
             text = f"{' and '.join(different)} changed after this was queued" if different else ""

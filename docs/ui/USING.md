@@ -70,6 +70,11 @@ settings they were made with. A locked area (**L**) cannot be changed or made ag
 | **Ctrl+M** | Marker, with name, kind, colour and note |
 | **Ctrl+G** | Go to a time (`1:02.5`), a frame (`f300`) or a step (`+2`) |
 
+**While something is rendered**, a blue playhead shows the frame that is being made. Paint in places far from each other is made one place after the
+other, each through the whole range. The bar and the name beside it follow: "Area 1 of 2", then "Area 2 of 2". If there are several areas, each
+keeps its name, with "spot 2 of 2" where it has several places. Frames with only some places done have a lower, orange line.
+If you change an area that is being rendered, a message says that the result will not fit any more, and offers to undo the change.
+
 The line under the film shows all areas together: high and green is finished, half height is partly finished, hatched is
 being made, an outline is not cleaned yet. The upper edge of the timeline changes its height. Below about 150 units it shows
 only the selected area.

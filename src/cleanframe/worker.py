@@ -103,14 +103,16 @@ class Worker:
 
     def _reporter(self, job: int):
         about: dict = {}
+        told = None  # The area of the last message.
 
         def report(stage: str, fraction: float) -> None:
+            nonlocal told
             self.running.wait()
             if job in self.cancelled:
                 raise Cancelled
             now = time.monotonic()
-            if now - self._last > 0.08 or fraction in (0.0, 1.0):
-                self._last = now
+            if now - self._last > 0.08 or fraction in (0.0, 1.0) or about.get("area") != told:
+                self._last, told = now, about.get("area")
                 if now - self._measured > 1:
                     self._measured = now
                     about["memory"] = gpu_memory()
@@ -227,7 +229,8 @@ class Worker:
 
         def tell(stage: str, fraction: float) -> None:
             part = "export" if stage == "Exporting" else "check"
-            course(part, stage, fraction, frames=[round(fraction * n), n] if part == "export" else None, area="")
+            course(part, stage, fraction, frames=[round(fraction * n), n] if part == "export" else None, area="",
+                   layer="", at=None)
 
         return {**extra, **asdict(export(info, index, compositor, Path(message["target"]), project.export, tell))}
 
