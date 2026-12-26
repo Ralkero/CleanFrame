@@ -40,6 +40,11 @@ from PIL import Image
 from pywinauto import Application
 from win32com.shell import shell, shellcon
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import isolated
+from isolated import real_homes
+
+isolated.enter()  # For this program. The apps it starts get profiles of their own, see ``World``.
 from cleanframe.evaluation import synth
 from cleanframe.media import probe
 
@@ -81,7 +86,9 @@ class World:
                     "LOCALAPPDATA": str(local), "APPDATA": str(self.profile / "AppData/Roaming"),
                     "TEMP": str(local / "Temp"), "TMP": str(local / "Temp"),
                     "NUMBER_OF_PROCESSORS": os.environ.get("NUMBER_OF_PROCESSORS", "4"),
-                    "PROCESSOR_ARCHITECTURE": "AMD64"}
+                    "PROCESSOR_ARCHITECTURE": "AMD64",
+                    # The profile above is enough. Should anything find the real one all the same, it is told off.
+                    "CLEANFRAME_KEEP_OUT": os.pathsep.join(map(str, real_homes()))}
 
     @property
     def home(self) -> Path:

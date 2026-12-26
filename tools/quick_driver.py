@@ -1,7 +1,7 @@
 """Uses the new window like a person would: real clicks, keys and wheel turns, and pictures of the result.
 
-For tests, measurements and screenshots. Set ``CLEANFRAME_HOME`` to a folder of its own before, and run it on a desktop
-nobody sees with ``tools/hidden_desktop.py``.
+For tests, measurements and screenshots. Call ``isolated.enter()`` before importing this, and run it on a desktop nobody
+sees with ``tools/hidden_desktop.py``.
 """
 
 from __future__ import annotations
@@ -12,7 +12,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-assert os.environ.get("CLEANFRAME_HOME"), "Set CLEANFRAME_HOME, so that nothing touches real settings and results"
+if not os.environ.get("CLEANFRAME_KEEP_OUT"):
+    raise SystemExit("Call isolated.enter() first, so that nothing touches real settings and results")
 os.environ.setdefault("QT_D3D_NO_VBLANK_THREAD", "1")  # A desktop that nobody sees has no screen refresh to wait for.
 
 from cleanframe.quick.app import Shell, colours, prepare  # noqa: E402

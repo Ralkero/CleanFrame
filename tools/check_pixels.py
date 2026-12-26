@@ -13,15 +13,16 @@ from __future__ import annotations
 import json
 import os
 import sys
-import tempfile
 import traceback
 from pathlib import Path
 
 if "--software" in sys.argv:
     os.environ["QSG_RHI_PREFER_SOFTWARE_RENDERER"] = "1"
-HOME = tempfile.TemporaryDirectory(prefix="cleanframe-pixels-", ignore_cleanup_errors=True)
-os.environ.update(CLEANFRAME_HOME=HOME.name, HIP_VISIBLE_DEVICES="-1", CUDA_VISIBLE_DEVICES="-1")
+os.environ.update(HIP_VISIBLE_DEVICES="-1", CUDA_VISIBLE_DEVICES="-1")
 sys.path.insert(0, str(Path(__file__).parent))
+import isolated  # noqa: E402
+
+HOME = isolated.enter()
 
 import av  # noqa: E402
 import cv2  # noqa: E402
@@ -129,7 +130,7 @@ class Check:
     # -- the checks
     def run(self) -> None:
         d, s = self.d, self.s
-        folder = Path(HOME.name)
+        folder = HOME
         first = make(folder / "a.mkv", "yuv420p", 1)
         d.open(first)
         d.move(QPointF(2, 2))

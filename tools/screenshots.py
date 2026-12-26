@@ -23,9 +23,11 @@ for _name in ("project", "results", "engine", "out"):
 ARGS.add_argument("--only", nargs="*", default=[])
 A = ARGS.parse_args()
 WORK = tempfile.TemporaryDirectory(prefix="cleanframe-shots-", ignore_cleanup_errors=True)
-os.environ["CLEANFRAME_RESULTS"] = str(A.results)
-os.environ["CLEANFRAME_HOME"] = WORK.name
 sys.path.insert(0, str(Path(__file__).parent))
+import isolated  # noqa: E402
+
+isolated.enter(WORK.name, models=A.engine)
+os.environ["CLEANFRAME_RESULTS"] = str(A.results)
 
 from PySide6.QtCore import Qt, QTimer  # noqa: E402
 from quick_driver import Driver  # noqa: E402

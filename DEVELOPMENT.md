@@ -32,6 +32,7 @@ On Windows set `PYTHONUTF8=1` if you print file names.
 | `test_access.py` | The new window without a mouse: every control reachable, named and visibly focused; contrast |
 | `test_graphics.py` | Every pixel of the drawn window against a calculation of its own, on the graphics card and in software |
 | `test_launcher.py` | Which window starts, switching, and falling back to the classic one |
+| `test_isolation.py` | That nothing here can change a person's data |
 | `test_gpu.py` | Each engine on the GPU, and that ProPainter is steadier than LaMa |
 
 `python tools/test.py` runs them all in about a minute and a half, in parts at the same time. It fails if any test is missing, skipped
@@ -45,6 +46,7 @@ Start it with `.venv\Scripts\python -m cleanframe --new`. How it is built: [docs
 
 | Tool | |
 |---|---|
+| `tools/isolated.py` | Folders of their own for everything below |
 | `tools/hidden_desktop.py` | Runs a program on a desktop that nobody sees. Everything below is meant to run in it |
 | `tools/quick_driver.py` | Uses the window like a person. The tests and all tools here are built on it |
 | `tools/check_pixels.py` | Compares the drawn window with what it should be. `--stale` breaks it on purpose |
@@ -56,6 +58,37 @@ Start it with `.venv\Scripts\python -m cleanframe --new`. How it is built: [docs
 
 To use the app's own AI engines instead of the ones in `.venv`, set `CLEANFRAME_MANAGED=1`.
 
+## Isolation
+
+**No test, measurement, screenshot or script may use a person's CleanFrame data.** Setting `CLEANFRAME_HOME` alone is not
+enough: a forgotten script falls back to the real folder, and Qt keeps files of its own elsewhere. All tools therefore share
+`tools/isolated.py`:
+
+```python
+import isolated                      # tools/ has to be on sys.path
+
+home = isolated.enter()              # a new folder, deleted at the end
+home = isolated.enter(folder)        # one that stays
+home = isolated.enter(models=True)   # with the installed AI engine and models, which are only read
+```
+
+- Call it **before** importing anything of CleanFrame or Qt. For a program you start yourself, pass
+  `isolated.variables(folder)` as part of its environment.
+- It moves settings, recent files, recovery copies, the queue, results, caches, waveforms, downloads, logs and temporary files into
+  that folder, and Qt's cache and compiled GPU kernels into `build/dev-cache`. The worker, a second window and the packaged app
+  inherit all of it.
+- It also names the real folders in `CLEANFRAME_KEEP_OUT`. `cleanframe.guard` then watches every file that Python opens
+  or changes. The first attempt to change something there **ends the program**, and fails the test, even if it happened in
+  another thread or process. Reading is allowed. Code that gives a path to a library that writes by itself calls `guard.check(path)`.
+- In `tests/`, `conftest.py` does all this for every test. Tests marked `gpu` see the installed models, all others an
+  empty folder.
+- `packaging/test_app.py` additionally gives each test a user profile of its own.
+- Export into the test's own folder, and generate footage with `evaluation/synth.py` or `experiments/frontend/tools/footage.py`.
+- Never try the protection on real data. `tests/test_isolation.py` does it on made-up profiles, and also fails if a script in
+  `tools/`, `packaging/` or `experiments/frontend/tools/` runs CleanFrame without the helper.
+
+**What it cannot see:** Windows keeps the last folder of its own file dialogs in the registry. Automated tests never open those.
+
 ## Changing what is stored
 
 - **Raise `ALGORITHM`** in `pipeline/resolve.py` when the same inputs would give different pixels. Existing results then
@@ -65,8 +98,7 @@ To use the app's own AI engines instead of the ones in `.venv`, set `CLEANFRAME_
 - A new setting that affects pixels must reach `recipe_key` or the region digest. One that does not must stay out of it.
 - **Projects** have their own `FORMAT` in `project.py`. Add a step to `migrate`, and keep `save` making its copy
   "(before update)", because older versions cannot open newer files.
-- Tests must not touch real results: `conftest.py` redirects `CLEANFRAME_RESULTS`, `CLEANFRAME_TEMP` and
-  `CLEANFRAME_CACHE`. `CLEANFRAME_HOME` moves everything, including models.
+- Tests and tools must not touch real data, see [Isolation](#isolation).
 
 **Version 0.1:** its projects open and are updated on saving. Its cached results are not used, because their runs were
 counted from the start of each preview and would show seams next to new ones. They are not deleted either; Storage shows

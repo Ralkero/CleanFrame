@@ -17,8 +17,10 @@ BUILD = ROOT / "build" / "p14"
 OUT = Path(sys.argv[1]).resolve()
 shutil.rmtree(OUT, ignore_errors=True)
 (OUT / "home").mkdir(parents=True)
-os.environ.update(CLEANFRAME_HOME=str(OUT / "home"), CLEANFRAME_RESULTS=str(OUT / "results"),
-                  CLEANFRAME_TEMP=str(OUT / "temp"), CLEANFRAME_CACHE=str(OUT / "none"), PYTHONUTF8="1")
+sys.path.insert(0, str(ROOT / "tools"))
+import isolated  # noqa: E402
+
+isolated.enter(OUT / "home")
 for name in ("models", "gpu-kernels"):  # Large, only read: a link is enough.
     source = ROOT / "local" / "home" / name
     if source.is_dir() and os.name == "nt":

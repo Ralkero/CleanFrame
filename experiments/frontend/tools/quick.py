@@ -13,6 +13,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 BUILD = ROOT / "build" / "p14"
+sys.path.insert(0, str(ROOT / "tools"))
+import isolated  # noqa: E402
+
 
 
 def isolate(out: Path) -> None:
@@ -20,7 +23,8 @@ def isolate(out: Path) -> None:
         shutil.rmtree(out / name, ignore_errors=True)
         (out / name).mkdir(parents=True)
     os.environ["QT_D3D_NO_VBLANK_THREAD"] = "1"  # An invisible desktop has no screen refresh to wait for.
-    os.environ.update(CLEANFRAME_HOME=str(ROOT / "local" / "home"), CLEANFRAME_RESULTS=str(out / "results"),
+    isolated.enter(ROOT / "local" / "home")
+    os.environ.update(CLEANFRAME_RESULTS=str(out / "results"),
                       CLEANFRAME_TEMP=str(out / "temp"), PYTHONUTF8="1")
 
 

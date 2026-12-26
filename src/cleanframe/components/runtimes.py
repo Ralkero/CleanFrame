@@ -447,7 +447,10 @@ def others() -> list[Path]:
 
 def note_result(folder: Path, result: dict) -> None:
     """Remember that the engine really worked here, with which graphics card and driver."""
-    _write(folder / "verified.json", {**result, "when": time.time()})
+    from .. import guard
+
+    if not guard.forbidden(folder, guard.active()):  # Tests may use an installed engine, but not change it.
+        _write(folder / "verified.json", {**result, "when": time.time()})
 
 
 def move(target: Path, progress: Progress = lambda what, done, total: None) -> None:

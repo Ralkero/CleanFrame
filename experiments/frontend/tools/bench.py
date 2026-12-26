@@ -24,6 +24,9 @@ import psutil
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+import isolated  # noqa: E402
+
 BUILD = ROOT / "build" / "p14"
 STORE = BUILD / "bench"
 CLIPS = {"1080p24": 480, "1080p60": 0, "1440p24": 0, "4k24": 0, "4k60": 0, "vfr1080": 0, "long1080p24": 0,
@@ -32,8 +35,8 @@ CLIPS = {"1080p24": 480, "1080p60": 0, "1440p24": 0, "4k24": 0, "4k60": 0, "vfr1
 
 
 def environment(out: Path) -> dict:
-    env = dict(os.environ)
-    env.update(CLEANFRAME_HOME=str(ROOT / "local" / "home"), CLEANFRAME_RESULTS=str(STORE / "results"),
+    env = {**os.environ, **isolated.variables(ROOT / "local" / "home")}
+    env.update(CLEANFRAME_RESULTS=str(STORE / "results"),
                CLEANFRAME_TEMP=str(out / "temp"), CLEANFRAME_CACHE=str(out / "none"), PYTHONUTF8="1")
     for key in ("CLEANFRAME_RESULTS", "CLEANFRAME_TEMP"):
         Path(env[key]).mkdir(parents=True, exist_ok=True)

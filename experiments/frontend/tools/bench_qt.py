@@ -15,6 +15,8 @@ from pathlib import Path
 
 which, steps, video = sys.argv[1], json.loads(Path(sys.argv[2]).read_text("utf-8")), sys.argv[3]
 AI = "--ai" in sys.argv
+if not os.environ.get("CLEANFRAME_KEEP_OUT"):
+    sys.exit("Start this through bench.py, which gives it folders of its own. See tools/isolated.py.")
 if which != "widgets":
     os.environ.update(QSG_NO_VSYNC="1", QT_D3D_NO_VBLANK_THREAD="1")
 if which == "quick":

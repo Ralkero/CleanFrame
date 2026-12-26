@@ -3,6 +3,7 @@
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $root = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 $env:PATH = "$root\build\p14\ffmpeg\bin;$env:PATH"
+$env:CLEANFRAME_KEEP_OUT = "$([Environment]::GetFolderPath('UserProfile'))\.cleanframe"
 $env:CLEANFRAME_HOME = "$root\local\home"; $env:CLEANFRAME_RESULTS = "$root\build\p14\out\names\results"; $env:CLEANFRAME_TEMP = "$root\build\p14\out\names\temp"
 $env:QT_D3D_NO_VBLANK_THREAD = '1'; $env:QSG_RENDER_LOOP = 'basic'
 New-Item -ItemType Directory -Force $env:CLEANFRAME_RESULTS, $env:CLEANFRAME_TEMP | Out-Null

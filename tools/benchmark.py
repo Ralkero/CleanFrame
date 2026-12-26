@@ -12,15 +12,21 @@ import argparse
 import json
 import os
 import shutil
+import sys
 import threading
 import time
 from pathlib import Path
 
-import cv2
-import numpy as np
-import psutil
+sys.path.insert(0, str(Path(__file__).parent))
+import isolated  # noqa: E402
 
-from cleanframe.hardware import memory_budget, prepare_gpu_environment
+isolated.enter(Path(sys.argv[1]) / "home" if len(sys.argv) > 1 and sys.argv[1][:1] != "-" else None, models=True)
+
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
+import psutil  # noqa: E402
+
+from cleanframe.hardware import memory_budget, prepare_gpu_environment  # noqa: E402
 
 prepare_gpu_environment()
 

@@ -10,19 +10,31 @@ if os.name == "nt":
     os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
+import isolated
 
-from cleanframe.evaluation import synth
-from cleanframe.masks import MaskDocument, RefineSettings
-from cleanframe.media import probe
-from cleanframe.pipeline.reconstruct import Engines, Job
-from cleanframe.project import ExportSettings, ProcessSettings, Project
+SESSION = isolated.enter(models=True)  # Before anything of CleanFrame is imported. See tools/isolated.py.
+REPORT = SESSION / "attempts.txt"
+os.environ["CLEANFRAME_KEEP_OUT_REPORT"] = str(REPORT)
+
+from cleanframe.evaluation import synth  # noqa: E402
+from cleanframe.masks import MaskDocument, RefineSettings  # noqa: E402
+from cleanframe.media import probe  # noqa: E402
+from cleanframe.pipeline.reconstruct import Engines, Job  # noqa: E402
+from cleanframe.project import ExportSettings, ProcessSettings, Project  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
-def private_folders(tmp_path, monkeypatch):
-    """No test may touch the real results."""
+def private_folders(request, tmp_path, monkeypatch):
+    """Every test has data folders of its own, and none may touch the real ones, in any thread or process."""
     for name in ("CACHE", "RESULTS", "TEMP"):
         monkeypatch.setenv(f"CLEANFRAME_{name}", str(tmp_path / name.lower()))
+    if not request.node.get_closest_marker("gpu"):  # Those use the installed models, through the session's folder.
+        monkeypatch.setenv("CLEANFRAME_HOME", str(tmp_path / "home"))
+    yield
+    if REPORT.exists():
+        found = REPORT.read_text("utf-8")
+        REPORT.unlink()
+        pytest.fail(f"Real data was about to be changed:\n{found}")
 
 
 @pytest.fixture(scope="session")
@@ -71,8 +83,7 @@ def run():
 
 # -- the new window
 @pytest.fixture
-def home(monkeypatch, tmp_path):
-    monkeypatch.setenv("CLEANFRAME_HOME", str(tmp_path / "home"))
+def home(tmp_path):
     return tmp_path / "home"
 
 

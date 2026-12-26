@@ -23,12 +23,14 @@ for _name in ("home", "video", "out"):
     ARGS.add_argument(f"--{_name}", type=lambda p: Path(p).resolve(), required=True)
 ARGS.add_argument("--again", action="store_true", help="the results of an earlier run are there and may be used")
 A = ARGS.parse_args()
-os.environ["CLEANFRAME_HOME"] = str(A.home)
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "experiments/frontend/tools")]
+import isolated  # noqa: E402
+
+isolated.enter(A.home, models=True)
 A.out.mkdir(parents=True, exist_ok=True)
 PROJECT, EXPORT, NOTES = A.out / "acceptance.cleanframe", A.out / "acceptance.mp4", A.out / "state.json"
 FIRST, SECOND = (930, 1730, 2910, 1910), (3010, 70, 3590, 190)  # Around two of the three texts, in video pixels.
 
-sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "experiments/frontend/tools")]
 import numpy as np  # noqa: E402
 
 RESULTS: list[dict] = []

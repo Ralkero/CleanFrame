@@ -12,6 +12,7 @@ from pathlib import Path
 import av
 import numpy as np
 
+from .. import guard
 from ..errors import MediaError
 from .color import planes
 from .probe import MediaInfo
@@ -222,6 +223,7 @@ class VideoWriter:
             raise MediaError(f"{enc.label} has no “{QUALITY_LABELS.get(quality, quality)}” setting.")
         fmt = {".mp4": "mp4", ".mov": "mov", ".mkv": "matroska", ".webm": "webm"}[suffix]
         muxer = {"movflags": "+faststart+use_metadata_tags"} if suffix in (".mp4", ".mov") else {}
+        guard.check(path)
         self.container = av.open(str(path), "w", format=container_format or fmt, options=muxer)
         try:
             self._open(source, info, first, enc, quality, suffix, keep_subtitles)

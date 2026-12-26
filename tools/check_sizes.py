@@ -11,13 +11,14 @@ from __future__ import annotations
 import json
 import os
 import sys
-import tempfile
 from pathlib import Path
 
 SCALE, VIDEO, OUT = float(sys.argv[1]), Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
-HOME = tempfile.TemporaryDirectory(prefix="cleanframe-sizes-", ignore_cleanup_errors=True)
-os.environ.update(CLEANFRAME_HOME=HOME.name, QT_SCALE_FACTOR=str(SCALE))
+os.environ["QT_SCALE_FACTOR"] = str(SCALE)
 sys.path.insert(0, str(Path(__file__).parent))
+import isolated  # noqa: E402
+
+isolated.enter()
 
 import numpy as np  # noqa: E402
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt  # noqa: E402

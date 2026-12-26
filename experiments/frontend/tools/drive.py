@@ -15,12 +15,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 BUILD = ROOT / "build" / "p14"
+sys.path.insert(0, str(ROOT / "tools"))
+import isolated  # noqa: E402
+
 
 
 def environment() -> dict:
     """The test copies of everything CleanFrame keeps. The user's own data is never touched."""
-    env = dict(os.environ)
-    env.update(CLEANFRAME_HOME=str(ROOT / "local" / "home"), CLEANFRAME_RESULTS=str(BUILD / "results"),
+    env = {**os.environ, **isolated.variables(ROOT / "local" / "home")}
+    env.update(CLEANFRAME_RESULTS=str(BUILD / "results"),
                CLEANFRAME_TEMP=str(BUILD / "temp"), PYTHONUTF8="1")
     for key in ("CLEANFRAME_RESULTS", "CLEANFRAME_TEMP"):
         Path(env[key]).mkdir(parents=True, exist_ok=True)
