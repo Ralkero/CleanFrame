@@ -16,13 +16,14 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 from .. import paths, updates
 from ..backends.registry import BACKENDS
 from ..components import runtimes
-from ..desk import changes, opening, previews
+from ..desk import borrow, changes, opening, previews
 from ..desk.engine import Engine
 from ..desk.loading import Loader
 from ..desk.opening import PICTURE_FILTER, PROJECT_FILTER, VIDEO_FILTER, Opened, usable
 from ..desk.results import Found, Results
 from ..desk.session import Session, recoverable
 from ..desk.words import area_state, clock
+from ..errors import CleanFrameError
 from ..masks import MaskDocument
 from ..media import FrameIndex, MediaInfo, planar_format
 from ..project import ProcessSettings, Project
@@ -131,6 +132,7 @@ class Window(Chrome):
                              ("Recover unsaved work…", self.recover),
                              ("Save paint as a picture…", self.export_mask),
                              ("Use a picture as paint…", self.import_mask),
+                             ("Use areas from another project…", self.import_areas),
                              ("Keyboard shortcuts", self.show_shortcuts),
                              ("", None),
                              ("Set up CleanFrame…", self.show_setup),
@@ -140,7 +142,8 @@ class Window(Chrome):
                              ("Try the new window…", self.switch),
                              ("About CleanFrame…", lambda: self.show_about())):
             entry = self.more_menu.addAction(text, action) if text else self.more_menu.addSeparator()
-            if text in ("Save project as…", "Save paint as a picture…", "Use a picture as paint…"):
+            if text in ("Save project as…", "Save paint as a picture…", "Use a picture as paint…",
+                        "Use areas from another project…"):
                 self.more_menu.aboutToShow.connect(lambda e=entry: e.setEnabled(self.info is not None))
         self.setup_button.clicked.connect(self.show_setup)
         self.update_button.clicked.connect(lambda: self.show_updates(self._releases))
@@ -442,6 +445,19 @@ class Window(Chrome):
         self.document.replace_bitmap(bitmap)
         self._document_changed()
         self._status("" if bitmap.any() else "That picture is all black, so nothing is painted.")
+
+    def import_areas(self) -> None:
+        name, _ = QFileDialog.getOpenFileName(self, borrow.TITLE, self.settings.value("folder", ""), PROJECT_FILTER)
+        if name:
+            self.load_areas(name)
+
+    def load_areas(self, name: str) -> None:
+        try:
+            told = borrow.take_areas(self.document, name)
+        except CleanFrameError as exc:
+            return self._problem("No areas were added", exc.full_text())
+        self._document_changed()
+        self._status(told)
 
     def show_shortcuts(self) -> None:
         rows = "".join(f"<tr><td style='padding-right:24px'><b>{k}</b></td><td>{t}</td></tr>" for k, t in SHORTCUTS)

@@ -95,6 +95,8 @@ class Commands(QObject):
         add("mask.save", "Save paint as a picture…", g, d.save_mask, icon="image-down",
             why=lambda: "This area has no paint" if edit.document and edit.document.layer.is_empty() else "")
         add("mask.load", "Use a picture as paint…", g, d.load_mask, icon="image", why=locked)
+        add("areas.load", "Use areas from another project…", g, d.load_areas, icon="layers",
+            words="import mask paint preset template watermark logo reuse")
         add("close file", "Close this video", g, s.close_file, "Ctrl+W", icon="x")
         add("recent.clear", "Clear the list of recent files", g, lambda: s.recent.clear(False), icon="trash-2",
             video=False, words="history privacy")

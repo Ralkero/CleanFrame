@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from PySide6.QtCore import QCoreApplication
 
-from cleanframe.desk import changes, opening, previews, words
+from cleanframe.desk import borrow, changes, opening, previews, words
 from cleanframe.desk.marks import ALPHA, CORE, FLAG, OTHER, PAINT, PROTECTED, Marks
 from cleanframe.desk.playback import Player
 from cleanframe.errors import CleanFrameError
@@ -404,3 +404,70 @@ def test_fewer_decoding_threads_give_the_same_pictures(clip):
     with FrameReader(info, index) as many, FrameReader(info, index, 2) as few:
         for i in (0, 30, 31, 12):
             assert np.array_equal(planes(many.frame(i))[0], planes(few.frame(i))[0])
+
+
+# -- areas from another project
+def lender(path, size=(1920, 1080), frames=100, **area):
+    doc = MaskDocument(*size, frames)
+    doc.rectangle(size[0] - 200, 20, size[0] - 20, 80)
+    for name, value in area.items():
+        setattr(doc.layer, name, value)
+    project = Project({"path": "gone.mp4", "size": 1}, size, doc, RefineSettings(1, 1))
+    project.save(path)
+    return doc
+
+
+def test_areas_of_another_project_fit_a_longer_video(tmp_path):
+    file = tmp_path / "part 2.cleanframe"
+    old, before = lender(file), file.read_bytes()
+    doc = MaskDocument(1920, 1080, 250)
+    doc.defaults = AreaSettings("opencv", 6, 4)
+    told = borrow.take_areas(doc, file)
+    assert len(doc.layers) == 1, "the empty first area gives way"
+    area = doc.layer
+    assert np.array_equal(area.bitmap, old.layer.bitmap) and area.id != old.layer.id
+    assert (area.start, area.stop) == (0, 250), "the whole video stays the whole video"
+    assert (area.settings.backend, area.settings.expand, area.settings.feather) == ("propainter", 1, 1)
+    assert "part 2" in told and "scaled" not in told and "times" not in told
+    assert file.read_bytes() == before
+    assert doc.undo() and doc.layer.is_empty()
+    assert doc.redo() and np.array_equal(doc.layer.bitmap, old.layer.bitmap)
+
+
+def test_borrowed_areas_join_painted_ones_with_times_and_protection(tmp_path):
+    shield = np.zeros((1080, 1920), np.uint8)
+    shield[30:40, 1750:1760] = 255
+    lender(tmp_path / "a.cleanframe", start=40, stop=90, protect=shield, locked=True)
+    doc = MaskDocument(1920, 1080, 60)
+    doc.rectangle(10, 10, 50, 50)
+    told = borrow.take_areas(doc, tmp_path / "a.cleanframe")
+    assert [x.name for x in doc.layers] == ["Area 1", "Area 1 (2)"] and doc.current == 1
+    assert (doc.layer.start, doc.layer.stop) == (40, 60) and "times" in told
+    assert np.array_equal(doc.layer.protected(), shield > 0) and not doc.layer.locked
+
+
+def test_borrowed_paint_is_scaled_without_losing_an_edge(tmp_path):
+    big = lender(tmp_path / "4k.cleanframe", (3840, 2160))
+    big.layer.bitmap[:] = 0
+    big.layer.bitmap[101, 301] = 255  # One pixel, a quarter of one in 1080p.
+    big.layer.touch()
+    Project({"path": "x", "size": 1}, (3840, 2160), big).save(tmp_path / "4k.cleanframe")
+    doc = MaskDocument(1920, 1080, 100)
+    assert "3840 × 2160" in borrow.take_areas(doc, tmp_path / "4k.cleanframe")
+    assert np.argwhere(doc.layer.bitmap).tolist() == [[50, 150]]
+    back = MaskDocument(3840, 2160, 100)
+    Project({"path": "x", "size": 1}, (1920, 1080), doc).save(tmp_path / "hd.cleanframe")
+    borrow.take_areas(back, tmp_path / "hd.cleanframe")
+    assert np.argwhere(back.layer.bitmap).tolist() == [[100, 300], [100, 301], [101, 300], [101, 301]]
+
+
+def test_borrowing_refuses_what_cannot_work(tmp_path):
+    lender(tmp_path / "tall.cleanframe", (1080, 1920))
+    empty = MaskDocument(1920, 1080, 100)
+    Project({"path": "x", "size": 1}, (1920, 1080), empty).save(tmp_path / "empty.cleanframe")
+    (tmp_path / "broken.cleanframe").write_bytes(b"no")
+    doc = MaskDocument(1920, 1080, 100)
+    for name, reason in (("tall", "different shapes"), ("empty", "Nothing is painted"), ("broken", "not a readable")):
+        with pytest.raises(CleanFrameError, match=reason):
+            borrow.take_areas(doc, tmp_path / f"{name}.cleanframe")
+    assert not doc.can_undo() and len(doc.layers) == 1 and doc.layer.is_empty()

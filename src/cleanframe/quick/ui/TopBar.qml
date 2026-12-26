@@ -20,6 +20,7 @@ Rectangle {
                 CmdChoice { command: "search" }
                 Gap {}
                 CmdChoice { command: "save as" }
+                CmdChoice { command: "areas.load" }
                 CmdChoice { command: "recover" }
                 CmdChoice { command: "close file" }
                 Gap {}

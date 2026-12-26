@@ -13,6 +13,7 @@ experimental as a whole, and are no longer developed.
 | Recent files, with pins | No | Without pins | No | Yes |
 | Recovery of unsaved work | Yes | No | No | Yes |
 | Paint as a picture, both ways | Yes | No | No | Yes |
+| Areas from another project, for another video | Yes | No | No | Yes |
 | Moved video is found again | Yes | No | No | Yes |
 | Open another video while a job runs | No | Yes | No | Yes |
 

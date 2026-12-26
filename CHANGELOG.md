@@ -18,6 +18,7 @@ A new window, for trying out. The classic one stays, and stays the usual one. Th
   it stops a job, and the picture no longer moves when a job starts.
 - **Both:** the brush covers exactly the pixels under it; it used to be one pixel wider and shifted. Playback keeps an even rhythm.
   The name of the graphics card is known at once instead of after ten seconds.
+- **Both:** "Use areas from another project…" takes paint, protection, times and settings to another video, for the same logo in the same place.
 - Blending finished 4K areas takes about half the time.
 
 Projects with protection, markers or a loop range are saved in a new format that 0.3 cannot open; a copy for 0.3 is kept beside

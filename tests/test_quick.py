@@ -10,10 +10,11 @@ import pytest
 
 from cleanframe.desk import session
 from cleanframe.evaluation import synth
+from cleanframe.masks import MaskDocument
 from cleanframe.masks.refine import blend_alpha
 from cleanframe.media import FrameReader, probe
 from cleanframe.pipeline import store
-from cleanframe.project import ExportSettings, Project
+from cleanframe.project import ExportSettings, ProcessSettings, Project
 from cleanframe.quick import playback, view
 from cleanframe.quick.timeline import TimeView
 
@@ -852,3 +853,26 @@ def test_closing_in_the_middle_of_work(desk, clip, busy, answers, tmp_path):
         assert process.state().value == 0
     if (out := tmp_path / "out.mp4").exists():  # Finished before the window closed. Half a video must not be there.
         assert len(probe(out)[1]) == 50
+
+
+def test_areas_of_another_project_are_painted_previewed_and_undone(desk, clip, tmp_path, answers):
+    """For a second video with the same logo in the same place: the look on screen and the result count."""
+    d = desk(clip, ai=True)
+    doc = MaskDocument(d.s.info.width, d.s.info.height, 5)  # The other video was shorter.
+    doc.rectangle(100, 100, 200, 140)
+    file = tmp_path / "part 2.cleanframe"
+    Project({"path": "gone.mp4", "size": 1}, (doc.width, doc.height), doc,
+            process=ProcessSettings(backend="opencv")).save(file)
+    answers["pick"] = str(file)
+    d.s.commands.run("areas.load")
+    d.settle()
+    assert np.array_equal(bitmap(d), doc.layer.bitmap) and painted(d) and any("part 2" in w for w in words(d))
+    area = d.s.edit.document.layer
+    assert len(d.s.edit.document.layers) == 1 and (area.start, area.stop) == (0, len(d.s.index))
+    d.s.prefs.set("clip", 1)
+    d.s.prefs.set("autoplay", False)
+    d.click("preview")
+    finish(d)
+    d.until(lambda: d.s.shown.done, 20, "the result")
+    d.key("Ctrl+Z")
+    assert not bitmap(d).any() and not painted(d)

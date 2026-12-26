@@ -259,6 +259,23 @@ def test_paint_can_be_saved_and_loaded_as_a_picture(app, win, tmp_path, messages
     assert messages[-1][0] == "Not a picture"
 
 
+def test_areas_of_another_project(app, win, tmp_path, messages):
+    from cleanframe.masks import MaskDocument
+    from cleanframe.project import Project
+
+    doc = MaskDocument(win.document.width, win.document.height, 7)
+    doc.rectangle(90, 180, 336, 225)
+    Project({"path": "gone.mp4", "size": 1}, (doc.width, doc.height), doc).save(tmp_path / "other.cleanframe")
+    win.load_areas(str(tmp_path / "other.cleanframe"))
+    assert np.array_equal(win.document.layer.bitmap, doc.layer.bitmap) and len(win.document.layers) == 1
+    assert win.document.layer.stop == len(win.index) and win._dirty
+    win.undo()
+    assert win.document.layer.is_empty()
+    (tmp_path / "x.cleanframe").write_bytes(b"no")
+    win.load_areas(str(tmp_path / "x.cleanframe"))
+    assert messages[-1][0] == "No areas were added"
+
+
 # -- areas, saved results and everything around them
 
 

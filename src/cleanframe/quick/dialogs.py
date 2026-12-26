@@ -11,8 +11,10 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
 from ..backends.registry import BACKENDS
 from ..components import runtimes
+from ..desk import borrow
 from ..desk.opening import PICTURE_FILTER, PROJECT_FILTER, VIDEO_FILTER
 from ..desk.session import recoverable
+from ..errors import CleanFrameError
 from ..media import planar_format
 
 PNG = "PNG picture (*.png)"
@@ -142,6 +144,17 @@ class Dialogs:
         self.s.edit.edited()
         if not bitmap.any():
             self.s.say("That picture is all black, so nothing is painted.", kind="warn")
+
+    def load_areas(self) -> None:
+        name = self.pick(borrow.TITLE, self.s.store.value("folder", ""), PROJECT_FILTER)
+        if not name:
+            return
+        try:
+            told = borrow.take_areas(self.s.edit.document, name)
+        except CleanFrameError as exc:
+            return self.s.problem("No areas were added", exc.full_text())
+        self.s.edit.edited()
+        self.s.say(told, action="undo", button="Undo", kind="done")
 
     # -- export
     def export(self) -> None:

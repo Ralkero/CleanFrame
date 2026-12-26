@@ -98,6 +98,20 @@ the beginning. Spacing is comfortable or compact; "automatic" takes compact on s
 - Unsaved work is copied every few seconds, and offered after a crash.
 - Where you were in a video (frame, zoom, timeline, selected area) is remembered for each file, on this computer only.
 
+## The same masks for another video
+
+For a series with the same logo in the same place: open the new video, choose **CleanFrame → Use areas from another project…**
+(classic window: **More**), and pick the project of the other video. That project and its video are only read.
+
+- All painted areas come along, with protection and settings. They join what is painted already, and Ctrl+Z takes them out again.
+- An area for the whole video covers the whole new video, however long it is. Other times are taken over frame by frame. Check them.
+- Paint is scaled if the size differs, such as 4K to 1080p. Videos of another shape, such as 4:3 and 16:9, are refused.
+- Expansion and soft edge keep their number of pixels.
+- Finished results do not come along: they belong to the other video. Preview, or export, to make new ones.
+- Look at a few places before exporting. The app cannot know whether the logo is really in the same place.
+
+"Use a picture as paint" does the same for a single area from a black and white picture.
+
 ## Projects and results
 
 | | |
