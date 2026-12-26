@@ -7,6 +7,7 @@ from pathlib import Path
 import av
 import numpy as np
 import pytest
+from PySide6.QtCore import QObject
 
 from cleanframe.desk import session
 from cleanframe.evaluation import synth
@@ -876,3 +877,18 @@ def test_areas_of_another_project_are_painted_previewed_and_undone(desk, clip, t
     d.until(lambda: d.s.shown.done, 20, "the result")
     d.key("Ctrl+Z")
     assert not bitmap(d).any() and not painted(d)
+
+
+def test_a_tooltip_does_not_cover_the_menu_that_its_button_opened(desk):
+    d = desk()
+
+    def tips() -> list[str]:
+        return [o.property("text") for o in d.window.findChildren(QObject)
+                if o.metaObject().className().startswith("Tip") and o.property("visible") and o.property("text")]
+
+    button = d.place("main menu")
+    d.move(button)
+    d.until(lambda: any(t.startswith("Everything else") for t in tips()), 5, "the tooltip")
+    d.click("main menu")
+    d.spin(1.0)  # Longer than a tooltip waits.
+    assert not tips()

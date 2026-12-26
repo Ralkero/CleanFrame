@@ -26,8 +26,9 @@ AbstractButton {
     onClicked: if (command) studio.cmd.run(command)
     Keys.onShortcutOverride: e => e.accepted = visualFocus && (e.key === Qt.Key_Space || e.key === Qt.Key_Return)
     Keys.onReturnPressed: click()
-    HoverHandler { id: over }
-    Tip { visible: over.hovered && !b.down && text !== ""; text: b.why ? b.why + "." : b.tip || (b.keys ? b.text : ""); keys: b.keys }
+    onPressed: over.used = true
+    HoverHandler { id: over; property bool used; onHoveredChanged: used = false } // No tooltip over what a click opened.
+    Tip { visible: over.hovered && !over.used && !b.down && text !== ""; text: b.why ? b.why + "." : b.tip || (b.keys ? b.text : ""); keys: b.keys }
     background: Rectangle {
         radius: Theme.radius
         color: b.primary && b.enabled ? (b.down ? Qt.darker(Theme.c.accent, 1.15) : b.hovered ? Theme.c.accent_hover : Theme.c.accent)

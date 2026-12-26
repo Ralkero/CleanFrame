@@ -18,8 +18,9 @@ AbstractButton {
     Accessible.checked: on
     Keys.onShortcutOverride: e => e.accepted = visualFocus && (e.key === Qt.Key_Space || e.key === Qt.Key_Return)
     Keys.onReturnPressed: click()
-    HoverHandler { id: over }
-    Tip { visible: over.hovered && b.label !== "" && !b.down; text: b.why ? b.label + "\n" + b.why + "." : b.label; keys: b.keys }
+    onPressed: over.used = true
+    HoverHandler { id: over; property bool used; onHoveredChanged: used = false } // No tooltip over what a click opened.
+    Tip { visible: over.hovered && !over.used && b.label !== "" && !b.down; text: b.why ? b.label + "\n" + b.why + "." : b.label; keys: b.keys }
     background: Rectangle {
         radius: Theme.radius
         color: b.on ? Theme.c.accent_dim : b.down ? Theme.c.pressed : b.hovered ? Theme.c.hover : Theme.alpha(Theme.c.hover, 0)
