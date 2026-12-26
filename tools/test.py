@@ -20,7 +20,7 @@ TIMES = ROOT / "build" / "test-times.json"  # How long each test took last time,
 
 
 WITH_CARD = ("test_stopping_keeps_what_is_finished_and_the_next_job_runs", "test_a_worker_that_dies_is_started_again",
-             "test_worker_crash_is_reported_and_recovered", "test_cancel_and_pause")
+             "test_worker_crash_is_reported_and_recovered")
 
 
 def main() -> int:
