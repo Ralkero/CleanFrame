@@ -14,7 +14,7 @@ Rectangle {
         ColumnLayout {
             Layout.preferredWidth: 400; Layout.fillWidth: !w.two; Layout.alignment: w.two ? Qt.AlignTop : Qt.AlignVCenter
             spacing: 12
-            Image { source: "../../ui/app.svg"; sourceSize: Qt.size(112, 112); Layout.preferredWidth: 56; Layout.preferredHeight: 56 }
+            Image { source: "../../ui/app.png"; sourceSize: Qt.size(112, 112); Layout.preferredWidth: 56; Layout.preferredHeight: 56 }
             Words { text: w.loading ? "Opening " + studio.status.loading : "Drop a video here"; font.pixelSize: studio.tokens.type.big; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideMiddle }
             Words { text: w.loading ? "Every frame is listed once, so that times are exact later." : "Remove burnt-in text, watermarks and other things from it. Everything happens on this computer, and the original file is never changed."; color: Theme.c.text2; wrapMode: Text.Wrap; Layout.fillWidth: true; lineHeight: 1.25 }
             Item {

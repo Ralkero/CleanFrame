@@ -51,8 +51,8 @@ SignedUninstaller=yes
 WelcomeLabel2=This installs [name/ver] on your computer.%n%nThe AI engine for your graphics card and the AI models are not part of it. CleanFrame offers to download them when you start it for the first time.%n%nVideos, projects and finished previews are never changed by installing or updating.
 
 [Tasks]
-Name: associate; Description: "Open &project files (.cleanframe) with CleanFrame"
-Name: desktopicon; Description: "Put an icon on the &desktop"; Flags: unchecked
+Name: desktopicon; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
+Name: associate; Description: "Open &project files (.cleanframe) with CleanFrame"; GroupDescription: "Files:"
 
 [InstallDelete]
 ; What an older version had and this one does not. Data is kept elsewhere.

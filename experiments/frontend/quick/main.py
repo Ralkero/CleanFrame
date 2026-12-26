@@ -26,7 +26,7 @@ def build(ai: bool = True):
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
     app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
     app.setApplicationName("CleanFrame Quick")
-    app.setWindowIcon(QIcon(str(HERE.parents[2] / "src" / "cleanframe" / "ui" / "app.svg")))
+    app.setWindowIcon(QIcon(str(HERE.parents[2] / "src" / "cleanframe" / "ui" / "app.png")))
     assets = HERE.parent / "assets"
     for font in assets.glob("*.ttf"):
         QFontDatabase.addApplicationFont(str(font))

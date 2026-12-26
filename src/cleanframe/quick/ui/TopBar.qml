@@ -14,7 +14,7 @@ Rectangle {
             text: "CleanFrame"; flat: true; menu: true; objectName: "main menu"
             tip: "Everything else: files, storage, setup, help"
             onClicked: more.popup(this, 0, height + 3)
-            Image { x: 6; anchors.verticalCenter: parent.verticalCenter; source: "../../ui/app.svg"; sourceSize: Qt.size(18, 18); visible: false }
+            Image { x: 6; anchors.verticalCenter: parent.verticalCenter; source: "../../ui/app.png"; sourceSize: Qt.size(18, 18); visible: false }
             Choices {
                 id: more
                 CmdChoice { command: "search" }

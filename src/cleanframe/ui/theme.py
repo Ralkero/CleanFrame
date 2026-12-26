@@ -129,15 +129,9 @@ def pixmap(name: str, size: int, colour: str = TEXT, ratio: float = 2.0) -> QPix
 
 
 def app_icon() -> QIcon:
-    result, svg = QIcon(), QSvgRenderer(str(Path(__file__).parent / "app.svg"))
+    result, whole = QIcon(), QPixmap(str(Path(__file__).parent / "app.png"))
     for size in (16, 20, 24, 32, 40, 48, 64, 128, 256):
-        image = QPixmap(size, size)
-        image.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(image)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        svg.render(painter, QRectF(0, 0, size, size))
-        painter.end()
-        result.addPixmap(image)
+        result.addPixmap(whole.scaled(size, size, mode=Qt.TransformationMode.SmoothTransformation))
     return result
 
 
