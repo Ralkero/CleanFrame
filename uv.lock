@@ -84,6 +84,7 @@ dependencies = [
     { name = "numpy", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "opencv-python-headless", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "psutil", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "pyside6-addons", marker = "sys_platform == 'linux'" },
     { name = "pyside6-essentials", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "truststore", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
 ]
@@ -98,6 +99,7 @@ rocm = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "pyside6-addons", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "pytest", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "ruff", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "scikit-image", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
@@ -119,6 +121,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.0,<3", index = "https://pypi.org/simple" },
     { name = "opencv-python-headless", specifier = ">=4.10,<5" },
     { name = "psutil", specifier = ">=6" },
+    { name = "pyside6-addons", marker = "sys_platform == 'linux'", specifier = ">=6.8,<7" },
     { name = "pyside6-essentials", specifier = ">=6.8,<7" },
     { name = "scipy", marker = "extra == 'rocm'", specifier = ">=1.14" },
     { name = "torch", extras = ["device-gfx1201"], marker = "extra == 'rocm'", specifier = "==2.15.0+rocm10.2.0" },
@@ -129,6 +132,7 @@ provides-extras = ["rocm"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "pyside6-addons", specifier = ">=6.8,<7" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.8" },
     { name = "scikit-image", specifier = ">=0.24" },
@@ -394,6 +398,20 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/3f/e8/6b548b5b5a43e830406ba8bbcaffaa15e1488d4ea5f5abd774db96976d0b/pyinstaller_hooks_contrib-2026.11.tar.gz", hash = "sha256:f7e95f6fccc8a7120464fb3cd2bcaad8e89009665290cedb1e72231fc0314de8", size = 184537, upload-time = "2026-12-07T23:34:25.794Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7d/4b/999373355238e75063445b3ac917c03047a4e9ced0e9d470180553a0c250/pyinstaller_hooks_contrib-2026.11-py3-none-any.whl", hash = "sha256:20709535dc4e30d19b1767097ce622f40e12c3112b88d084a1289d01f1183f1b", size = 469359, upload-time = "2026-12-07T23:34:24.213Z" },
+]
+
+[[package]]
+name = "pyside6-addons"
+version = "6.12.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyside6-essentials", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/dc/de/e479c2f6debdb365029c5e7270636732900d12fcecbe0d6ffb9b1cb0e511/pyside6_addons-6.12.1-cp310-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:c6a0f5f9a0b20ee3e90f0213ad91502d42d7537e462aa4f60b5ea4cd0c71acd3", size = 59355089, upload-time = "2026-12-01T07:43:29.748Z" },
+    { url = "https://files.pythonhosted.org/packages/19/fc/17d4c2c1e839ba4178ff2dcf110c6347a97d9467caaba1691109f2ffce70/pyside6_addons-6.12.1-cp310-abi3-manylinux_2_39_aarch64.whl", hash = "sha256:ef4a007254f95fb880a08f68cfe954a9aeb189e0c3483f0f5f0cd6fbea509369", size = 63854034, upload-time = "2026-12-01T07:43:37.065Z" },
+    { url = "https://files.pythonhosted.org/packages/0a/26/fcf4afdbba5c9594b3dab24891363561ef1aafbcbd966914ab834923315e/pyside6_addons-6.12.1-cp310-abi3-win_amd64.whl", hash = "sha256:14c5264550e47d0a0647cee989bb1568021c37c8cec976c39a492a14e9ca2bb7", size = 40544147, upload-time = "2026-12-01T07:43:43.13Z" },
+    { url = "https://files.pythonhosted.org/packages/00/e8/70cb2826b0dbf920c0e2a30b8b972356e36fd99026f6ee38572f262a190e/pyside6_addons-6.12.1-cp310-abi3-win_arm64.whl", hash = "sha256:dc18518ab46ee42508df1e4ac708897c7e4e72f7408d5bca0d4328826f980963", size = 36026978, upload-time = "2026-12-01T07:43:49.014Z" },
 ]
 
 [[package]]

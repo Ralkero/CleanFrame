@@ -88,7 +88,7 @@ class World:
                     "NUMBER_OF_PROCESSORS": os.environ.get("NUMBER_OF_PROCESSORS", "4"),
                     "PROCESSOR_ARCHITECTURE": "AMD64",
                     # The profile above is enough. Should anything find the real one all the same, it is told off.
-                    "CLEANFRAME_KEEP_OUT": os.pathsep.join(map(str, real_homes()))}
+                    "CLEANFRAME_SILENT": "1", "CLEANFRAME_KEEP_OUT": os.pathsep.join(map(str, real_homes()))}
 
     @property
     def home(self) -> Path:

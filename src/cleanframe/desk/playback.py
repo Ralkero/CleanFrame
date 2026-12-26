@@ -16,6 +16,7 @@ from PySide6.QtCore import QThread, Signal
 from ..errors import CleanFrameError
 from ..media import FrameIndex, FrameReader, MediaInfo
 from ..pipeline.composite import Compositor
+from .sound import Clock, Plan, Sound
 
 
 class Player(QThread):
@@ -36,6 +37,12 @@ class Player(QThread):
         self._pending = 0  # Frames sent to the window that it has not drawn yet.
         self._quit = False
         self.skipped = 0  # Frames that came too late to be drawn, since the program started.
+        self.sound: Sound | None = None  # Whoever wants to hear something sets this.
+        self.lag = 0.0  # Seconds from sending a frame until it is drawn, on average. Then the screen shows it.
+        self.screen = 0.0  # What the screen itself adds.
+        self.late = 0.0  # Seconds that the sound output needs without telling, as set by the user.
+        self._sent: deque[float] = deque(maxlen=8)
+        self._index: FrameIndex | None = None
         self.start()
 
     def prepare(self, i: int, frame, compositor: Compositor | None, moving: bool):
@@ -44,17 +51,32 @@ class Player(QThread):
 
     # -- called from the window
     def open(self, info: MediaInfo, index: FrameIndex) -> None:
+        self._index = index
+        self._hush()
         self._ask(("open", info, index))
 
     def unload(self) -> None:
+        self._hush()
         self._ask(("unload",))
 
     def show_frame(self, i: int) -> None:
+        self._hush()
         self._ask(("seek", i))
 
-    def play(self, start: int, stop: int, speed: float, loop: bool | tuple[int, int] = False) -> None:
+    def play(self, start: int, stop: int, speed: float = 1.0, loop: bool | tuple[int, int] = False) -> None:
         """``loop`` repeats ``start..stop``, or continues with another range once ``stop`` is reached."""
-        self._ask(("play", start, stop, speed, (start, stop) if loop is True else loop or None))
+        again = (start, stop) if loop is True else loop or None
+        clock = Clock()
+        clock.lag = self.lag + self.screen - self.late
+        if self.sound and self._index:
+            time_of = self._index.time
+            self.sound.play(Plan((time_of(start), time_of(stop)), again and (time_of(again[0]), time_of(again[1])),
+                                 speed, clock))
+        self._ask(("play", start, stop, speed, again, clock))
+
+    def _hush(self) -> None:
+        if self.sound:
+            self.sound.stop()
 
     def set_compositor(self, compositor: Compositor | None) -> None:
         """Results to blend in. Takes effect with the next frame."""
@@ -64,6 +86,9 @@ class Player(QThread):
     def drawn(self) -> None:
         with self._wake:
             self._pending = max(0, self._pending - 1)
+            if self._sent:
+                took = min(0.1, time.perf_counter() - self._sent.popleft())
+                self.lag += (took - self.lag) * 0.05
 
     def close(self) -> None:
         with self._wake:
@@ -73,9 +98,9 @@ class Player(QThread):
 
     def _ask(self, request: tuple) -> None:
         with self._wake:
-            # Opening must never be skipped by a later seek.
-            if self._request and self._request[0] == "open" and request[0] == "seek":
-                self._request = (*self._request[:3], request[1])
+            # Opening must never be skipped by what is asked for next. That is done right after it.
+            if self._request and self._request[0] == "open" and request[0] in ("seek", "play"):
+                self._request = (*self._request[:3], request)
             else:
                 self._request = request
             self._wake.notify_all()
@@ -102,10 +127,10 @@ class Player(QThread):
                         reader = None
                     if request[0] == "open":
                         reader = FrameReader(request[1], request[2], self.THREADS)
-                        self._show(reader, request[3] if len(request) > 3 else 0)
-                elif reader and request[0] == "seek":
+                        request = request[3] if len(request) > 3 else ("seek", 0)
+                if reader and request[0] == "seek":
                     self._show(reader, request[1])
-                elif reader:
+                elif reader and request[0] == "play":
                     self._play(reader, *request[1:])
             except CleanFrameError as exc:
                 self.failed.emit(exc.full_text())
@@ -139,6 +164,7 @@ class Player(QThread):
     def _send(self, shown) -> None:
         with self._wake:
             self._pending += 1
+            self._sent.append(time.perf_counter())
         self.shown.emit(shown)
 
     def _asked(self) -> bool:
@@ -159,16 +185,20 @@ class Player(QThread):
                     return False
         return True
 
-    def _play(self, reader: FrameReader, start: int, stop: int, speed: float, loop: tuple[int, int] | None) -> None:
-        """Frames are prepared a few ahead on two threads, since blending 4K takes longer than one frame lasts."""
+    def _play(self, reader: FrameReader, start: int, stop: int, speed: float, loop: tuple[int, int] | None,
+              clock: Clock) -> None:
+        """Frames are prepared a few ahead on two threads, since blending 4K takes longer than one frame lasts.
+
+        Each frame has its place in stream time, and ``clock`` says when that is. See ``sound.py``."""
         index = reader.index
+        heard = self.sound is not None and self.sound.state == "ok"  # Then the clock has to stay as it is.
         ahead: deque[tuple[float, Future]] = deque()
 
         def show_next() -> bool:
             """False if something else was asked for meanwhile."""
-            due, ready = ahead.popleft()
+            at, ready = ahead.popleft()
             shown = ready.result()
-            if not self._wait(due):
+            if not self._wait(clock.due(at)):
                 return False
             with self._wake:
                 busy = self._pending > self.BACKLOG
@@ -179,25 +209,29 @@ class Player(QThread):
             return True
 
         with ThreadPoolExecutor(2) as pool:
-            origin = time.perf_counter() + self.AHEAD * 0.03 - index.time(start) / speed
+            soon, base = time.perf_counter() + self.AHEAD * 0.03, -index.time(start) / speed
             while True:
                 first = True
                 for i, frame in reader.frames(start, stop):
-                    late = time.perf_counter() - origin - index.time(i) / speed
-                    if first and late > -0.01:  # Finding the beginning took longer than the last frame lasted.
-                        origin += late + 0.01
+                    now, at = time.perf_counter(), base + index.time(i) / speed
+                    if not clock.running:
+                        clock.begin(max(soon, now + 0.01) - at)
+                    late = now - clock.due(at)
+                    if first and late > (0.3 if heard else -0.01):
+                        clock.begin(now + 0.01 - at)  # Finding the beginning took longer than the last frame lasted.
                         late = -0.01
+                    if first:
+                        late = min(late, 0)  # With sound, it is shown late, and the next ones make up for it.
                     first = False
-                    due = origin + index.time(i) / speed
                     with self._wake:
                         if self._asked():
                             return
                     if late > 0:  # Falling behind: skip drawing rather than slow the video down.
                         self.skipped += 1
                         if late > 1.0:  # Decoding itself cannot keep up; carry on from here instead of skipping all.
-                            origin += late
+                            clock.begin(now - at)
                         continue
-                    ahead.append((due, pool.submit(self._ready, i, frame, True)))
+                    ahead.append((at, pool.submit(self._ready, i, frame, True)))
                     if len(ahead) >= self.AHEAD and not show_next():
                         return
                 if loop is None:
@@ -206,7 +240,7 @@ class Player(QThread):
                     if not show_next():
                         return
                 # The next round begins when the last frame has had its time. Until then, its first frames are found.
-                origin += (index.time(stop) - index.time(loop[0])) / speed
+                base += (index.time(stop) - index.time(loop[0])) / speed
                 start, stop = loop
             while ahead:
                 if not show_next():

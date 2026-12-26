@@ -143,21 +143,28 @@ class Lanes:
     film: float
     film_high: float
     cover: float
+    cover_high: float
+    wave: float
+    wave_high: float  # 0 without a waveform.
     tracks: float
     row: float
     bottom: float
 
     @classmethod
-    def fit(cls, height: float, rows: int, compact: bool) -> Lanes:
+    def fit(cls, height: float, rows: int, compact: bool, wave: float = 0.0) -> Lanes:
+        """``wave``: how high the waveform should be. The film and one area always keep some room."""
         ruler, flags, cover, row = (18, 13, 7, 20) if compact else (22, 16, 9, 26)
         top = ruler + flags
         free = height - top - cover - 6
+        wave = min(wave, free - row - (24.0 if compact else 34.0), 20.0 if compact else 160.0)
+        wave = max(0.0, wave) if wave >= 12 else 0.0
+        free -= wave
         # The film takes what the tracks leave, within limits.
         high = min(104.0 if height < 300 else 160.0, max(26.0 if compact else 34.0, free - min(rows, 4) * row))
         if free - high < row:
             high = max(0.0, free - row)
-        tracks = top + high + cover + 6
-        return cls(ruler, top, top, high, top + high + 2, tracks, row, height)
+        below = top + high + cover + 6
+        return cls(ruler, top, top, high, top + high + 2, cover - 2, below, wave, below + wave, row, height)
 
 
 class Timeline(QObject):
@@ -180,6 +187,7 @@ class Timeline(QObject):
         self._film = QTimer(self, singleShot=True, interval=25, timeout=self._ask_film)
         self.changed.connect(self.canvas_changed)
         self.changed.connect(self._film.start)
+        self.changed.connect(self._ask_waves)
         self._tiles: list = []
 
     def open(self) -> None:
@@ -237,7 +245,9 @@ class Timeline(QObject):
         return self.height < 150
 
     def lanes(self) -> Lanes:
-        return Lanes.fit(self.height, len(self.layers()), self.compact())
+        p = self.s.prefs
+        wave = p.get("wave_height") if p.get("wave") and self.s.hearing.track is not None else 0.0
+        return Lanes.fit(self.height, len(self.layers()), self.compact(), wave)
 
     # -- moving around
     @Slot(float, float)
@@ -327,6 +337,9 @@ class Timeline(QObject):
                   if 0 <= f < self.frames()]
         first = [self.hover_frame()] if self.hover_shown() else []
         self.s.film.want(list(dict.fromkeys([*first, *spread, *around])))
+
+    def _ask_waves(self) -> None:
+        self.s.waves.want(self.view.begin, self.view.end())
 
     # -- the mouse
     def snap(self, frame: int, off: bool = False, besides: tuple = ()) -> int:
@@ -682,7 +695,8 @@ class Timeline(QObject):
     def _lanes(self) -> dict:
         lanes = self.lanes()
         return {"ruler": lanes.ruler, "flags": lanes.flags - lanes.ruler, "film": lanes.film, "high": lanes.film_high,
-                "cover": lanes.cover, "tracks": lanes.tracks, "row": lanes.row, "up": self.rows_up,
+                "cover": lanes.cover, "wave": lanes.wave, "waveHigh": lanes.wave_high, "tracks": lanes.tracks,
+                "row": lanes.row, "up": self.rows_up,
                 "rows": len(self.layers()), "single": self.collapsed or self.compact()}
 
     def _set_level(self, level: float) -> None:

@@ -238,6 +238,16 @@ class Commands(QObject):
         add("edge.next", "Next start or end of an area", g, lambda: play.jump("+edge"), "PgDown", icon="skip-forward")
         add("slower", "Play slower", g, lambda: play.faster(-1), "Shift+,", icon="gauge")
         add("faster", "Play faster", g, lambda: play.faster(1), "Shift+.", icon="gauge")
+        ear = s.hearing
+        silent = lambda: "" if ear.track is not None else "This video has no sound"  # noqa: E731
+        add("mute", "Mute", g, ear.toggle, "Shift+M", icon="volume-x", video=False, on=lambda: prefs.get("muted"),
+            words="sound audio volume silent off")
+        add("volume.up", "Louder", g, lambda: ear.louder(1), "Shift+Up", icon="volume-2", video=False, repeat=True,
+            words="sound audio volume")
+        add("volume.down", "Quieter", g, lambda: ear.louder(-1), "Shift+Down", icon="volume-1", video=False,
+            repeat=True, words="sound audio volume")
+        add("sound.track", "Next sound track", g, ear.next_track, icon="audio-lines", words="audio language",
+            why=lambda: silent() or ("" if len(s.info.audio) > 1 else "This video has only one sound track"))
         for how, title in (("off", "No repeat, play on"), ("preview", "Repeat the preview"),
                            ("area", "Repeat the selected area"), ("custom", "Repeat the loop range"),
                            ("video", "Repeat the whole video")):
@@ -264,6 +274,9 @@ class Commands(QObject):
         switch("snap", "Snap to the playhead, markers and edges", g, "snap", "N", icon="magnet")
         switch("follow", "Timeline follows the playhead", g, "follow", icon="move-right")
         switch("centered", "Keep the playhead in the middle", g, "centered", icon="align-center-vertical")
+        switch("wave", "Show the sound's waveform", g, "wave", "W", icon="audio-waveform", words="audio loudness")
+        switch("wave.stereo", "Waveform: left and right apart", g, "wave_stereo", icon="audio-waveform",
+               words="audio stereo channels")
         switch("hover", "Show pictures under the mouse", g, "hover", icon="image")
 
         g = "Markers"

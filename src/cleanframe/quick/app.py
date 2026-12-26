@@ -106,8 +106,15 @@ class Shell:
             raise Failed("\n".join(self.warnings) or "The window's description could not be loaded")
         self.window = self.engine.rootObjects()[0]
         self.studio.dialogs.window = self.window
+        self.window.screenChanged.connect(self._screen)
+        self._screen()
         self.keys = Keys(self.studio, self.window)
         self.window.installEventFilter(self.keys)
+
+    def _screen(self, *_screen) -> None:
+        """A finished picture waits for the desktop to put it together, which takes one refresh of the screen."""
+        screen = self.window.screen()
+        self.studio.player.screen = 1 / max(30.0, screen.refreshRate()) if screen else 0.0
 
     def _warned(self, warnings) -> None:
         for w in warnings:

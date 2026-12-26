@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from time import perf_counter
 
+import numpy as np
 from PySide6.QtCore import Property, QObject, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtQuick import QQuickPaintedItem
@@ -45,6 +46,7 @@ class Canvas(QQuickPaintedItem):
             self.studio = studio
             studio.line.canvas_changed.connect(self.update, Qt.ConnectionType.DirectConnection)
             studio.film.made.connect(self.update)
+            studio.waves.made.connect(self.update)
             self.given.emit()
 
     source = Property(QObject, lambda s: s.studio, _set, notify=given)
@@ -62,6 +64,7 @@ class Canvas(QQuickPaintedItem):
         self._ruler(p, line, lanes, w)
         self._film(p, s, line, lanes, w)
         self._cover(p, s, line, lanes, w)
+        self._wave(p, s, line, lanes, w)
         self._tracks(p, s, line, lanes, w)
         self._flags(p, s, line, lanes, w, h)
         self.took = 1000 * (perf_counter() - begun)
@@ -114,7 +117,7 @@ class Canvas(QQuickPaintedItem):
 
     def _cover(self, p: QPainter, s, line, lanes, w: float) -> None:
         """All areas together. The states differ in height and pattern as well, not only in colour."""
-        top, high = lanes.cover, lanes.tracks - lanes.cover - 6
+        top, high = lanes.cover, lanes.cover_high
         for a, b, level in s.work.found.coverage:
             self._run(p, line, a, b, level, top, high, w)
         for a, b, level in s.work.marks():
@@ -126,6 +129,35 @@ class Canvas(QQuickPaintedItem):
                 y = top + high + 1.5
                 p.drawPolyline([QPointF(x + 0.5, y - 3), QPointF(x + 0.5, y), QPointF(right - 0.5, y),
                                 QPointF(right - 0.5, y - 3)])
+
+    def _wave(self, p: QPainter, s, line, lanes, w: float) -> None:
+        """How loud it is, as an image with one column for each pixel of the screen."""
+        if lanes.wave_high < 1:
+            return
+        top, high = lanes.wave, lanes.wave_high - 3
+        end = min(w, line.view.at(line.view.duration))
+        p.fillRect(QRectF(0, top, end, high), color("viewport", 0.6))
+        wave = s.waves.wave
+        if wave is None or end <= 0:
+            return
+        dpr = p.device().devicePixelRatioF() if p.device() else 1.0
+        dpr = max(dpr, p.deviceTransform().m11())
+        wide, tall = max(1, round(end * dpr)), max(4, round(high * dpr))
+        bins, known = wave.columns(line.view.begin, line.view.density * dpr, wide)
+        two = s.prefs.get("wave_stereo") and high >= 24
+        if two:
+            half = tall // 2
+            image = np.vstack([_shape(bins[:, c], known, half, dpr) for c in (0, 1)])
+            tall = 2 * half
+        else:
+            both = np.stack([bins[..., 0].min(1), bins[..., 1].max(1)], -1)
+            image = _shape(both, known, tall, dpr)
+        picture = QImage(image.data, wide, tall, 4 * wide, QImage.Format.Format_ARGB32_Premultiplied)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+        p.drawImage(QRectF(0, top, wide / dpr, high), picture)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        if two:
+            p.fillRect(QRectF(0, top + high / 2 - 0.5, end, 1), color("line"))
 
     @staticmethod
     def _run(p: QPainter, line, a: int, b: int, level: int, top: float, high: float, w: float) -> None:
@@ -254,6 +286,25 @@ class Canvas(QQuickPaintedItem):
             x = line.x(line.caught)
             p.setPen(QPen(color("warn"), 1))
             p.drawLine(QPointF(x, 0), QPointF(x, h))
+
+
+def _shape(bins: np.ndarray, known: np.ndarray, tall: int, dpr: float) -> np.ndarray:
+    """Colours for ``tall`` rows. Quiet sound is drawn a little louder than it is, or speech would hardly show."""
+    size = np.abs(bins / 127.0) ** 0.7 * (tall / 2 - 1)
+    up, down = size[:, 1], size[:, 0]
+    least = 0.5 * dpr  # Silence is a thin line.
+    middle = tall / 2
+    rows = np.arange(tall, dtype=np.float32)[:, None]
+    cover = np.minimum(rows + 1, middle + np.maximum(down, least)) - np.maximum(rows, middle - np.maximum(up, least))
+    cover = cover.clip(0, 1)
+    if not known.all():  # Not known yet is not the same as silent.
+        dots = (np.arange(len(known)) // max(1, round(3 * dpr)) % 2 == 0) * 0.5
+        cover = np.where(known, cover, (np.abs(rows + 0.5 - middle) < dpr / 2 + 0.01) * dots)
+    c = color("wave")
+    out = np.empty((tall, len(known), 4), np.uint8)
+    for k, v in enumerate((c.blue(), c.green(), c.red(), 255)):
+        out[..., k] = cover * v
+    return out
 
 
 class Still(QQuickPaintedItem):

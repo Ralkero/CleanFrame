@@ -91,6 +91,24 @@ Rectangle {
                     CmdChoice { command: "range.off" }
                 }
             }
+            Divider {}
+            IconButton {
+                id: speaker
+                objectName: "speaker"
+                readonly property var ear: studio.sound.now
+                glyph: ear.icon || ""
+                enabled: ear.has || !studio.media.open
+                tint: ear.muted || ear.state === "device" || ear.state === "damaged" ? Theme.c.warn : Theme.c.text2
+                label: ear.problem || (ear.muted ? "Sound is off, " : "Sound on, ") + ear.percent
+                keys: "Shift+M"
+                onClicked: studio.cmd.run("mute")
+                WheelHandler { onWheel: e => studio.cmd.run(e.angleDelta.y > 0 ? "volume.up" : "volume.down") }
+            }
+            Track { objectName: "volume"; label: "Volume"; visible: bar.width > 1240; enabled: speaker.enabled; implicitWidth: 72; value: speaker.ear.volume; onMoved: studio.sound.setVolume(value)
+                HoverHandler { id: overVolume }
+                Tip { visible: overVolume.hovered || parent.pressed; text: "Volume " + speaker.ear.percent } }
+            IconButton { id: soundMore; objectName: "sound settings"; glyph: "chevron-down"; glyphSize: 13; implicitWidth: 18; label: "Sound track, output and volume"; onClicked: soundPanel.open()
+                SoundPanel { id: soundPanel; x: soundMore.width / 2 - width / 2; y: -height - 6 } }
         }
         RowLayout {
             anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
@@ -139,6 +157,13 @@ Rectangle {
             Label { y: lanes.ruler; height: lanes.flags; text: line.loopText ? "Loop " + line.loopText : line.markers.length ? "Markers" : ""; color: line.loopText && studio.likes.loop === "custom" ? Theme.c.accent : Theme.c.text2 }
             Label { visible: lanes.high > 14; y: lanes.film; height: Math.min(20, lanes.high); text: "Video" }
             Label { visible: lanes.high > 44; y: lanes.film + lanes.high - 20; height: 18; text: studio.jobs.coverage.short; color: Theme.c.text3 }
+            Item { // The waveform's name, and its lower edge to pull.
+                visible: lanes.waveHigh > 0
+                y: lanes.wave; width: parent.width; height: lanes.waveHigh
+                HoverHandler { id: overWave }
+                Label { width: body.head - x - 24; height: Math.min(20, parent.height); text: (studio.sound.tracks.find(t => t.id === studio.sound.current) || {}).name || "Sound" }
+                IconButton { visible: overWave.hovered; anchors { right: parent.right; rightMargin: 3 } implicitWidth: 18; implicitHeight: Math.min(20, parent.height); glyph: "x"; glyphSize: 12; label: "Hide the waveform"; keys: "W"; focusPolicy: Qt.NoFocus; onClicked: studio.cmd.run("wave") }
+            }
             Item {
                 y: lanes.tracks; width: parent.width; height: Math.max(0, parent.height - y)
                 clip: true
@@ -229,6 +254,13 @@ Rectangle {
             }
             Rectangle { visible: line.hoverOn; x: line.hoverX; width: 1; height: parent.height; color: Theme.alpha(Theme.c.text, 0.35) }
         }
+        Resizer { // How high the waveform is.
+            objectName: "waveform edge"
+            visible: lanes.waveHigh > 0; z: 3
+            y: lanes.tracks - 4; width: parent.width; height: 5; vertical: true
+            onMoved: by => studio.likes.wave_height = Math.max(14, Math.min(160, lanes.waveHigh + by))
+            onBack: studio.likes.wave_height = 36
+        }
         Rectangle { // Which part is visible. Drag it to move in time.
             id: rail
             x: field.x; y: parent.height - 8; width: field.width; height: 7
@@ -307,6 +339,8 @@ Rectangle {
         CmdChoice { command: "line.frames" }
         Gap {}
         CmdChoice { command: "line.tracks" }
+        CmdChoice { command: "wave" }
+        CmdChoice { command: "wave.stereo" }
         CmdChoice { command: "snap" }
         CmdChoice { command: "follow" }
         CmdChoice { command: "centered" }

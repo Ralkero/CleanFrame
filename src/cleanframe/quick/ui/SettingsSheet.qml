@@ -33,6 +33,13 @@ Sheet {
                     Words { text: "Repeat"; Layout.preferredWidth: 90 }
                     Drop { label: "Repeat"; choices: studio.time.loops; current: l.loop; onChosen: id => studio.time.setLoop(id) }
                 }
+                Part { text: "Sound" }
+                About { text: "Only what is heard here. An export always keeps the video's own sound." }
+                RowLayout {
+                    Words { text: "Output"; Layout.preferredWidth: 90 }
+                    Drop { label: "Sound output in settings"; choices: studio.sound.outputs; current: l.output; onChosen: id => l.output = id; Component.onCompleted: studio.sound.lookForOutputs() }
+                }
+                Check { text: "Sound while moving the playhead"; tip: "A short piece for each frame the playhead comes to"; on: l.scrub_sound; onFlipped: on => l.scrub_sound = on }
                 Part { text: "Timeline" }
                 Check { text: "Show a picture under the mouse"; on: l.hover; onFlipped: on => l.hover = on }
                 Check { text: "Snap to the playhead, markers and edges"; tip: "Hold Alt while dragging to leave it out once"; on: l.snap; onFlipped: on => l.snap = on }

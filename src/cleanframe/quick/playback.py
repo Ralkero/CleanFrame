@@ -51,8 +51,10 @@ class Playback(QObject):
         ran = self._end()
         i = min(max(0, i), len(self.index) - 1)
         if ran or i != self.position or self.s.shown is None or self.s.shown.index != i:
-            self.position = i
+            moved, self.position = i != self.position, i
             self.s.player.show_frame(i)
+            if moved:
+                self.s.hearing.moved()
         self.moved.emit()
 
     @Slot(int)

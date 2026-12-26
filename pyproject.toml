@@ -10,6 +10,8 @@ dependencies = [
     "opencv-python-headless>=4.10,<5",
     "av>=14,<18",
     "PySide6-Essentials>=6.8,<7",
+    # Only for QtMultimedia, which plays sound. On Windows CleanFrame talks to the system itself, see desk/wasapi.py.
+    "PySide6-Addons>=6.8,<7 ; sys_platform == 'linux'",
     "psutil>=6",
     "truststore>=0.10",
 ]
@@ -25,7 +27,7 @@ rocm = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.8", "scikit-image>=0.24"]
+dev = ["pytest>=8", "ruff>=0.8", "scikit-image>=0.24", "PySide6-Addons>=6.8,<7"]
 # Only for building the Windows app, see BUILDING.md.
 # msvc-runtime contains the Visual C++ libraries that PyTorch needs and a new Windows does not have.
 package = ["pyinstaller==6.22.3", "msvc-runtime==14.51.36231 ; sys_platform == 'win32'"]

@@ -55,7 +55,8 @@ def variables(home: Path) -> dict[str, str]:
             "CLEANFRAME_KEEP_OUT": os.pathsep.join(map(str, real_homes())),
             # Qt keeps these in the user's local application data, whatever CLEANFRAME_HOME says.
             "QML_DISK_CACHE_PATH": str(SHARED / "qml"), "QSG_RHI_DISABLE_DISK_CACHE": "1",
-            "QT_DISABLE_SHADER_DISK_CACHE": "1", "PYTHONUTF8": "1"}
+            "QT_DISABLE_SHADER_DISK_CACHE": "1", "CLEANFRAME_SILENT": "1",  # Nobody should hear a test.
+            "PYTHONUTF8": "1"}
 
 
 def installed() -> Path | None:

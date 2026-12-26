@@ -30,6 +30,7 @@ from .commands import Commands
 from .dialogs import Dialogs
 from .editor import Editor
 from .film import Film, Reading
+from .hearing import Hearing
 from .playback import Playback
 from .player import Player, Shown
 from .prefs import DEFAULTS, Prefs
@@ -38,6 +39,7 @@ from .theme import ICONS, TOKENS
 from .timeline import Timeline
 from .tools import OUTLINES, ROUND, TOOLS, Tools
 from .view import View
+from .waves import Waves
 from .work import Work
 
 log = logging.getLogger(__name__)
@@ -107,9 +109,11 @@ class Studio(QObject):
         self.engine = Engine() if ai else None
         self.prefs = Prefs(self.store)
         self.recent = Recent(self.prefs)
-        self.player, self.film = Player(), Film()
+        self.player, self.film, self.waves = Player(), Film(), Waves()
+        self.waves.on = self.prefs.get("wave")
         self.view = View()
         self.play = Playback(self)
+        self.hearing = Hearing(self)
         self.work = Work(self, self.engine, Path(self._temp.name))
         self.edit = Editor(self)
         self.tools = Tools(self)
@@ -195,8 +199,10 @@ class Studio(QObject):
             timer.stop()
         self.work.queue.held = "Closing."
         self.work.close()
+        self.hearing.close()
         self.player.close()
         self.film.close()
+        self.waves.close()
         if self.engine:
             self.engine.close()
         for thread in (self._update_check, self._loader, self._reading):
@@ -273,6 +279,7 @@ class Studio(QObject):
         self.play.open()
         self.line.open()
         self.film.open(got.info, got.index)
+        self.hearing.open(got.info, got.index)
         self.player.open(got.info, got.index)
         self.opened.emit()
         self._restore(self.recent.view_of(str(self.project_path or path)))
@@ -298,6 +305,7 @@ class Studio(QObject):
         self.player.set_compositor(None)
         self.player.unload()
         self.film.open(None, None)
+        self.hearing.open(None, None)
         self.view.open(None)
         self.work.open(None)
         self.edit.open(None)
@@ -423,6 +431,7 @@ class Studio(QObject):
 
     def _play_state(self) -> None:
         self.film.calm = self.play.playing
+        self.waves.rest(self.play.playing)
         if not self.play.playing:
             self.line._film.start()
         self.edit.maskChanged.emit()
@@ -437,6 +446,9 @@ class Studio(QObject):
             self.play.restart()
             self.play.stateChanged.emit()
             self.line.canvas_changed.emit()
+        elif name.startswith("wave"):
+            self.waves.switch(self.prefs.get("wave"))
+            self.line.changed.emit()
         elif name in ("centered", "follow"):
             self.line.follow()
 
@@ -752,6 +764,7 @@ class Studio(QObject):
     paint = Property(QObject, lambda s: s.edit, constant=True)
     hand = Property(QObject, lambda s: s.tools, constant=True)
     time = Property(QObject, lambda s: s.play, constant=True)
+    sound = Property(QObject, lambda s: s.hearing, constant=True)
     strip = Property(QObject, lambda s: s.line, constant=True)
     jobs = Property(QObject, lambda s: s.work, constant=True)
     cmd = Property(QObject, lambda s: s.commands, constant=True)

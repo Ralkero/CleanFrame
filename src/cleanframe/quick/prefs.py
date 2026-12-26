@@ -15,6 +15,9 @@ SECTIONS = {"areas": True, "time": True, "mask": True, "method": True, "advanced
 DEFAULTS = {
     # Previews and playback
     "autoplay": True, "loop": "preview", "clip": 3.0,
+    # Sound. ``output`` is empty for the one the system uses, ``sound_delay`` is in milliseconds.
+    "volume": 0.8, "muted": False, "output": "", "sound_delay": 0.0, "scrub_sound": False,
+    "wave": True, "wave_height": 36.0, "wave_stereo": False,
     # Timeline
     "hover": True, "snap": True, "follow": True, "centered": False,
     # Masks
