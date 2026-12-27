@@ -38,8 +38,8 @@ FocusScope {
             spacing: 6
             RowLayout {
                 Layout.fillWidth: true
-                Words { text: q.p.title; font.weight: Font.Medium; Layout.fillWidth: true; elide: Text.ElideMiddle }
-                Words { text: Math.floor(q.p.overall * 100) + "%"; font.pixelSize: Theme.sizeTitle; font.weight: Font.DemiBold }
+                Told { text: q.p.title; font.weight: Font.Medium; Layout.fillWidth: true; elide: Text.ElideMiddle }
+                Told { text: Math.floor(q.p.overall * 100) + "%"; font.pixelSize: Theme.sizeTitle; font.weight: Font.DemiBold }
             }
             Meter { Layout.fillWidth: true; implicitHeight: 6; value: q.p.overall; tint: q.p.paused ? Theme.c.warn : Theme.c.busy }
             component Facts: GridLayout {
@@ -49,7 +49,7 @@ FocusScope {
                 columns: 2; columnSpacing: 14; rowSpacing: 3
                 Repeater {
                     model: facts.rows.length * 2
-                    Words {
+                    Told {
                         required property int index
                         readonly property var row: facts.rows[Math.floor(index / 2)] || { name: "", value: "" }
                         text: index % 2 ? row.value : row.name
@@ -61,7 +61,7 @@ FocusScope {
                 }
             }
             Facts { rows: q.p.rows; Layout.topMargin: 3 }
-            Words { visible: q.p.order !== ""; text: q.p.order; Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: Theme.sizeSmall; color: Theme.c.text3; lineHeight: 1.15 }
+            Told { visible: q.p.order !== ""; text: q.p.order; Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: Theme.sizeSmall; color: Theme.c.text3; lineHeight: 1.15 }
             Facts { rows: q.p.more; visible: studio.likes.queue_details }
             RowLayout {
                 spacing: 6; Layout.topMargin: 2
@@ -78,17 +78,17 @@ FocusScope {
             Layout.fillWidth: true; Layout.margins: 14; Layout.topMargin: 0
             spacing: 4
             RowLayout {
-                Words { text: q.whole.text; Layout.fillWidth: true; font.weight: Font.Medium }
+                Told { text: q.whole.text; Layout.fillWidth: true; font.weight: Font.Medium }
                 Words { text: q.p.behind.split(", ")[1] || ""; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2 }
             }
             Meter { Layout.fillWidth: true; implicitHeight: 3; value: q.whole.share; tint: Theme.c.accent }
-            Words { text: q.whole.work; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2; Layout.fillWidth: true }
+            Told { text: q.whole.work; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2; Layout.fillWidth: true }
         }
         RowLayout {
             visible: studio.jobs.held !== "" && !studio.jobs.held.startsWith("A dialog")
             Layout.fillWidth: true; Layout.margins: 14; Layout.topMargin: 0
             Icon { name: "triangle-alert"; color: Theme.c.warn }
-            Words { text: studio.jobs.held; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Told { text: studio.jobs.held; Layout.fillWidth: true; wrapMode: Text.Wrap }
             TextButton { text: "Start again"; onClicked: studio.jobs.act("release", "") }
         }
         RowLayout {
@@ -97,7 +97,7 @@ FocusScope {
             Layout.fillWidth: true; Layout.margins: 14; Layout.topMargin: 2
             spacing: 9
             Icon { name: "history"; color: Theme.c.accent }
-            Words {
+            Told {
                 Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.2
                 text: (q.n.restored === 1 ? "One job is" : q.n.restored + " jobs are") + " left from the last time. Nothing starts until you say so." + (q.n.interrupted > 0 ? " What was finished is used again." : "")
             }
@@ -134,12 +134,12 @@ FocusScope {
                     }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 1
-                        Words { text: m.title; Layout.fillWidth: true; elide: Text.ElideMiddle; font.weight: Font.Medium }
-                        Words {
+                        Told { text: m.title; Layout.fillWidth: true; elide: Text.ElideMiddle; font.weight: Font.Medium }
+                        Told {
                             Layout.fillWidth: true; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2
                             text: [({ restored: "From the last time", paused: "Paused", interrupted: "Interrupted", stopped: "Stopped" })[t.look], m.video, m.areas, t.waits ? (m.how || m.engines) : "", m.reused, m.took, m.over ? m.when : ""].filter(x => x).join("   ·   ")
                         }
-                        Words { visible: text !== ""; Layout.fillWidth: true; text: m.trouble || m.error || m.outdated; wrapMode: Text.Wrap; font.pixelSize: Theme.sizeSmall; color: m.state === "failed" ? Theme.c.error : Theme.c.warn }
+                        Told { visible: text !== ""; Layout.fillWidth: true; text: m.trouble || m.error || m.outdated; wrapMode: Text.Wrap; font.pixelSize: Theme.sizeSmall; color: m.state === "failed" ? Theme.c.error : Theme.c.warn }
                         Flow { // What helps, in words, when something needs a decision.
                             visible: children.some(c => c.visible === true)
                             Layout.fillWidth: true; Layout.topMargin: 3; spacing: 5
@@ -166,7 +166,7 @@ FocusScope {
                 }
             }
         }
-        Words { visible: !q.p.on && list.count === 0; Layout.fillWidth: true; Layout.margins: 14; Layout.topMargin: 2; text: "Nothing is running. Previews and exports wait here for their turn, so you can add several and go on working. What waits is still here after closing CleanFrame."; wrapMode: Text.Wrap; color: Theme.c.text2; lineHeight: 1.2 }
+        Told { visible: !q.p.on && list.count === 0; Layout.fillWidth: true; Layout.margins: 14; Layout.topMargin: 2; text: "Nothing is running. Previews and exports wait here for their turn, so you can add several and go on working. What waits is still here after closing CleanFrame."; wrapMode: Text.Wrap; color: Theme.c.text2; lineHeight: 1.2 }
     }
     Choices {
         id: rowMenu

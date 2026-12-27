@@ -125,3 +125,23 @@ def test_keys_go_on_working_while_the_queue_is_open(desk, clip):
     d.key("Ctrl+J")
     d.spin(0.2)
     assert not d.there("queue panel")
+
+
+def test_words_that_nothing_else_says_can_be_read_out(desk, clip):
+    d = desk(clip)
+    from PySide6.QtGui import QAccessible
+
+    def told(at, out):
+        for n in range(at.childCount()):
+            child = at.child(n)
+            if child and not child.state().invisible:
+                if child.role() == QAccessible.Role.StaticText:
+                    out.append(child.text(QAccessible.Text.Name))
+                told(child, out)
+        return out
+
+    d.key("Ctrl+J")
+    d.spin(0.2)
+    found = told(QAccessible.queryAccessibleInterface(d.window), [])
+    assert any("426 × 240" in x for x in found) and "of 50" in found
+    assert any(x.startswith("Nothing is running") for x in found), found

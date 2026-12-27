@@ -18,7 +18,7 @@ Sheet {
     function save() { studio.strip.editMarker(key, name.text, note.text, kind, tint); close() }
     contentItem: ColumnLayout {
         spacing: 9
-        Words { Layout.margins: 16; Layout.bottomMargin: 0; text: "Marker at " + (p.marker.time || "") + ", frame " + ((p.marker.frame || 0) + 1); font.pixelSize: Theme.sizeTitle; font.weight: Font.DemiBold }
+        Told { Layout.margins: 16; Layout.bottomMargin: 0; text: "Marker at " + (p.marker.time || "") + ", frame " + ((p.marker.frame || 0) + 1); font.pixelSize: Theme.sizeTitle; font.weight: Font.DemiBold }
         Entry { id: name; focus: true; Layout.fillWidth: true; Layout.leftMargin: 16; Layout.rightMargin: 16; label: "Name (optional)"; maximumLength: 80; onAccepted: p.save() }
         Flow {
             Layout.fillWidth: true; Layout.leftMargin: 16; Layout.rightMargin: 16

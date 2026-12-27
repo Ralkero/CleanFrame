@@ -37,11 +37,11 @@ Rectangle {
                 HoverHandler { id: overTime }
                 Tip { visible: overTime.hovered && !now.activeFocus; text: "Type a time such as 1:23.5, or a frame such as f120"; keys: "Ctrl+G" }
             }
-            Words { text: "/ " + time.lengthText; color: Theme.c.text2; font.pixelSize: Theme.sizeSmall; visible: bar.width > 860 }
+            Told { text: "/ " + time.lengthText; color: Theme.c.text2; font.pixelSize: Theme.sizeSmall; visible: bar.width > 860 }
             Divider {}
             Words { text: "Frame"; color: Theme.c.text2; font.pixelSize: Theme.sizeSmall; visible: bar.wide }
             NumberBox { label: "Frame"; number: time.frame + 1; from: 1; to: Math.max(1, time.frames); implicitWidth: 62; onEdited: v => time.seek(Math.round(v) - 1) }
-            Words { text: "of " + time.frames.toLocaleString(Qt.locale(), "f", 0); color: Theme.c.text2; font.pixelSize: Theme.sizeSmall; visible: bar.width > 1020 }
+            Told { text: "of " + time.frames.toLocaleString(Qt.locale(), "f", 0); color: Theme.c.text2; font.pixelSize: Theme.sizeSmall; visible: bar.width > 1020 }
         }
         RowLayout {
             anchors.centerIn: parent

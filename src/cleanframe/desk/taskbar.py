@@ -32,8 +32,8 @@ class Taskbar:
             ole.CoCreateInstance(self._guid(_CLASS), None, 1, self._guid(_INTERFACE), ctypes.byref(it))
             self._it = it
             self._call(_INIT)
-        except OSError:
-            log.info("No progress on the taskbar", exc_info=True)
+        except OSError as exc:
+            log.info("No progress on the taskbar: %s", exc)
             self._it = None
 
     @staticmethod

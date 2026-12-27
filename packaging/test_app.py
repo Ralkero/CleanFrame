@@ -450,6 +450,7 @@ class Tests:
     def test_sound(self) -> None:
         """The new window finds the sound track, plays it through Windows, and draws its waveform."""
         w = self.world()
+        del w.env["CLEANFRAME_SILENT"]  # Really through Windows, 80 dB below full volume.
         w.home.mkdir()
         (w.home / "settings.ini").write_text("[setup]\nseen=test\n[updates]\nauto=false\n[quick]\nvolume=0.01\n",
                                              "utf-8")
@@ -589,6 +590,8 @@ class Tests:
         if not self.args.setup:
             return "skipped: no --setup"
         check(self.registered() is None, "CleanFrame is installed on this computer already, so this is not tried")
+        # The installer refuses then, and so would the uninstaller at the end. Other tests must not run beside this one.
+        check(not ctypes.windll.kernel32.OpenMutexW(0x100000, False, "CleanFrameIsRunning"), "CleanFrame is running")
         w = self.world()
         place = w.root / "Programme" / "CleanFrame"
         before = time.monotonic()

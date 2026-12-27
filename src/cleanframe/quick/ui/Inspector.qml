@@ -79,7 +79,7 @@ Rectangle {
                     RowLayout {
                         anchors { fill: parent; leftMargin: Theme.pad; rightMargin: Theme.pad }
                         Icon { name: "lock"; color: Theme.c.accent }
-                        Words { text: "This area is locked"; Layout.fillWidth: true }
+                        Told { text: "This area is locked"; Layout.fillWidth: true }
                         TextButton { text: "Unlock"; implicitHeight: Theme.control; onClicked: studio.cmd.run("lock") }
                     }
                 }
@@ -117,8 +117,8 @@ Rectangle {
                     }
                     Field { Layout.fillWidth: true; label: "Expansion"; tip: "Removes additional pixels around your paint. Negative values remove less than you painted."; from: -20; to: 60; unit: " px"; value: now.expand; usual: now.usual.expand; onEdited: v => paint.setValue("expand", v); onReset: paint.reset("expand") }
                     Field { Layout.fillWidth: true; label: "Feathering"; tip: "Softens the transition between the repaired and the original picture."; from: 0; to: 40; unit: " px"; value: now.feather; usual: now.usual.feather; onEdited: v => paint.setValue("feather", v); onReset: paint.reset("feather") }
-                    Words { Layout.fillWidth: true; text: now.reach; color: Theme.c.text2; font.pixelSize: Theme.sizeSmall; wrapMode: Text.Wrap; lineHeight: 1.2; Layout.preferredHeight: Math.max(implicitHeight, 28); verticalAlignment: Text.AlignTop }
-                    Words { visible: area.kept > 0; Layout.fillWidth: true; text: Number(area.kept).toLocaleString(Qt.locale(), "f", 0) + " painted pixels are protected and stay visible."; color: Theme.c.protect; font.pixelSize: Theme.sizeSmall; wrapMode: Text.Wrap }
+                    Told { Layout.fillWidth: true; text: now.reach; color: Theme.c.text2; font.pixelSize: Theme.sizeSmall; wrapMode: Text.Wrap; lineHeight: 1.2; Layout.preferredHeight: Math.max(implicitHeight, 28); verticalAlignment: Text.AlignTop }
+                    Told { visible: area.kept > 0; Layout.fillWidth: true; text: Number(area.kept).toLocaleString(Qt.locale(), "f", 0) + " painted pixels are protected and stay visible."; color: Theme.c.protect; font.pixelSize: Theme.sizeSmall; wrapMode: Text.Wrap }
                 }
                 Section {
                     key: "method"; title: "Repair"; note: { const m = paint.methods.find(x => x.id === now.backend); return m ? m.name : "" }
@@ -130,7 +130,7 @@ Rectangle {
                         current: now.backend
                         onChosen: id => paint.setValue("backend", id)
                     }
-                    Words { Layout.fillWidth: true; text: { const m = paint.methods.find(x => x.id === now.backend); return m ? m.about : "" } color: Theme.c.text2; font.pixelSize: Theme.sizeSmall; wrapMode: Text.Wrap; lineHeight: 1.2 }
+                    Told { Layout.fillWidth: true; text: { const m = paint.methods.find(x => x.id === now.backend); return m ? m.about : "" } color: Theme.c.text2; font.pixelSize: Theme.sizeSmall; wrapMode: Text.Wrap; lineHeight: 1.2 }
                     TextButton { visible: !now.ready; Layout.fillWidth: true; command: "components"; text: "Install this model…" }
                     Segments {
                         label: "These settings are for"
@@ -138,7 +138,7 @@ Rectangle {
                         choices: [{ id: "shared", name: "Shared settings", tip: "The project's settings, used by every area without its own" }, { id: "own", name: "Only this area", tip: "Mask and repair settings of this area, whatever the others use" }]
                         onChosen: id => paint.setOwn(id === "own")
                     }
-                    Words { Layout.fillWidth: true; text: now.scope; color: now.own ? Theme.c.accent : Theme.c.text3; font.pixelSize: Theme.sizeSmall; wrapMode: Text.Wrap; lineHeight: 1.2 }
+                    Told { Layout.fillWidth: true; text: now.scope; color: now.own ? Theme.c.accent : Theme.c.text3; font.pixelSize: Theme.sizeSmall; wrapMode: Text.Wrap; lineHeight: 1.2 }
                 }
                 Section {
                     key: "time"; title: "Active time"; note: area.span
@@ -185,9 +185,9 @@ Rectangle {
                 }
                 Section {
                     key: "info"; title: "Results"; note: studio.jobs.coverage.text
-                    Words { Layout.fillWidth: true; text: area.about.split("\n").slice(1).join("\n") || "Not cleaned yet."; wrapMode: Text.Wrap; color: Theme.c.text2; font.pixelSize: Theme.sizeSmall; lineHeight: 1.25 }
+                    Told { Layout.fillWidth: true; text: area.about.split("\n").slice(1).join("\n") || "Not cleaned yet."; wrapMode: Text.Wrap; color: Theme.c.text2; font.pixelSize: Theme.sizeSmall; lineHeight: 1.25 }
                     Meter { Layout.fillWidth: true; value: studio.jobs.coverage.share; tint: Theme.c.done }
-                    Words { Layout.fillWidth: true; text: "Whole project: " + studio.jobs.coverage.text.toLowerCase(); color: Theme.c.text3; font.pixelSize: Theme.sizeSmall }
+                    Told { Layout.fillWidth: true; text: "Whole project: " + studio.jobs.coverage.text.toLowerCase(); color: Theme.c.text3; font.pixelSize: Theme.sizeSmall }
                     RowLayout { TextButton { command: "clear.area"; text: "Clear results…"; glyph: "" } TextButton { command: "storage"; text: "Storage…"; glyph: "" } }
                 }
             }

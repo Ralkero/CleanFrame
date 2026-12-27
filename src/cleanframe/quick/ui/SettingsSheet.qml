@@ -7,7 +7,7 @@ Sheet {
     readonly property var l: studio.likes
     width: Math.min(560, parent.width - 40); height: Math.min(640, parent.height - 40)
     component Part: Heading { Layout.topMargin: 14; Layout.bottomMargin: 2; color: Theme.c.text }
-    component About: Words { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.c.text3; font.pixelSize: Theme.sizeSmall; lineHeight: 1.2 }
+    component About: Told { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.c.text3; font.pixelSize: Theme.sizeSmall; lineHeight: 1.2 }
     contentItem: ColumnLayout {
         spacing: 0
         RowLayout {

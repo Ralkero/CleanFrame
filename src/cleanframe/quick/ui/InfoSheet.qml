@@ -12,7 +12,7 @@ Sheet {
         spacing: 0
         RowLayout {
             Layout.fillWidth: true; Layout.margins: 8; Layout.leftMargin: 18
-            Words { text: studio.media.title; font.pixelSize: Theme.sizeTitle; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideMiddle }
+            Told { text: studio.media.title; font.pixelSize: Theme.sizeTitle; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideMiddle }
             IconButton { glyph: "x"; label: "Close information"; onClicked: p.close() }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.c.line }
@@ -40,8 +40,8 @@ Sheet {
                             RowLayout {
                                 required property var modelData
                                 Layout.fillWidth: true; spacing: 12
-                                Words { text: modelData.name; color: Theme.c.text2; Layout.preferredWidth: 120; Layout.alignment: Qt.AlignTop }
-                                Words { text: modelData.value; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone; lineHeight: 1.15 }
+                                Told { text: modelData.name; color: Theme.c.text2; Layout.preferredWidth: 120; Layout.alignment: Qt.AlignTop }
+                                Told { text: modelData.value; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone; lineHeight: 1.15 }
                             }
                         }
                     }

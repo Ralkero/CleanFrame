@@ -79,7 +79,7 @@ Rectangle {
             width: Math.min(implicitWidth, parent.width - 14 - (facts.visible ? facts.implicitWidth + 14 : 0))
             text: studio.media.title; font.pixelSize: Theme.sizeTitle; font.weight: Font.DemiBold; elide: Text.ElideMiddle
         }
-        Words { id: facts; visible: middle.to - middle.from > 320; anchors { left: name.right; leftMargin: 14 } height: parent.height; text: studio.media.size + "   " + studio.media.rate; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2 }
+        Told { id: facts; visible: middle.to - middle.from > 320; anchors { left: name.right; leftMargin: 14 } height: parent.height; text: studio.media.size + "   " + studio.media.rate; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2 }
         HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: studio.cmd.run("project.info") }
         Tip { visible: over.hovered; text: studio.media.more + (studio.status.dirty ? "\n\nNot saved" : studio.media.project ? "\n\nSaved" : "") }

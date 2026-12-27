@@ -139,7 +139,7 @@ class Window(Chrome):
                              ("AI components…", lambda: self.show_models()),
                              ("Check for updates…", lambda: self.show_updates()),
                              ("Open the logs folder", lambda: reveal(str(paths.logs_dir() / "app.log"))),
-                             ("Try the new window…", self.switch),
+                             ("Switch to the new window…", self.switch),
                              ("About CleanFrame…", lambda: self.show_about())):
             entry = self.more_menu.addAction(text, action) if text else self.more_menu.addSeparator()
             if text in ("Save project as…", "Save paint as a picture…", "Use a picture as paint…",

@@ -11,7 +11,7 @@ Sheet {
     width: Math.min(1060, parent.width - 40); height: Math.min(720, parent.height - 40)
     closePolicy: Popup.CloseOnEscape
     onClosed: studio.batch.leave()
-    component Small: Words { font.pixelSize: Theme.sizeSmall; color: Theme.c.text2 }
+    component Small: Told { font.pixelSize: Theme.sizeSmall; color: Theme.c.text2 }
     component Line: Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.c.line }
     contentItem: ColumnLayout {
         spacing: 0
@@ -175,7 +175,7 @@ Sheet {
             Layout.fillWidth: true; Layout.margins: 12; Layout.leftMargin: 18; Layout.rightMargin: 18
             spacing: 10
             Icon { visible: said.color === Theme.c.warn; name: "triangle-alert"; color: Theme.c.warn }
-            Words { id: said; Layout.fillWidth: true; elide: Text.ElideRight
+            Told { id: said; Layout.fillWidth: true; elide: Text.ElideRight
                 color: s.count > 0 && (s.unseen > 0 || s.tight) ? Theme.c.warn : Theme.c.text2
                 text: s.count === 0 ? s.why : s.tight ? "There may be too little space: " + s.space : s.unseen > 0 ? (s.unseen === 1 ? "You have not looked at one of them yet." : "You have not looked at " + s.unseen + " of them yet.") : "One after the other, " + s.space }
             TextButton { text: "Cancel"; onClicked: p.close() }
