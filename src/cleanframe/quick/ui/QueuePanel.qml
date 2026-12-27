@@ -129,17 +129,17 @@ FocusScope {
                     spacing: 9
                     Icon {
                         Layout.alignment: Qt.AlignTop; Layout.topMargin: 2
-                        name: ({ waiting: "clock", restored: "history", paused: "pause", trouble: "triangle-alert", done: "circle-check", failed: "circle-alert", stopped: "square", interrupted: "circle-pause" })[t.look]
-                        color: ({ waiting: Theme.c.text2, restored: Theme.c.accent, paused: Theme.c.warn, trouble: Theme.c.warn, done: Theme.c.done, failed: Theme.c.error, stopped: Theme.c.warn, interrupted: Theme.c.warn })[t.look]
+                        name: ({ waiting: "clock", restored: "history", paused: "pause", trouble: "triangle-alert", done: m.partly ? "triangle-alert" : "circle-check", failed: "circle-alert", stopped: "square", interrupted: "circle-pause" })[t.look]
+                        color: ({ waiting: Theme.c.text2, restored: Theme.c.accent, paused: Theme.c.warn, trouble: Theme.c.warn, done: m.partly ? Theme.c.warn : Theme.c.done, failed: Theme.c.error, stopped: Theme.c.warn, interrupted: Theme.c.warn })[t.look]
                     }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 1
                         Told { text: m.title; Layout.fillWidth: true; elide: Text.ElideMiddle; font.weight: Font.Medium }
                         Told {
                             Layout.fillWidth: true; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2
-                            text: [({ restored: "From the last time", paused: "Paused", interrupted: "Interrupted", stopped: "Stopped" })[t.look], m.video, m.areas, t.waits ? (m.how || m.engines) : "", m.reused, m.took, m.over ? m.when : ""].filter(x => x).join("   ·   ")
+                            text: [({ restored: "From the last time", paused: "Paused", interrupted: "Interrupted", stopped: "Stopped" })[t.look], m.partly ? "Saved with frames missing" : "", m.video, m.areas, t.waits ? (m.how || m.engines) : "", m.reused, m.took, m.over ? m.when : ""].filter(x => x).join("   ·   ")
                         }
-                        Told { visible: text !== ""; Layout.fillWidth: true; text: m.trouble || m.error || m.outdated; wrapMode: Text.Wrap; font.pixelSize: Theme.sizeSmall; color: m.state === "failed" ? Theme.c.error : Theme.c.warn }
+                        Told { visible: text !== ""; Layout.fillWidth: true; text: m.trouble || m.error || m.outdated || m.warning; wrapMode: Text.Wrap; font.pixelSize: Theme.sizeSmall; color: m.state === "failed" ? Theme.c.error : Theme.c.warn }
                         Flow { // What helps, in words, when something needs a decision.
                             visible: children.some(c => c.visible === true)
                             Layout.fillWidth: true; Layout.topMargin: 3; spacing: 5
@@ -148,6 +148,7 @@ FocusScope {
                             Help { visible: m.fault === "changed"; text: "Compare it"; tip: "Reads the whole video. The job goes on if the content is the same."; onClicked: studio.jobs.act("locate", m.id) }
                             Help { visible: m.fault === "target"; text: "Save elsewhere…"; onClicked: studio.jobs.act("redirect", m.id) }
                             Help { visible: m.trouble !== ""; text: "Try again"; onClicked: studio.jobs.act("unhold", m.id) }
+                            Help { visible: m.recoverable; text: "Export what can be read"; tip: "Leaves out the frames that cannot be read, and tells you which"; onClicked: studio.jobs.act("recover", m.id) }
                             Help { visible: m.again; text: m.state === "interrupted" ? "Go on" : "Try again"; tip: "What it finished is used again"; onClicked: studio.jobs.act("retry", m.id) }
                             Help { visible: m.refreshable; text: "Use the areas as they are now"; onClicked: studio.jobs.act("refresh", m.id) }
                         }

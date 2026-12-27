@@ -9,6 +9,8 @@ class CleanFrameError(Exception):
     ``hint`` says what they can do next.
     """
 
+    details: dict = {}  # noqa: RUF012  More for the window, as plain data. Never changed in place.
+
     def __init__(self, message: str, hint: str = "") -> None:
         super().__init__(message)
         self.hint = hint

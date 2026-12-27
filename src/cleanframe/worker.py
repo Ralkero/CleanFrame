@@ -101,7 +101,7 @@ class Worker:
             self.send({"id": job, "event": "cancelled"})
         except CleanFrameError as exc:
             log.warning("Job %s: %s", message["op"], exc)
-            self.send({"id": job, "event": "failed", "message": str(exc), "hint": exc.hint})
+            self.send({"id": job, "event": "failed", "message": str(exc), "hint": exc.hint, "details": exc.details})
         except Exception as exc:  # The window must hear about every failure.
             log.exception("Job %s failed", message["op"])
             self.send({"id": job, "event": "failed", "message": "Something unexpected went wrong.",
@@ -261,7 +261,7 @@ class Worker:
         tell.status = report.status
         done = export(info, index, compositor, Path(message["target"]), project.export, tell,
                       (start, stop), replace=message.get("replace", True),
-                      began=lambda path: report.event(partial=str(path)))
+                      began=lambda path: report.event(partial=str(path)), recover=message.get("recover", False))
         if n >= 100 and done.encoder != "copy":
             course.speeds.learn(f"export {how}", pixels, (marks[1] - marks[0]) / n)
             course.speeds.learn(f"check {info.codec}", pixels, (clock() - marks[1]) / n)

@@ -1,4 +1,8 @@
-"""Writing the finished video, then checking it before calling it done."""
+"""Writing the finished video, then checking it before calling it done.
+
+Which frames of the source went into the file is written down while they are written, and the finished file is compared
+with that: see integrity.py for the strict and the recovering way.
+"""
 
 from __future__ import annotations
 
@@ -25,7 +29,9 @@ from ..media.cut import Copied, Cut, Encoded
 from ..media.probe import open_input
 from ..media.writer import KEEP, VideoWriter, default_encoder, encoder, supports
 from ..project import ExportSettings
+from . import integrity
 from .composite import Compositor
+from .integrity import FAILED, NOT_APPLICABLE, PASSED, RECOVER, STRICT, Frames, IntegrityError
 
 log = logging.getLogger(__name__)
 Report = Callable[[str, float], None]
@@ -43,6 +49,7 @@ class ExportResult:
     first: int = 0  # Frame of the source that the export begins with.
     sound: str = ""  # What happened to the sound, in words.
     checked: list[str] = field(default_factory=list)  # What the final check looked at.
+    integrity: dict = field(default_factory=dict)  # See ``integrity.Frames.report``.
 
 
 @dataclass
@@ -55,7 +62,8 @@ class _Written:
     blending: float = 0.0
     encoding: float = 0.0
     notes: list[str] = field(default_factory=list)
-    ends: list[np.ndarray] = field(default_factory=list)  # The first and the last picture, small.
+    samples: dict[int, np.ndarray] = field(default_factory=dict)  # Some pictures, small, by their place in the file.
+    map: Frames | None = None  # Which frames of the source they are.
     _before: tuple = (0, 0.0, 0.0)
 
     def tell(self, report: Report, stage: str, fraction: float) -> None:
@@ -81,8 +89,12 @@ def estimate_size(info: MediaInfo, frames: int, quality: str, share: float = 1.0
 
 def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, target: Path,
            settings: ExportSettings, report: Report, span: tuple[int, int] | None = None, *,
-           replace: bool = True, began: Callable[[Path], None] = lambda _path: None) -> ExportResult:
+           replace: bool = True, began: Callable[[Path], None] = lambda _path: None,
+           recover: bool = False) -> ExportResult:
     """Encode the video with results blended in. The target appears only once it has been checked.
+
+    Every frame has to be there, or nothing is saved. With ``recover``, frames that cannot be read are left out and
+    listed in the result's ``integrity``.
 
     ``compositor`` may be None to only drop subtitle tracks. ``span`` exports the frames ``[start, stop)`` alone; see
     media/cut.py for what happens to the sound then. Otherwise every other track is copied unchanged. Without
@@ -131,14 +143,26 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
         partial.chmod(0o666 & ~mask)
     try:
         cut = cutting.make_cut(info, index, start, stop, target.suffix.lower()) if span else None
-        if encoder_id == KEEP:
-            wrote = _copy_all(info, index, partial, settings, report)
-        elif cut:
-            wrote = _encode_part(info, index, cut, compositor, partial, encoder_id, settings, report)
-        else:
-            wrote = _encode(info, index, compositor, partial, encoder_id, settings, report)
+        wrote = _Written(map=Frames(start, stop, RECOVER if recover else STRICT))
+        try:
+            if encoder_id == KEEP:
+                _copy_all(info, index, partial, settings, report, wrote)
+            elif cut:
+                _encode_part(info, index, cut, compositor, partial, encoder_id, settings, report, wrote)
+            else:
+                _encode(info, index, compositor, partial, encoder_id, settings, report, wrote)
+        except IntegrityError:
+            raise
+        except MediaError as exc:  # The decoder gave up on a piece of the file.
+            if recover:
+                raise
+            raise IntegrityError(str(exc), "Nothing was saved, and an existing file was not touched. Finished AI work "
+                                 "has been kept. You can export again and let CleanFrame leave out what it cannot "
+                                 "read.", wrote.map.report(known=wrote.map.missing(wrote.map.read_to()),
+                                                           recoverable=True)) from exc
         report("Checking the result", 0.0)
-        checked = _validate(partial, info, index, wrote, cut, encoder_id == KEEP, report)
+        checked, verdict = _validate(partial, info, index, wrote, cut, encoder_id == KEEP, report)
+        wrote.notes += integrity.summary(verdict)
         placed = _publish(partial, target, replace)
         if placed != target:
             wrote.notes.append(f"There already was a file named “{target.name}”, so this one is called "
@@ -153,7 +177,7 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
         partial.unlink(missing_ok=True)
     report("Checking the result", 1.0)
     return ExportResult(str(target), encoder_id, wrote.frames, target.stat().st_size, wrote.notes,
-                        round(wrote.blending, 2), round(wrote.encoding, 2), start, _said(info, cut), checked)
+                        round(wrote.blending, 2), round(wrote.encoding, 2), start, _said(info, cut), checked, verdict)
 
 
 def _publish(partial: Path, target: Path, replace: bool) -> Path:
@@ -213,14 +237,22 @@ def _small(frame: av.VideoFrame) -> np.ndarray:
 class _Pictures:
     """Blends the results in and hands the pictures to the writer."""
 
-    def __init__(self, compositor: Compositor | None, wrote: _Written, first: int, last: int, shift: int = 0) -> None:
-        self.compositor, self.wrote, self.first, self.last, self.shift = compositor, wrote, first, last, shift
+    def __init__(self, compositor: Compositor | None, wrote: _Written, shift: int = 0) -> None:
+        self.compositor, self.wrote, self.shift = compositor, wrote, shift
+        self.looked = _sample_places(wrote.map.expected)
+
+    def wanted(self, i: int) -> bool:
+        """Whether the frame that the decoder hands over belongs into the file. May end a strict export."""
+        return self.wrote.map.take(i)
 
     def ready(self, frame: av.VideoFrame, i: int, index: FrameIndex) -> av.VideoFrame:
         began = time.perf_counter()
         done = self.compositor.apply(frame, i).frame if self.compositor else to_planar(frame)
-        if i in (self.first, self.last):
-            self.wrote.ends.append(_small(done))
+        place = len(self.wrote.map.written) - 1
+        if place in self.looked:
+            self.wrote.samples[place] = _small(done)
+        elif self.wrote.map.mode == RECOVER:  # Which one is the last is not known before the end.
+            self.wrote.samples[-1] = _small(done)
         done.time_base = index.time_base
         if self.shift:
             done.pts -= self.shift
@@ -234,14 +266,24 @@ class _Pictures:
         self.wrote.frames += 1
 
 
+def _decoded(packet: av.Packet) -> list[av.VideoFrame]:
+    """The pictures in a piece of the file. Here, so that tests can lose, repeat or swap some."""
+    return packet.decode()
+
+
+def _sample_places(n: int) -> set[int]:
+    """Which pictures of a file with ``n`` frames are compared with what was meant: both ends and six between."""
+    return {round(k * (n - 1) / 7) for k in range(8)} if n > 1 else {0}
+
+
 def _encode(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, partial: Path, encoder_id: str,
-            settings: ExportSettings, report: Report) -> _Written:
+            settings: ExportSettings, report: Report, wrote: _Written) -> None:
     """The whole video in one pass over the file."""
     writer: VideoWriter | None = None
     waiting: list[av.Packet] = []
     copied: Counter = Counter()
-    damaged, wrote, ok = 0, _Written(), False
-    pictures = _Pictures(compositor, wrote, 0, len(index) - 1)
+    ok = False
+    pictures = _Pictures(compositor, wrote)
     with open_input(info.path) as source:
         video = source.streams[info.video_stream]
         video.thread_type = "AUTO"
@@ -260,13 +302,25 @@ def _encode(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, p
                         copied[packet.stream_index] += writer.copy(packet)
                     continue
                 try:
-                    frames = packet.decode()
-                except av.error.InvalidDataError:
-                    damaged += 1
+                    frames = _decoded(packet)
+                except av.error.InvalidDataError as exc:
+                    wrote.map.damaged += 1
+                    if wrote.map.mode == STRICT:
+                        at = index.lookup(packet.pts) if packet.pts is not None else None
+                        raise IntegrityError(
+                            "The video is damaged: a part of it" + (f", around frame {at + 1}," if at is not None
+                                                                    else "") + " could not be decoded.",
+                            "Nothing was saved, and an existing file was not touched. Finished AI work has been kept. "
+                            "You can export again and let CleanFrame leave out what it cannot read.",
+                            wrote.map.report(known=wrote.map.missing(wrote.map.read_to()),
+                                             recoverable=True)) from exc
                     continue
                 for frame in frames:
                     i = index.lookup(frame.pts) if frame.pts is not None else None
                     if i is None:
+                        wrote.map.strangers += 1
+                        continue
+                    if not pictures.wanted(i):
                         continue
                     done = pictures.ready(frame, i, index)
                     if writer is None:
@@ -280,6 +334,7 @@ def _encode(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, p
                         wrote.tell(report, "Exporting", min(1.0, wrote.frames / len(index)))
             if writer is None:
                 raise MediaError("No frames could be read from the video.", "The file may be damaged.")
+            wrote.map.end()
             ok = True
         finally:
             if writer is not None:
@@ -287,18 +342,15 @@ def _encode(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, p
     wrote.tracks = [(kind, n, copied[n], False) for kind, n in writer.order]
     wrote.chapters = writer.chapters
     wrote.notes = writer.notes
-    if damaged:
-        wrote.notes.append(f"{damaged} damaged part(s) of the video could not be read and were skipped.")
-    return wrote
 
 
 def _encode_part(info: MediaInfo, index: FrameIndex, cut: Cut, compositor: Compositor | None, partial: Path,
-                 encoder_id: str, settings: ExportSettings, report: Report) -> _Written:
+                 encoder_id: str, settings: ExportSettings, report: Report, wrote: _Written) -> None:
     """A range. Pictures and other tracks are read separately, since each has to begin somewhere else in the file."""
     writer: VideoWriter | None = None
     copied: Counter = Counter()
-    wrote, ok = _Written(), False
-    pictures = _Pictures(compositor, wrote, cut.start, cut.stop - 1, cut.first_pts)
+    ok = False
+    pictures = _Pictures(compositor, wrote, cut.first_pts)
     others: Copied | None = None
     sounds: dict[int, Encoded] = {}
 
@@ -310,9 +362,12 @@ def _encode_part(info: MediaInfo, index: FrameIndex, cut: Cut, compositor: Compo
             for packet in sound.until(seconds):
                 writer.write_sound(packet)
 
-    with open_input(info.path) as source, FrameReader(info, index) as reader:
+    with open_input(info.path) as source, \
+            FrameReader(info, index, tolerant=wrote.map.mode == RECOVER) as reader:
         try:
             for i, frame in reader.frames(cut.start, cut.stop):
+                if not pictures.wanted(i):
+                    continue
                 done = pictures.ready(frame, i, index)
                 if writer is None:
                     writer = VideoWriter(partial, source, info, done, encoder_id, settings.quality,
@@ -327,8 +382,10 @@ def _encode_part(info: MediaInfo, index: FrameIndex, cut: Cut, compositor: Compo
                 fill(index.time(i) - index.time(cut.start) + 0.1)
                 if wrote.frames % 4 == 0:
                     wrote.tell(report, "Exporting", min(1.0, wrote.frames / (cut.stop - cut.start)))
+            wrote.map.damaged += reader.damaged
             if writer is None:
                 raise MediaError("No frames could be read from this part of the video.", "The file may be damaged.")
+            wrote.map.end()
             fill(float("inf"))
             ok = True
         finally:
@@ -340,16 +397,14 @@ def _encode_part(info: MediaInfo, index: FrameIndex, cut: Cut, compositor: Compo
                     for kind, n in writer.order]
     wrote.chapters = writer.chapters
     wrote.notes = [*writer.notes, *others.notes]
-    if wrote.frames != cut.stop - cut.start:
-        wrote.notes.append(f"{cut.stop - cut.start - wrote.frames} frames of this part are damaged and were skipped.")
-    return wrote
 
 
 def _copy_all(info: MediaInfo, index: FrameIndex, partial: Path, settings: ExportSettings,
-              report: Report) -> _Written:
+              report: Report, wrote: _Written) -> None:
     """Pictures and sound exactly as they are, in a new file. For leaving out subtitle tracks."""
     copied: Counter = Counter()
-    wrote, ok = _Written(), False
+    ok = False
+    shown: list[int] = []  # Pictures are stored in another order than they are shown.
     early: list[av.Packet] = []
     step = max(1, int(np.median(np.diff(index.pts)))) if len(index) > 1 else 1
     with open_input(info.path) as source:
@@ -360,7 +415,12 @@ def _copy_all(info: MediaInfo, index: FrameIndex, partial: Path, settings: Expor
                 if packet.size == 0:
                     continue
                 if packet.stream_index == video.index:
-                    wrote.frames += packet.pts is not None and not packet.is_discard
+                    if packet.pts is not None and not packet.is_discard:
+                        wrote.frames += 1
+                        if (i := index.lookup(packet.pts)) is None:
+                            wrote.map.strangers += 1
+                        else:
+                            shown.append(i)
                     # Pictures are stored in another order than they are shown, and some files only say when each is
                     # shown. The first ones then have no place in the order until one that has it is known.
                     early.append(packet)
@@ -379,12 +439,14 @@ def _copy_all(info: MediaInfo, index: FrameIndex, partial: Path, settings: Expor
                         report("Copying", min(1.0, wrote.frames / len(index)))
                 else:
                     copied[packet.stream_index] += writer.copy(packet)
+            for i in sorted(shown):
+                wrote.map.take(i)
+            wrote.map.end()
             ok = True
         finally:
             writer.close(flush=ok)
     wrote.tracks = [(kind, n, copied[n], False) for kind, n in writer.order]
     wrote.chapters, wrote.notes = writer.chapters, writer.notes
-    return wrote
 
 
 def _packets(container: av.container.InputContainer) -> Counter:
@@ -399,51 +461,92 @@ PROBLEM = "The exported file did not pass its final check, so it was discarded."
 
 
 def _validate(partial: Path, info: MediaInfo, index: FrameIndex, wrote: _Written, cut: Cut | None, kept: bool,
-              report: Report) -> list[str]:
+              report: Report) -> tuple[list[str], dict]:
     """Read the new file and compare it with what should be in it. Raises if anything is off. Returns what was
-    looked at."""
-    start, stop = (cut.start, cut.stop) if cut else (0, len(index))
+    looked at, in words and as a report with a state for each check."""
+    frames, checks = wrote.map, {}
     made, new = probe(partial)
-    checked = [f"{wrote.frames:,} frames"]
-    if len(new) != wrote.frames:
-        raise MediaError(PROBLEM, f"Expected {wrote.frames} frames and found {len(new)}.")
+    source = np.asarray(frames.written, np.int64)
+
+    def fail(check: str, detail: str) -> IntegrityError:
+        checks[check] = FAILED
+        return IntegrityError(PROBLEM, detail, frames.report(checks))
+
+    # Every frame that was handed to the encoder is in the file, and in strict mode those are all that were asked for.
+    if len(new) != len(source):
+        raise fail("frames", f"{len(source)} frames were written and the file has {len(new)}.")
+    if frames.mode == STRICT and not frames.complete():
+        raise fail("frames", f"It should have {frames.expected} frames and has {len(source)}: "
+                             f"{integrity.words(frames.missing())} of the source are missing.")
+    checks["frames"] = PASSED
+    checked = [f"{len(source):,} frames"]
+    if len(new) > 1 and not (np.diff(new.pts) > 0).all():
+        raise fail("order", "Two frames of the file have the same time, or are in the wrong order.")
+    checks["order"] = PASSED
+    # Each frame is as far from the first one as it is in the source, whichever frames are missing between them.
     tolerance = float(max(index.time_base, new.time_base, Fraction(1, 1000))) * 1.01
-    if wrote.frames == stop - start:
-        old = index.pts[start:stop]
-        drift = float(np.abs((old - old[0]) * float(index.time_base)
-                             - (new.pts - new.pts[0]) * float(new.time_base)).max())
-        if drift > tolerance:
-            raise MediaError(PROBLEM, f"Frame timing moved by {drift * 1000:.1f} ms.")
-        checked.append("their timing")
-    elif not cut:
-        wrote.notes.append(f"The source has {len(index)} frames but only {wrote.frames} could be decoded.")
+    old = index.pts[source]
+    drift = np.abs((old - old[0]) * float(index.time_base) - (new.pts - new.pts[0]) * float(new.time_base))
+    if float(drift.max()) > tolerance:
+        worst = int(drift.argmax())
+        raise fail("timing", f"Frame {int(source[worst]) + 1} moved by {float(drift.max()) * 1000:.1f} ms.")
+    checks["timing"] = PASSED
+    checked.append("their timing")
+    head = float(int(old[0] - index.pts[frames.start]) * index.time_base)  # Seconds missing at the beginning.
     if (made.width, made.height, made.rotation) != (info.width, info.height, info.rotation) or \
             abs(made.sar[0] * info.sar[1] / max(1, made.sar[1] * info.sar[0]) - 1) > 0.01:
-        raise MediaError(PROBLEM, f"The picture is {made.width} × {made.height}, turned by {made.rotation}°.")
-    if not kept:
-        _check_pictures(made, new, wrote)
-        checked.append("the first and the last picture")
-    _check_tracks(partial, wrote)
+        raise fail("size", f"The picture is {made.width} × {made.height}, turned by {made.rotation}°.")
+    checks["size"] = PASSED
+    if kept:
+        checks["pictures"] = NOT_APPLICABLE  # They were copied as they are, not made.
+    else:
+        try:
+            looked = _check_pictures(made, new, wrote)
+        except MediaError as exc:
+            raise fail("pictures", exc.hint) from exc
+        checks["pictures"] = PASSED
+        checked.append(f"{looked} of its pictures")
+    try:
+        _check_tracks(partial, wrote)
+    except MediaError as exc:
+        raise fail("subtitles" if "subtitles" in exc.hint else "sound", exc.hint) from exc
+    kinds = {kind for kind, *_ in wrote.tracks}
+    # For a whole video, sound and subtitles are copied piece by piece, and the pieces were counted. For a part, they
+    # are also compared with the source below.
+    checks["sound"] = PASSED if "audio" in kinds else NOT_APPLICABLE
+    checks["subtitles"] = PASSED if "subtitle" in kinds else NOT_APPLICABLE
     if wrote.tracks:
         checked.append(f"{len(wrote.tracks)} other tracks" if len(wrote.tracks) > 1 else "the other track")
     if made.chapters != wrote.chapters:
-        raise MediaError(PROBLEM, f"There should be {wrote.chapters} chapters and there are {made.chapters}.")
+        raise fail("chapters", f"There should be {wrote.chapters} chapters and there are {made.chapters}.")
+    checks["chapters"] = PASSED if wrote.chapters else NOT_APPLICABLE
     report("Checking the result", 0.6)
     if cut:
-        _check_times(partial, made, new, info, index, wrote, cut)
+        try:
+            _check_times(partial, made, new, info, index, wrote, cut, head)
+        except MediaError as exc:
+            raise fail("subtitles" if "subtitle" in exc.hint else "sound", exc.hint) from exc
         checked.append("sound and subtitles against the source")
-    log.info("Validated export: %d frames, other tracks %s", wrote.frames, wrote.tracks)
-    return checked
+    log.info("Validated export: %d of %d frames, other tracks %s", len(source), frames.expected, wrote.tracks)
+    return checked, frames.report(checks, timing_ms=round(float(drift.max()) * 1000, 3),
+                                  shift_ms=round(head * 1000, 3), pictures_compared=len(wrote.samples) if not kept
+                                  else 0, sound_compared="with the source" if cut and "audio" in kinds else
+                                  "by counting its pieces" if "audio" in kinds else "")
 
 
-def _check_pictures(made: MediaInfo, new: FrameIndex, wrote: _Written) -> None:
-    """The first and last picture are those that were meant. Encoding changes them a little."""
+def _check_pictures(made: MediaInfo, new: FrameIndex, wrote: _Written) -> int:
+    """The first, the last and some pictures between are those that were meant. Encoding changes them a little.
+    Returns how many were compared."""
+    places = {len(new) - 1 if place < 0 else place: small for place, small in sorted(wrote.samples.items())}
+    if 0 not in places or len(new) - 1 not in places:
+        raise MediaError(PROBLEM, "The first or the last picture was not kept for comparing.")
     with FrameReader(made, new) as reader:
-        for name, wanted, i in zip(("first", "last"), (wrote.ends[0], wrote.ends[-1]), (0, len(new) - 1),
-                                   strict=True):
-            off = float(np.abs(_small(reader.frame(i)) - wanted).mean())
+        for place, wanted in sorted(places.items()):
+            off = float(np.abs(_small(reader.frame(place, exact=True)) - wanted).mean())
             if off > 0.03:
+                name = {0: "first", len(new) - 1: "last"}.get(place, f"{place + 1}.")
                 raise MediaError(PROBLEM, f"The {name} picture is not the right one (difference {off:.1%}).")
+    return len(places)
 
 
 def _check_tracks(partial: Path, wrote: _Written) -> None:
@@ -463,22 +566,28 @@ def _check_tracks(partial: Path, wrote: _Written) -> None:
 
 
 def _check_times(partial: Path, made: MediaInfo, new: FrameIndex, info: MediaInfo, index: FrameIndex, wrote: _Written,
-                 cut: Cut) -> None:
-    """For a range: the sound fits the source to a few milliseconds, and nothing reaches out of it."""
-    length, start = new.duration, index.time(cut.start)
-    if abs(length - cut.seconds) > 0.05 + float(new.time_base):
-        raise MediaError(PROBLEM, f"It should last {cut.seconds:.3f} s and lasts {length:.3f} s.")
+                 cut: Cut, head: float = 0.0) -> None:
+    """For a range: the sound fits the source to a few milliseconds, and nothing reaches out of it. ``head``: how
+    many seconds of pictures are missing at the beginning, which only happens when frames may be left out."""
+    written = wrote.map.written
+    tail = index.time(cut.stop) - index.time(written[-1] + 1)  # And at the end.
+    pictures = cut.seconds - head - tail
+    length, start = new.duration, index.time(written[0])
+    if abs(length - pictures) > 0.05 + float(new.time_base):
+        raise MediaError(PROBLEM, f"It should last {pictures:.3f} s and lasts {length:.3f} s.")
     for (kind, source, _, _), track in zip([t for t in wrote.tracks if t[0] == "audio"], made.audio, strict=True):
         assert kind == "audio"
-        off = cutting.apart((info, index, source), (made, new, track.index), start, min(length, cut.seconds))
+        # Measured from the first picture that is there, in both files.
+        off = cutting.apart((info, index, source), (made, new, track.index), start, min(length, pictures))
         if off and max(map(abs, off)) > 0.012:
             raise MediaError(PROBLEM, f"The sound is {max(off, key=abs) * 1000:+.0f} ms away from the pictures.")
-        if not off and not cutting.silent(info, index, source, start, cut.seconds) and \
+        if not off and not cutting.silent(info, index, source, start, pictures) and \
                 cutting.silent(made, new, track.index, 0.0, length):
             raise MediaError(PROBLEM, "A sound track is silent that should not be.")
     texts = {t.index: t.codec for t in made.subtitles}
+    length = cut.seconds  # From here on: the whole range, which sound and subtitles still fill.
     with open_input(partial) as out:
-        origin = float(int(new.pts[0]) * new.time_base)
+        origin = float(int(new.pts[0]) * new.time_base) - head
         for packet in out.demux([out.streams[n] for n in (*texts, *(t.index for t in made.audio))]):
             if not packet.size or packet.pts is None:
                 continue

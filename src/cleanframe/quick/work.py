@@ -381,8 +381,9 @@ class Work(QObject):
             self.s.say(f"Added to the queue: {task.title}", action="queue", button="Show")
 
     def export(self, target: str, settings: ExportSettings, clean: bool, span: tuple[int, int] | None = None,
-               replace: bool = False) -> None:
-        """``span``: only these frames. ``replace``: the user agreed to replace a file that is there."""
+               replace: bool = False, recover: bool = False) -> None:
+        """``span``: only these frames. ``replace``: the user agreed to replace a file that is there. ``recover``:
+        frames that cannot be read may be left out, which is told afterwards."""
         self.exports, self.s.dirty = settings, True
         project = self.s.project()
         t = self.s.index.time
@@ -393,6 +394,7 @@ class Work(QObject):
                              (b - a) / len(self.s.index))
         self._add(Task("export", f"Export “{Path(target).name}”{only}", project.id, Path(self.s.info.path).name,
                        ranges=[span or (0, len(self.s.index))], target=target, clean=clean, replace=replace,
+                       recover=recover,
                        need=need, codec=self.s.info.codec))
 
     def targets(self) -> list[str]:
@@ -496,8 +498,10 @@ class Work(QObject):
             self.trouble = {a: [r] for a, r in task.busy.items()} if task.state == FAILED else {}
         if task.state == DONE and task.kind == "export":
             self.last_export = task.reply["path"]
-            self.s.say(f"Saved “{Path(task.reply['path']).name}”. {previews.exported(task.reply, clock)}",
-                       action="export.reveal", button="Show in folder", kind="done", stay=True)
+            partly = previews.incomplete(task.reply)
+            self.s.say(f"Saved “{Path(task.reply['path']).name}”{', with frames missing' if partly else ''}. "
+                       f"{previews.exported(task.reply, clock)}", action="export.reveal", button="Show in folder",
+                       kind="warn" if partly else "done", stay=True)
         elif task.state == DONE and mine:
             if task.kind == "frame":
                 self.check()
@@ -517,6 +521,9 @@ class Work(QObject):
             self.report = previews.report(task.reply, task.kind == "frame", loops)
         elif task.state == DONE:
             self.s.say(f"Finished for “{task.video}”: {task.title}", kind="done")
+        elif task.state == FAILED and task.details.get("recoverable"):
+            self.s.say(f"{task.title} did not work, and nothing was saved. {task.error} {task.hint}".strip(),
+                       action=f"queue.recover {task.id}", button="Export what can be read", kind="error", stay=True)
         elif task.state == FAILED:
             self.s.say(f"{task.title} did not work. {task.error} {task.hint}".strip(), action=f"queue.retry {task.id}",
                        button="Try again", kind="error", stay=True)
@@ -556,11 +563,11 @@ class Work(QObject):
                 q.remove(key)
             case "up" | "down":
                 q.move(key, -1 if what == "up" else 1)
-            case "retry":
+            case "retry" | "recover":
                 self.trouble = {}
                 if q.held:
                     self.engine.start()
-                q.retry(key)
+                q.retry(key) if what == "retry" else q.recover(key)
             case "refresh" if task:
                 q.refresh(task, self.s.project())
             case "renew" if task:
@@ -659,6 +666,9 @@ class Work(QObject):
             again = t.state in AGAIN
             out.append({"id": t.id, "kind": t.kind, "title": t.title, "state": t.state, "mine": mine,
                         "hold": t.hold, "trouble": t.trouble, "fault": t.fault, "again": again,
+                        "recoverable": t.state == FAILED and bool(t.details.get("recoverable")),
+                        "partly": (partly := t.state == DONE and previews.incomplete(t.reply)),
+                        "warning": " ".join(t.reply.get("notes", ())) if partly else "",
                         "target": t.target, "how": self._how(t), "when": self._when(t.updated if t.state in OVER else
                                                                                     t.created),
                         "openable": not mine and t.state != DONE,

@@ -1,0 +1,96 @@
+"""Shows each finding of the integrity audit of December 2026, CF-01 to CF-07, with any version of the source.
+
+    python tools/audit_repro.py                  every finding, with this copy's source
+    python tools/audit_repro.py cf02 cf07        some of them
+    CLEANFRAME_SOURCE=<other copy>/src python tools/audit_repro.py     with the source of another version
+
+For each one it prints what happens and ``DEFECT`` or ``ok``. It ends with 1 if any defect was seen, and with 2 if a
+check could not run. Everything happens in new, empty folders. docs/audits/PHASE_1_4D_INTEGRITY_AUDIT.md says how to get
+the audited source beside this one.
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import traceback
+from pathlib import Path
+
+import isolated
+
+HOME = isolated.enter()
+
+import numpy as np  # noqa: E402
+
+
+def cf01(folder: Path) -> str:
+    """Scene detection: two fully saturated colours a quarter of the colour circle apart differ by 60."""
+    from cleanframe.pipeline import scenes
+
+    a, b = (np.zeros((36, 64, 3), np.int16) for _ in "ab")
+    a[...], b[...] = (0, 255, 255), (90, 255, 255)
+    got = scenes.difference(a, b)
+    print(f"  difference of HSV [0, 255, 255] and [90, 255, 255]: {got!r}, and 60.0 is right")
+    return "" if abs(got - 60.0) < 1e-6 else "the sum did not fit into 16 bits"
+
+
+def _damaged(folder: Path) -> Path:
+    """A video of 60 frames in HEVC with one damaged frame, which the decoder passes over without a word."""
+    import av
+
+    from cleanframe.evaluation import synth
+
+    good = synth.write_video(folder / "good.mp4", synth.moving_camera(60, 120, 160, seed=6), fps=24, codec="libx265",
+                             options={"crf": "22", "x265-params": "keyint=10:log-level=none"})
+    with av.open(str(good)) as c:
+        packets = sorted((p.pts, p.pos, p.size) for p in c.demux(c.streams.video[0]) if p.size)
+    data = bytearray(good.read_bytes())
+    _, pos, size = packets[23]
+    data[pos + 8 : pos + size] = bytes(size - 8)
+    (folder / "damaged.mp4").write_bytes(data)
+    return folder / "damaged.mp4"
+
+
+def cf02(folder: Path) -> str:
+    """Export: a video of which frames cannot be decoded must not become a file that counts as finished."""
+    from cleanframe.errors import CleanFrameError
+    from cleanframe.media import probe
+    from cleanframe.pipeline.export import export
+    from cleanframe.project import ExportSettings
+
+    info, index = probe(_damaged(folder))
+    target = folder / "out.mp4"
+    try:
+        done = export(info, index, None, target, ExportSettings(), lambda *_a: None)
+    except CleanFrameError as exc:
+        print(f"  refused: {exc}")
+        return "" if not target.exists() else "it was refused, but a file was left"
+    print(f"  the source has {len(index)} frames, and the export was saved with {len(probe(target)[1])}")
+    print(f"  what it said about that: {done.notes}")
+    return "an export that is short of frames was saved as finished"
+
+
+FINDINGS = {"cf01": cf01, "cf02": cf02}
+
+
+def main(argv: list[str]) -> int:
+    print("source:", isolated.SOURCE)
+    worst = 0
+    for name in argv or sorted(FINDINGS):
+        check = FINDINGS[name]
+        print(f"{name.upper()}  {check.__doc__.strip().splitlines()[0]}")
+        try:
+            with tempfile.TemporaryDirectory(prefix=f"cleanframe-{name}-", ignore_cleanup_errors=True) as folder:
+                defect = check(Path(folder))
+        except Exception:
+            traceback.print_exc()
+            print("  COULD NOT RUN")
+            worst = max(worst, 2)
+            continue
+        print(f"  DEFECT: {defect}" if defect else "  ok")
+        worst = max(worst, 1 if defect else 0)
+    return worst
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -13,9 +13,12 @@ from .probe import FrameIndex, MediaInfo, open_input
 class FrameReader:
     """Decodes frames by index. Keeps one decoder open and only seeks when it has to."""
 
-    def __init__(self, info: MediaInfo, index: FrameIndex, threads: int = 0) -> None:
-        """``threads`` for decoding, 0 for as many as the processor has. Each holds a frame or two of its own."""
+    def __init__(self, info: MediaInfo, index: FrameIndex, threads: int = 0, tolerant: bool = False) -> None:
+        """``threads`` for decoding, 0 for as many as the processor has. Each holds a frame or two of its own.
+        ``tolerant``: a piece of the file that cannot be decoded is counted in ``damaged`` and left out, instead of
+        ending everything. Only for an export that the user allowed to leave frames out."""
         self.info = info
+        self.tolerant, self.damaged = tolerant, 0
         self.threads = threads
         self.index = index
         self._container = None
@@ -65,9 +68,19 @@ class FrameReader:
                 return self._skip_to(first, frames, start)
         return iter(())
 
+    def _pictures(self, container: av.container.InputContainer, stream: av.VideoStream) -> Iterator:
+        if not self.tolerant:
+            yield from container.decode(stream)
+            return
+        for packet in container.demux(stream):
+            try:
+                yield from packet.decode()
+            except av.error.InvalidDataError:
+                self.damaged += 1
+
     def _decode(self, container: av.container.InputContainer, stream: av.VideoStream) -> Iterator:
         try:
-            for frame in container.decode(stream):
+            for frame in self._pictures(container, stream):
                 if frame.pts is None:
                     continue
                 i = self.index.lookup(frame.pts)
@@ -107,10 +120,14 @@ class FrameReader:
                 return
         self._iter = None
 
-    def frame(self, i: int) -> av.VideoFrame:
+    def frame(self, i: int, exact: bool = False) -> av.VideoFrame:
+        """``exact``: this frame or an error. Otherwise the next one may stand in, which is fine for looking at a
+        video and wrong for checking one."""
         for j, frame in self.frames(i, i + 1):
             if j == i:
                 return frame
+        if exact:
+            raise MediaError(f"Frame {i + 1} could not be decoded.", "The file may be damaged at this point.")
         # A damaged file can be missing a frame; show the nearest one after it instead of failing.
         for _, frame in self.frames(i, min(i + 30, len(self.index))):
             return frame

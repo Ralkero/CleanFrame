@@ -132,6 +132,12 @@ class ExportDialog(QDialog):
         if info.subtitles:
             form.addRow("", self.clean)
             form.addRow("", self.subtitles)
+        # Never remembered: a video that is not damaged needs it never, and a damaged one is told about first.
+        self.recover = QCheckBox("Leave out frames that cannot be read")
+        self.recover.setToolTip("For a damaged video. Normally an export that would be short of frames is not saved. "
+                                "With this, it is saved without them, and you are told exactly which are missing.")
+        self.recover.toggled.connect(lambda: self._describe())
+        form.addRow("", self.recover)
         self.note = label("", "muted", True)
         box.addWidget(self.note)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
@@ -343,6 +349,8 @@ class ExportDialog(QDialog):
         lines += self._others(a, b, kept)
         if self.clean.isChecked() and (extra := self.o.unfinished(a, b)):
             lines.append(extra)
+        if self.recover.isChecked():
+            lines.append("⚠ If frames cannot be read, the file will be shorter than this. You will be told which.")
         target = Path(self.path.text())
         if self.more and target.exists():
             lines.append(f"⚠ “{target.name}” exists already. You will be asked before it is replaced.")

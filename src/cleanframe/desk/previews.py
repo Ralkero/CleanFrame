@@ -79,6 +79,11 @@ def unfinished(found, preview: Range | None) -> str:
                    " Preview again to see the new result.")
 
 
+def incomplete(reply: dict) -> bool:
+    """Whether an export was saved although frames of the source are not in it."""
+    return (reply.get("integrity") or {}).get("state") == "completed with warnings"
+
+
 def exported(reply: dict, clock) -> str:
     detail = f"{reply['size'] / 1e6:,.1f} MB, {reply['frames']} frames, finished in {clock(reply['seconds'])}."
     summary = reply.get("summary") or {}

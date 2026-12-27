@@ -972,9 +972,9 @@ class Window(Chrome):
         if clean and not self._model_ready():
             return
         self.settings.setValue("export_folder", str(Path(target).parent))
-        self.start_export(target, settings, clean)
+        self.start_export(target, settings, clean, dialog.recover.isChecked())
 
-    def start_export(self, target: str, settings, clean: bool = True) -> None:
+    def start_export(self, target: str, settings, clean: bool = True, recover: bool = False) -> None:
         project = self._project()
         project.export = settings
         path = Path(self._temp.name) / "export.cleanframe"
@@ -987,7 +987,8 @@ class Window(Chrome):
             self._exported(reply)
 
         self._begin("Preparing export", [(0, len(self.index))])
-        self.engine.request("export", project=str(path), target=target, clean=clean, done=done, failed=self._failed,
+        self.engine.request("export", project=str(path), target=target, clean=clean, recover=recover, done=done,
+                            failed=self._failed,
                             progress=self._progress, cancelled=self._cancelled, event=self._job_event)
 
     def _exported(self, reply: dict) -> None:

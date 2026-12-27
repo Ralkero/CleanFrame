@@ -507,9 +507,9 @@ class Commands(QObject):
 
     @Slot(str)
     def run(self, key: str) -> None:
-        key, _, more = key.partition("queue.retry ")
-        if more:
-            return self.s.work.act("retry", more)
+        for what in ("retry", "recover"):
+            if key.startswith(f"queue.{what} "):
+                return self.s.work.act(what, key.partition(" ")[2])
         c = self.all[key]
         if reason := self.blocked(c):
             return self.s.say(f"{c.title.rstrip('…')}: {reason[0].lower()}{reason[1:]}.") if key != "escape" else None

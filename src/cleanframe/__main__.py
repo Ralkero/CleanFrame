@@ -143,12 +143,14 @@ def _clean(args: argparse.Namespace) -> int:
         def report(stage: str, fraction: float) -> None:
             print(f"\r{stage}: {fraction:4.0%}   ", end="", flush=True)
 
-        result = worker.do_export({"project": str(path), "target": args.output}, report)
+        result = worker.do_export({"project": str(path), "target": args.output, "recover": args.recover}, report)
         print(f"\nSaved {result['path']} ({result['frames']} frames, {result['encoder']})")
         for note in result["notes"]:
             print("Note:", note)
     except CleanFrameError as exc:
         print(f"\n{exc.full_text()}", file=sys.stderr)
+        if exc.details.get("recoverable"):
+            print("Nothing was saved. To do that, run it again with --recover.", file=sys.stderr)
         return 1
     return 0
 
@@ -206,6 +208,8 @@ def command(argv: list[str]) -> int:
     c.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     c.add_argument("--encoder", default="")
     c.add_argument("--quality", default="high")
+    c.add_argument("--recover", action="store_true",
+                   help="for a damaged video: leave out frames that cannot be read, and say which, instead of failing")
     c.set_defaults(func=_clean)
     args = parser.parse_args(argv)
     if args.func is _models and args.action != "list" and not args.model:

@@ -113,6 +113,8 @@ class Task:
     target: str = ""
     clean: bool = True
     replace: bool = False  # Whether the user agreed to replace a file that already has the name.
+    recover: bool = False  # An export may leave out frames that cannot be read. Chosen for this one job only.
+    details: dict = field(default_factory=dict)  # More about a failure, as the worker sent it.
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
     state: str = WAITING
     stage: str = ""
@@ -459,10 +461,18 @@ class Queue(QObject):
         self.changed.emit()
         self.next()
 
+    def recover(self, task_id: str) -> None:
+        """Do a failed export again and let it leave out the frames that cannot be read. Only this one job."""
+        task = self.find(task_id)
+        if task and task.kind == "export" and task.state == FAILED and task.details.get("recoverable"):
+            task.recover = True
+            self.retry(task_id)
+
     @staticmethod
     def _fresh(task: Task) -> None:
         task.state, task.stage, task.overall, task.about, task.busy = WAITING, "", 0.0, {}, {}
         task.error = task.hint = task.note = task.hold = task.trouble = task.fault = task.phase = ""
+        task.details = {}
         task.began = task.ended = task.rested = task.took = 0.0
         task.pace = Pace()
 
@@ -515,14 +525,18 @@ class Queue(QObject):
         def mine(action: Callable) -> Callable:
             return lambda *a: action(task, *a) if run == self._run and self.running() is task else None
 
-        calls = {"done": mine(self._done), "failed": mine(self._failed), "status": mine(self._status),
-                 "cancelled": mine(self._stopped), "event": mine(self._event)}
+        asked = []  # The request, once it is made: a failure may bring more than words.
+        calls = {"done": mine(self._done), "status": mine(self._status), "cancelled": mine(self._stopped),
+                 "event": mine(self._event),
+                 "failed": mine(lambda t, m, h: self._failed(t, m, h, getattr(asked[0], "details", {}) if asked
+                                                             else {}))}
         if task.kind == "export":
-            self.engine.request("export", project=str(task.file), target=task.target, clean=task.clean,
-                                range=task.ranges[0] if task.ranges else None, replace=task.replace, **calls)
+            asked.append(self.engine.request(
+                "export", project=str(task.file), target=task.target, clean=task.clean,
+                range=task.ranges[0] if task.ranges else None, replace=task.replace, recover=task.recover, **calls))
         else:
-            self.engine.request("reconstruct", project=str(task.file), ranges=task.ranges, areas=task.areas,
-                                force=task.force, quick=task.quick, **calls)
+            asked.append(self.engine.request("reconstruct", project=str(task.file), ranges=task.ranges,
+                                             areas=task.areas, force=task.force, quick=task.quick, **calls))
         self.changed.emit()
 
     def _status(self, task: Task, message: dict) -> None:
@@ -562,8 +576,8 @@ class Queue(QObject):
         task.reply = reply
         self._end(task, DONE)
 
-    def _failed(self, task: Task, message: str, hint: str) -> None:
-        task.error, task.hint = message, hint
+    def _failed(self, task: Task, message: str, hint: str, details: dict | None = None) -> None:
+        task.error, task.hint, task.details = message, hint, details or {}
         if self.engine.process is None or not self.engine.hardware:
             self.held = "The processing engine is not running."
         self._end(task, FAILED)

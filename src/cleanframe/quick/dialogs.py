@@ -212,7 +212,7 @@ class Dialogs:
         if clean and not s.work.ready_for(s.edit.document.used_layers()):
             return
         s.store.setValue("export_folder", str(Path(target).parent))
-        s.work.export(target, settings, clean, dialog.span, dialog.replace)
+        s.work.export(target, settings, clean, dialog.span, dialog.replace, dialog.recover.isChecked())
 
     def _unfinished(self, a: int, b: int) -> str:
         flags = self.s.work.found.overall

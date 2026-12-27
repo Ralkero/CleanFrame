@@ -8,7 +8,7 @@ import logging
 import os
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
@@ -28,6 +28,7 @@ class Job:
     cancelled: Callable[[], None] = lambda: None
     event: Callable[[dict], None] = lambda message: None  # A note, or frames of an area started or finished.
     status: Callable[[dict], None] = lambda message: None  # All that a progress message knows. See worker.py.
+    details: dict = field(default_factory=dict)  # More about a failure than its words, for whoever wants it.
 
 
 def worker_command() -> tuple[str, list[str]]:
@@ -190,6 +191,7 @@ class Engine(QObject):
             elif event == "cancelled":
                 job.cancelled()
             else:
+                job.details = message.get("details") or {}
                 job.failed(message["message"], message.get("hint", ""))
 
     def _ended(self) -> None:
