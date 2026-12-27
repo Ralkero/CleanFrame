@@ -422,11 +422,16 @@ def environment(case: dict, about: dict) -> dict:
     ``cuda`` alone does not say that: the AMD runtime CleanFrame uses on Radeon cards calls itself that as well, and so
     does every NVIDIA card. For the processor nothing more is asked: the engines give the same numbers on any."""
     device = str(case.get("device", ""))
-    return {"device": device, "gpu": (about.get("gpu") or "") if device.startswith("cuda") else ""}
+    frames = case.get("frames")
+    return {"device": device, "gpu": (about.get("gpu") or "") if device.startswith("cuda") else "",
+            # How many frames the scene had. The same scene over other frames is another measurement.
+            "frames": frames.get("source") if isinstance(frames, dict) else None}
 
 
 def comparable(now: dict, then: dict) -> str:
     """Empty if a measurement can be judged against the other one, otherwise why not."""
+    if now.get("frames") != then.get("frames"):
+        return f"measured over {then.get('frames')} frames, this run over {now.get('frames')}"
     if now["device"] != then["device"]:
         return f"made on {then['device'] or 'an unnamed device'}, this run on {now['device']}"
     if now["device"].startswith("cuda"):
@@ -471,6 +476,10 @@ def read_baseline(path: Path) -> Baseline:
             what = ", ".join([*about.get("engines_not_run", {}), *about.get("cases_that_could_not_run", [])])[:200]
             raise BaselineError(f"The baseline {path} is from a run in which something could not be run ({what}), "
                                 "and it does not say that this is meant. Measure it again.")
+    wrong = about.get("exact_checks_failed") or (about.get("outcome") or {}).get("exit_code")
+    if wrong:
+        raise BaselineError(f"The baseline {path} is the record of a run that did not end well (exact checks failed, "
+                            "or it ended with another code than 0). Such a run is not a reference. Measure it again.")
     if not body["cases"]:
         raise BaselineError(f"The baseline {path} has no cases in it. {make}")
     allowed_ = about.get("allowed")
@@ -479,13 +488,20 @@ def read_baseline(path: Path) -> Baseline:
     else:
         try:
             limits = {str(k): (float(v[0]), bool(v[1])) for k, v in allowed_.items()}
-            fine = set(limits) == set(FLOOR) and all(a >= 0 and high == FLOOR[k][1] for k, (a, high) in limits.items())
+            # Its own rule has to be the one that follows from what it measured: three times the spread between
+            # its repeated runs and never less than the floor (``allowed``). A larger one would let anything pass.
+            spread = about.get("largest_spread_between_runs") or {}
+            most = allowed({k: float(v) for k, v in spread.items() if k in FLOOR})
+            fine = set(limits) == set(FLOOR) and all(
+                math.isfinite(a) and 0 <= a <= most[k][0] + 1e-9 and high == FLOOR[k][1]
+                for k, (a, high) in limits.items())
         except (AttributeError, TypeError, ValueError, IndexError, KeyError):
             fine = False
         if not fine:
             raise BaselineError(f"The baseline {path} allows differences for other numbers than this version "
                                 f"compares ({', '.join(sorted(FLOOR))}), or not in the form (amount, higher is "
-                                "better). Measure a new baseline.")
+                                "better), or larger ones than follow from the spread it measured. Measure a new "
+                                "baseline.")
     cases: dict[str, dict] = {}
     for n, case in enumerate(body["cases"]):
         where = f"case {n + 1} of the baseline {path}"
@@ -503,12 +519,13 @@ def read_baseline(path: Path) -> Baseline:
                                 "counts. Measure it again.")
         if case.get("format", FORMAT) != FORMAT:
             raise BaselineError(f"{where} ({name}) is in format {case.get('format')!r}, not {FORMAT}.")
-        lacking = [m for m in REQUIRED if isinstance(case.get(m), bool) or not isinstance(case.get(m), int | float)]
+        lacking = [m for m in REQUIRED if isinstance(case.get(m), bool) or not isinstance(case.get(m), int | float)
+                   or not math.isfinite(case[m])]
         if lacking:
             raise BaselineError(f"{where} ({name}) has no number for {', '.join(lacking)}, so nothing can be compared "
                                 "with it. Measure it again.")
-        odd = [m for m in FLOOR if case.get(m) is not None and (isinstance(case[m], bool)
-                                                              or not isinstance(case[m], int | float))]
+        odd = [m for m in FLOOR if case.get(m) is not None and (
+            isinstance(case[m], bool) or not isinstance(case[m], int | float) or not math.isfinite(case[m]))]
         if odd:
             raise BaselineError(f"{where} ({name}) has something else than a number for {', '.join(odd)}.")
         cases[name] = case
@@ -562,8 +579,9 @@ class History:
             return "not requested"
         if self.worse:
             return "regression"
-        usable = len(self.judged) + (len(self.elsewhere) if self.cross_hardware else 0)
-        if not usable:
+        if not self.judged:
+            # Not one case was judged against a measurement from the same hardware. Differences to a baseline from
+            # other hardware may have been measured and are listed; they are not a comparison that can pass.
             return "unavailable"
         short = bool(self.missing or self.unmeasured or (self.elsewhere and not self.cross_hardware))
         if short:
@@ -577,8 +595,9 @@ class History:
             "not requested": "historical comparison: not requested (no baseline was given)",
             "regression": f"historical comparison: REGRESSION, {len(self.worse)} numbers worse than the baseline "
                           "allows",
-            "unavailable": "historical comparison: UNAVAILABLE, no case of this run could be compared with the "
-                           "baseline",
+            "unavailable": "historical comparison: UNAVAILABLE, no case of this run could be judged against the "
+                           "baseline" + (f" ({len(self.elsewhere)} were measured against one from other hardware, "
+                                         "which is not judged)" if self.elsewhere else ""),
             "incomplete": f"historical comparison: INCOMPLETE, {len(self.judged)} of {n} cases were judged",
             "partial": f"historical comparison: PARTIAL, {len(self.judged)} of {n} cases were judged and none of "
                        "them is worse; the others were not",

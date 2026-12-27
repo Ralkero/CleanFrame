@@ -11,13 +11,13 @@ Nothing is read from or written to a person's CleanFrame data: installed models 
 A baseline that is given is compared with, all of it, or the run does not end well:
 
     0  every exact check held, everything ran, and if a baseline was given, every planned case was judged against it
-       and none is worse (with --allow-partial-baseline or --cross-hardware: those that could be; the report says
-       PARTIAL, never "passed")
+       and none is worse (with --allow-partial-baseline or --cross-hardware: those that could be, and at least
+       one; the report says PARTIAL, never "passed")
     1  an exact check failed, or a number is worse than the baseline allows
     2  something that was asked for could not be run at all
     3  the comparison is incomplete: planned cases are not in the baseline, or it was made on other hardware
     4  the comparison is unavailable: the baseline is missing, damaged, unfinished or of another format, or not one
-       case of this run could be compared with it
+       case of this run could be judged against it, whatever was allowed
 
 Engines that are not installed are listed as not run, never as passed. Without --baseline the report says that no
 historical comparison was asked for. --write-baseline saves only a run that is whole and has nothing wrong with it.
@@ -125,8 +125,9 @@ def main() -> int:
                              "it; they are listed, and the comparison is called partial. At least one case has to be "
                              "judged")
     parser.add_argument("--cross-hardware", action="store_true",
-                        help="a baseline made on other hardware: show the differences measured, without judging them "
-                             "and without ending with 3 for it. The comparison is called partial")
+                        help="some of the baseline was made on other hardware: show the differences measured "
+                             "against it, without judging them and without ending with 3 for it. The comparison is "
+                             "called partial. At least one case has to be judged on the same hardware")
     parser.add_argument("--write-baseline", type=Path, help="save this run as a baseline, with what it allows. Only "
                                                             "a whole run with nothing wrong is saved")
     parser.add_argument("--clips", action="store_true", help="also save moving comparisons")
@@ -162,13 +163,27 @@ def main() -> int:
     here = {"gpu": gpu_name()}
     cases, broken, failed, spreads = [], [], [], {}
     if args.resume:
-        cases = list(R.load(out / "results.json").values())
+        # Kept only if this version measured them, for this plan, over as many frames. And a case that is kept is
+        # held to the exact checks like one that is measured now: going on with a run must not be a way around them.
+        wanted = {f"{scene}/{engine}/{R.SIZES[size][0]}p": frames for size, frames, scene, engine in cases_planned}
+        try:
+            before = json.loads((out / "results.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            before = {}
+        found = before.get("cases") or [] if isinstance(before, dict) else []
+        same = isinstance(before, dict) and (before.get("about") or {}).get("cleanframe") == __version__
+        cases = [c for c in found if same and wanted.get(R.key(c)) == (c.get("frames") or {}).get("source")]
         have = {R.key(c) for c in cases}
         todo = [c for c in todo if f"{c[2]}/{c[3]}/{R.SIZES[c[0]][0]}p" not in have]
         for c in cases:
             for m, v in c.get("repeat_spread", {}).items():
                 spreads[m] = max(spreads.get(m, 0.0), v)
-        print(f"{len(cases)} cases were already measured and are kept", flush=True)
+            for problem in R.invariants(c):
+                failed.append(f"{R.key(c)}: {problem}")
+                print(f"EXACT CHECK FAILED {R.key(c)} (kept from before): {problem}", flush=True)
+        print(f"{len(cases)} cases were already measured and are kept" + (
+            f"; {len(found) - len(cases)} others were not (another version, not planned now, or another number of "
+            "frames) and are measured again if planned" if len(found) != len(cases) else ""), flush=True)
     again = set(args.repeat_scenes.split(",")) if args.repeat_scenes else None
     engines, loaded = None, None
     began = time.perf_counter()
@@ -212,7 +227,8 @@ def main() -> int:
                 for line in history.take(R.key(first), first, here, baseline):
                     print(line, flush=True)
             print(json.dumps({k: first.get(k) for k in ("psnr", "ssim", "error", "seconds", "device")}), flush=True)
-            R.save(out / "results.json", cases, {"unfinished": True})  # So that a run that is cut short keeps them.
+            # So that a run that is cut short keeps them. It says which version measured them.
+            R.save(out / "results.json", cases, {"unfinished": True, "cleanframe": __version__})
         except Exception:  # noqa: BLE001 - one case must not end the others; it is listed.
             broken.append(f"{name}: {traceback.format_exc().strip().splitlines()[-1][:300]}")
             print(f"COULD NOT RUN {name}\n  " + traceback.format_exc().replace("\n", "\n  "), flush=True)

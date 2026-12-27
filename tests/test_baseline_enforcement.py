@@ -196,7 +196,7 @@ def test_g05_not_one_case_matches(trusted, tmp_path, partial):
     other = changed(trusted, tmp_path / "other.json", renamed)
     done = tool(tmp_path / "run", "--baseline", other, *(["--allow-partial-baseline"] if partial else []))
     assert done.returncode == 4, done.stdout[-1500:]
-    assert "historical comparison: UNAVAILABLE, no case of this run could be compared with the baseline" in done.stdout
+    assert "historical comparison: UNAVAILABLE, no case of this run could be judged against the baseline" in done.stdout
     assert "- exact checks: passed" in done.stdout, "the exact checks were still made, and are told apart"
     assert "RESULT 4: no comparison with the baseline was possible" in done.stdout
     told = outcome(tmp_path / "run")["historical_comparison"]
@@ -359,11 +359,10 @@ def test_g11_a_baseline_from_another_card_is_not_judged_against(cross):
                      "(allowed: 0.1)"]
     assert history.judged == [] == history.worse and len(history.elsewhere) == 1
     assert history.differences == {"flat_colour/propainter/1080p": ["psnr: 30.0 now, 36.0 before (allowed: 0.1)"]}
-    if cross:
-        assert history.state == "partial" and R.exit_code(False, history, False) == 0
-        assert "PARTIAL, 0 of 1 cases were judged" in history.words()
-    else:
-        assert history.state == "unavailable" and R.exit_code(False, history, False) == 4
+    # Asked for or not: with not one case judged there was no comparison, and the run does not end with 0. (The
+    # first form of this test let --cross-hardware end with 0 here; the review of this phase found that.)
+    assert history.state == "unavailable" and R.exit_code(False, history, False) == 4
+    assert "UNAVAILABLE" in history.words() and "1 were measured against one from other hardware" in history.words()
     # The same numbers from the same card are a regression.
     same = R.History(asked=True)
     same.take("flat_colour/propainter/1080p", measured(), {"gpu": "AMD Radeon RX 9070 XT"}, base)
@@ -423,7 +422,7 @@ def history(**more) -> "R.History":
     (False, history(judged=[], missing=["a", "b"]) if NEW else None, False, 4, "unavailable"),
     (False, history(judged=[], missing=["a", "b"], allow_partial=True) if NEW else None, False, 4, "unavailable"),
     (False, history(judged=[], elsewhere={"a": "x", "b": "x"}) if NEW else None, False, 4, "unavailable"),
-    (False, history(judged=[], elsewhere={"a": "x"}, cross_hardware=True) if NEW else None, False, 0, "partial"),
+    (False, history(judged=[], elsewhere={"a": "x"}, cross_hardware=True) if NEW else None, False, 4, "unavailable"),
     (False, history(judged=[], missing=["a", "b"]) if NEW else None, True, 2, "unavailable"),
     (True, history(judged=[], missing=["a", "b"]) if NEW else None, False, 1, "unavailable"),
 ])
@@ -431,3 +430,118 @@ def test_g18_how_a_run_ends(exact, told, broken, code, state):
     assert told.state == state and R.exit_code(exact, told, broken) == code
     assert ("passed" in told.words()) == (state == "passed"), "only a whole comparison is called passed"
     assert (R.OK, R.WORSE, R.NOT_RUN, R.INCOMPLETE, R.UNAVAILABLE) == (0, 1, 2, 3, 4)
+
+
+# -- found by the review of this phase: ways around the comparison that the first form of it left open
+def test_g19_going_on_with_a_run_does_not_pass_over_the_exact_checks(trusted, tmp_path):
+    """--resume keeps what was measured. A kept case that breaks an exact check breaks the run, as a new one would."""
+    from cleanframe import __version__
+
+    cases = [dict(c) for c in R.read_baseline(trusted).cases.values()]
+    cases[0]["timing_ms"] = 41.7  # A frame that is not at its time: never a matter of a threshold.
+    (tmp_path / "run").mkdir()
+    R.save(tmp_path / "run" / "results.json", cases[:1], {"unfinished": True, "cleanframe": __version__})
+    done = tool(tmp_path / "run", "--resume", "--write-baseline", tmp_path / "new.json")
+    assert "1 cases were already measured and are kept" in done.stdout
+    assert f"EXACT CHECK FAILED {KEYS[0]} (kept from before): timing" in done.stdout
+    assert done.returncode == 1 and not (tmp_path / "new.json").exists(), done.stdout[-1500:]
+    assert outcome(tmp_path / "run")["exact_checks_failed"]
+
+
+def other_frames(case):
+    case["frames"] = {"source": 6, "export": 6, "compared": 6}
+
+
+def not_planned(case):
+    case["scenario"] = "moving_camera"
+
+
+@pytest.mark.parametrize("change,version", [(other_frames, None), (not_planned, None), (None, "0.0.1"), (None, "")],
+                         ids=["other frames", "not planned", "another version", "no version"])
+def test_g19_going_on_keeps_only_what_this_run_would_measure(trusted, tmp_path, change, version):
+    from cleanframe import __version__
+
+    cases = [dict(c) for c in R.read_baseline(trusted).cases.values()]
+    if change:
+        change(cases[0])
+    about = {"unfinished": True}
+    if version != "":
+        about["cleanframe"] = __version__ if version is None else version
+    (tmp_path / "run").mkdir()
+    R.save(tmp_path / "run" / "results.json", cases[:1], about)
+    done = tool(tmp_path / "run", "--resume", "--baseline", trusted)
+    assert "0 cases were already measured and are kept; 1 others were not" in done.stdout, done.stdout[-1500:]
+    assert done.returncode == 0 and "STEP 0/2" in done.stdout, "both planned cases were measured"
+    body = json.loads((tmp_path / "run" / "results.json").read_text("utf-8"))
+    assert [R.key(c) for c in body["cases"]] == KEYS and all(c["frames"]["source"] == 8 for c in body["cases"])
+
+
+def test_g19_going_on_with_a_good_run_keeps_it(trusted, tmp_path):
+    from cleanframe import __version__
+
+    cases = list(R.read_baseline(trusted).cases.values())
+    (tmp_path / "run").mkdir()
+    R.save(tmp_path / "run" / "results.json", cases[:1], {"unfinished": True, "cleanframe": __version__})
+    done = tool(tmp_path / "run", "--resume", "--baseline", trusted)
+    assert "1 cases were already measured and are kept" in done.stdout and "STEP 0/1" in done.stdout
+    assert done.returncode == 0 and "historical comparison: passed, all 2 cases" in done.stdout, done.stdout[-1500:]
+
+
+def failed_exact(body):
+    body["about"]["exact_checks_failed"] = ["flat_colour/opencv/180p: timing"]
+
+
+def ended_badly(body):
+    body["about"]["outcome"] = {"exit_code": 1}
+
+
+def loose(body):
+    body["about"]["allowed"]["psnr"] = [50.0, True]
+
+
+def endless(body):
+    body["about"]["allowed"]["error"] = [float("inf"), False]
+
+
+def not_a_number(body):
+    body["cases"][0]["psnr"] = float("nan")
+
+
+STILL_UNUSABLE = {
+    "exact checks failed in it": (failed_exact, "did not end well"),
+    "it ended with another code": (ended_badly, "did not end well"),
+    "a limit that lets anything pass": (loose, "or larger ones than follow from the spread it measured"),
+    "a limit without end": (endless, "or larger ones than follow from the spread it measured"),
+    "a number that is none": (not_a_number, "has no number for psnr"),
+}
+
+
+@pytest.mark.parametrize("kind", list(STILL_UNUSABLE))
+def test_g20_a_baseline_that_would_let_anything_pass(trusted, tmp_path, kind):
+    change, words = STILL_UNUSABLE[kind]
+    bad = changed(trusted, tmp_path / "bad.json", change)
+    with pytest.raises(R.BaselineError) as caught:
+        R.read_baseline(bad)
+    assert words in str(caught.value), str(caught.value)
+    done = tool(tmp_path / "run", "--baseline", bad)
+    assert done.returncode == 4 and not (tmp_path / "run" / "sheets").exists(), "refused before anything is measured"
+
+
+def test_g20_the_limits_a_baseline_may_have_are_the_ones_its_spread_gives(trusted):
+    base = R.read_baseline(trusted)
+    spread = json.loads(trusted.read_text("utf-8"))["about"].get("largest_spread_between_runs") or {}
+    assert base.allowed == R.allowed({k: v for k, v in spread.items() if k in R.FLOOR})
+
+
+def test_g21_the_same_scene_over_other_frames_is_another_measurement():
+    """Eight frames of a scene and forty of it give other numbers. That is not a regression, and not a pass."""
+    short = {**measured("cpu"), "frames": {"source": 8, "export": 8, "compared": 8}}
+    long = {**measured("cpu", psnr=36.0), "frames": {"source": 40, "export": 40, "compared": 40}}
+    assert R.comparable(R.environment(short, {}), R.environment(long, {})) == \
+        "measured over 40 frames, this run over 8"
+    base = baseline_of([long])
+    history = R.History(asked=True)
+    lines = history.take(R.key(short), short, {}, base)
+    history.close([R.key(short)], [R.key(short)], base)
+    assert history.judged == [] == history.worse and history.state == "unavailable", lines
+    assert R.exit_code(False, history, False) == 4
