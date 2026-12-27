@@ -28,7 +28,9 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-HERE, BUILD, DIST = ROOT / "packaging", ROOT / "build", ROOT / "dist"
+HERE, BUILD = ROOT / "packaging", ROOT / "build"
+DIST = Path(os.environ.get("CLEANFRAME_DIST") or "dist")  # Another folder keeps an earlier build as it is.
+DIST = DIST if DIST.is_absolute() else ROOT / DIST
 PREVIEW = "--preview" in sys.argv
 APP = DIST / ("CleanFrame-UI-Preview" if PREVIEW else "CleanFrame")
 WORK = BUILD / ("pyinstaller-preview" if PREVIEW else "pyinstaller")
@@ -274,7 +276,7 @@ def notes() -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("what", choices=["app", "portable", "installer", "sources", "checksums", "notes", "version"])
-    parser.add_argument("--preview", action="store_true", help="build the app that opens the new window")
+    parser.add_argument("--preview", action="store_true", help="build the app with a name of its own")
     what = parser.parse_args().what
     if PREVIEW and what not in ("app", "portable"):
         parser.error("--preview is only for app and portable")

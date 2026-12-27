@@ -433,13 +433,12 @@ class Tests:
             win.close()
 
     def test_which_window(self) -> None:
-        """The ordinary app opens the classic window, the preview build the new one, and both what was chosen."""
-        preview = "preview" in json.loads((self.app / "_internal/cleanframe/build.json").read_text("utf-8"))
+        """The new window, unless the classic one was chosen."""
 
         def classic(win: Window) -> bool:
             return win.top.wrapper_object().element_info.automation_id == "QApplication.Window"
 
-        for chosen, want in ((None, not preview), ("new", False), ("classic", True)):
+        for chosen, want in ((None, False), ("new", False), ("classic", True)):
             w = self.world()
             w.home.mkdir()
             (w.home / "settings.ini").write_text("[General]\n" + (f"interface={chosen}\n" if chosen else "") +
@@ -447,6 +446,23 @@ class Tests:
             with PlainStart(w, self.app) as win:
                 check(classic(win) == want, f"{chosen}: {'classic' if classic(win) else 'new'} window")
                 win.close()
+
+    def test_sound(self) -> None:
+        """The new window finds the sound track, plays it through Windows, and draws its waveform."""
+        w = self.world()
+        w.home.mkdir()
+        (w.home / "settings.ini").write_text("[setup]\nseen=test\n[updates]\nauto=false\n[quick]\nvolume=0.01\n",
+                                             "utf-8")
+        with NewWindow(w, self.app, self.clip) as win:
+            win.find("Picture")
+            until(lambda: any((w.home / "waveforms").rglob("*")), 30, "the waveform")
+            win.press("Play")
+            log = w.home / "logs/app.log"
+            found = until(lambda: re.search(r"Sound (?:plays|output).+", log.read_text("utf-8")), 15, "the sound")
+            self.numbers["sound"] = found[0]  # A computer without an output says so there.
+            check(found[0].startswith("Sound plays") or "CI" in os.environ, found[0])
+            win.press("Pause")
+            win.close()
 
     def test_worker_crash(self) -> None:
         """A worker that dies is replaced, and the window stays usable. Also at its smallest size."""

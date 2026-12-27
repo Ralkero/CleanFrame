@@ -1,7 +1,7 @@
 **CleanFrame @VERSION@ for Windows 10 and 11, 64-bit.** Paint over something in a video, and it is rebuilt without it.
 Everything runs on your computer.
 
-> This is a beta. Keep your original videos. CleanFrame never changes them.
+> This is a test version. Keep your original videos. CleanFrame never changes them.
 
 ## Which file?
 

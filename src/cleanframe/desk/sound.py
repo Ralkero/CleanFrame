@@ -422,6 +422,7 @@ class Sound(QThread):
                 raise
             new = self._output.Sink("", 0, self.ROOM)  # The chosen one is not there. It is taken again when it is.
         self.used = new.key
+        log.info("Sound plays at %s samples a second through %s", new.rate, self._output.__name__.rpartition(".")[2])
         self._tell("ok")
         return new
 

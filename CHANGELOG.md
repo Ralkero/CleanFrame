@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.4.0-preview.2 (unreleased)
+
+The new window is now the one that opens. The classic one stays: "Switch to the classic window…" in the CleanFrame menu, or
+`--legacy`. Whoever chose a window keeps it.
+
+- **Sound.** Playback has sound, in step with the pictures, with volume, mute, the choice of track and output, and a correction for
+  slow wireless headphones. At other speeds the pitch stays. The sound's waveform is on the timeline.
+- **Export of a part.** Drag the green handles on the timeline or press `Alt+[` and `Alt+]`. Only that part is exported, exact to the
+  frame, and only what it needs is made. Sound is copied where that is exact, and otherwise cut to the sample. The export window
+  remembers settings and folders, and names files by a pattern of your choice.
+- **A queue that lasts.** Jobs are kept when CleanFrame closes or the computer stops, with the areas as they were. Jobs can be paused,
+  put in another order, edited and tried again. A job that no longer fits says why.
+- **Many videos at once.** "Use these areas for more videos…" fits the areas to other sizes and frame rates, shows each on a picture,
+  and queues them.
+- **Long jobs.** How far it is, how long it takes and when it will be done, for the job and the whole queue. Notifications, keeping the
+  computer awake, and what to do about a full disk or a lost connection to the graphics card, are in the settings.
+- **Timeline:** scene cuts, an overview of the whole video while it is zoomed, more in the menus, and jumping between cuts.
+- **Keys of your choice**, for every command: F1, then "Change keys…".
+- "About this video and project…" shows what is known about both.
+- Areas say what hiding, switching off and locking do. A locked area says why its settings are grey.
+
+Fixed:
+
+- The playhead stayed at its old place on the screen when the timeline was scrolled or zoomed.
+
 ## 0.4.0-preview.1 (unreleased)
 
 A new window, for trying out. The classic one stays, and stays the usual one. The preview build starts the new one by itself.

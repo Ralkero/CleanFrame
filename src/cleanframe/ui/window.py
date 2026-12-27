@@ -1105,8 +1105,8 @@ class Window(Chrome):
         """Close this window and open the new one, now and from now on."""
         if self.job:
             return self._status("Wait for the current job to finish, or cancel it, before switching.")
-        if not ask(self, "Switch to the new window?", "CleanFrame opens the new window now and when you start it again. "
-                   "Projects and finished results work in both, and its menu brings you back here.\n\nProjects "
+        if not ask(self, "Switch to the new window?", "CleanFrame opens the new window now and when you start it "
+                   "again. Projects and finished results work in both, and its menu brings you back here.\n\nProjects "
                    "with protected areas, markers or a loop range cannot be opened by CleanFrame 0.3 and older.",
                    "Switch"):
             return None

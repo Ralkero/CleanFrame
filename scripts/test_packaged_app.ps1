@@ -7,8 +7,8 @@ param([string]$Engine, [switch]$Install, [string[]]$Only, [switch]$Preview)
 $ErrorActionPreference = 'Stop'
 if ($Preview -and $Install) { throw 'There is no installer for the preview.' }
 Set-Location (Split-Path $PSScriptRoot)
-$App = $Preview ? 'dist/CleanFrame-UI-Preview' : 'dist/CleanFrame'
 . $PSScriptRoot/env.ps1
+$App = $Preview ? "$Dist/CleanFrame-UI-Preview" : "$Dist/CleanFrame"
 $Version = & $BuildPython packaging/build.py version
 & $BuildPython packaging/inspect_app.py $App
 if ($LASTEXITCODE) { throw 'The content of the app is not right.' }
@@ -20,9 +20,9 @@ $Python = "$Root\build\testenv\Scripts\python.exe"
 New-Item -ItemType Directory -Force build/reports | Out-Null
 $Arguments = @('--app', $App, '--report', 'build/reports/packaged-tests.json',
     '--pictures', 'build/reports/pictures')
-$Portable = $Preview ? "dist/CleanFrame-UI-Preview-Portable-$Version-x64.zip" : "dist/CleanFrame-Portable-$Version-x64.zip"
+$Portable = $Preview ? "$Dist/CleanFrame-UI-Preview-Portable-$Version-x64.zip" : "$Dist/CleanFrame-Portable-$Version-x64.zip"
 if (Test-Path $Portable) { $Arguments += '--portable', $Portable }
-if ($Install) { $Arguments += '--setup', "dist/CleanFrame-Setup-$Version-x64.exe" }
+if ($Install) { $Arguments += '--setup', "$Dist/CleanFrame-Setup-$Version-x64.exe" }
 if ($Engine) { $Arguments += '--engine', $Engine }
 if ($Only) { $Arguments += @('--only') + $Only }
 # On a desktop of its own, so no window appears here or takes the keyboard.
