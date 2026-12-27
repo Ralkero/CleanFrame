@@ -30,7 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PARTS = ("films", "old", "healthy", "cuts", "damaged", "queue", "restore", "failure", "packaged", "check")
 ARGS = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-ARGS.add_argument("part", choices=["all", *PARTS])
+ARGS.add_argument("part", choices=["all", "summary", *PARTS])
 ARGS.add_argument("--out", type=lambda p: Path(p).resolve(), required=True)
 ARGS.add_argument("--old", type=lambda p: Path(p).resolve())
 ARGS.add_argument("--app", type=lambda p: Path(p).resolve())
@@ -42,7 +42,7 @@ import isolated  # noqa: E402
 # Each demonstration has a data folder of its own, so that the queue of one is not found by the next. Those that
 # belong together share one: the queue before and after closing, and the version before with this one.
 HOME = A.out / ("home-" + {"restore": "queue", "old": "before", "check": "before"}.get(A.part, A.part))
-if A.part != "all":
+if A.part not in ("all", "summary"):
     isolated.enter(HOME, models=True)
 FILMS, STATE = A.out / "films", A.out / "steps.json"
 N4K, AREAS = 48, ("Logo", "Clock", "Banner")
@@ -54,6 +54,7 @@ import numpy as np  # noqa: E402
 def step(number: int, what: str, good, **found) -> None:
     """``good`` is true, false, or NOT_PERFORMED with the reason in ``found``."""
     state = NOT_PERFORMED if good == NOT_PERFORMED else "ok" if good else "WRONG"
+    found = {("report" if k == "state" else k): v for k, v in found.items()}  # "state" is the step's own.
     steps = json.loads(STATE.read_text("utf-8")) if STATE.exists() else []
     steps = [s for s in steps if s["step"] != number or s["what"] != what]
     steps.append({"step": number, "what": what, "state": state, "part": A.part, **found})
@@ -573,7 +574,8 @@ def packaged() -> None:
     step(25, "the packaged preview, without the source: a strict export, a refusal, a recovery",
          "0.4.0-preview.3" in version and good.returncode == 0 and len(probe(whole)[1]) == 60 and refused and
          recover.returncode == 0 and frames == 52, version=version, app=str(A.app),
-         refusal=(strict.stdout + strict.stderr).strip().splitlines()[-1:], frames_recovered=frames)
+         refusal=[x for x in (strict.stdout + strict.stderr).splitlines() if "could not be read" in x][:1],
+         frames_recovered=frames)
 
 
 def check() -> None:
@@ -626,6 +628,11 @@ def everything() -> int:
         if done.returncode:
             print(f"  the part '{part}' ended with {done.returncode}: {done.stderr.strip().splitlines()[-1:]}",
                   flush=True)
+    return summary(codes)
+
+
+def summary(codes: dict | None = None) -> int:
+    """Writes ``walkthrough.md`` from what the parts found."""
     steps = json.loads(STATE.read_text("utf-8")) if STATE.exists() else []
     numbers = {s["step"] for s in steps}
     wrong = [s for s in steps if s["state"] == "WRONG"] + [
@@ -634,7 +641,8 @@ def everything() -> int:
     lines = ["# Acceptance walkthrough of phase 1.4D", "", time.strftime("%Y-%m-%d %H:%M"), "",
              f"{len({s['step'] for s in steps if s['state'] == 'ok'} - {s['step'] for s in wrong + left})} of 27 "
              f"steps shown, {len({s['step'] for s in wrong})} wrong or never reached, "
-             f"{len({s['step'] for s in left})} not performed. Exit codes of the parts: {codes}", "",
+             f"{len({s['step'] for s in left})} not performed."
+             + (f" Exit codes of the parts: {codes}" if codes else ""), "",
              "| Step | | State | What was found |", "|---:|---|---|---|"]
     for s in sorted(steps + [w for w in wrong if w["what"] == "never reached"], key=lambda s: s["step"]):
         found = {k: v for k, v in s.items() if k not in ("step", "what", "state", "part")}
@@ -643,11 +651,13 @@ def everything() -> int:
     (A.out / "walkthrough.md").write_text("\n".join(lines) + "\n", "utf-8")
     print("\n".join(lines[:5]), flush=True)
     print(f"FINISHED {A.out / 'walkthrough.md'}", flush=True)
-    return 1 if wrong or any(c not in (0,) for c in codes.values()) else 2 if left else 0
+    return 1 if wrong or any((codes or {}).values()) else 2 if left else 0
 
 
 if __name__ == "__main__":
     if A.part == "all":
         raise SystemExit(everything())
+    if A.part == "summary":
+        raise SystemExit(summary())
     {"films": films, "old": old, "healthy": healthy, "cuts": cuts, "damaged": damaged, "queue": queue,
      "restore": restore, "failure": failure, "packaged": packaged, "check": check}[A.part]()

@@ -233,6 +233,8 @@ def queue(film: str, count: str) -> None:
     began = time.perf_counter()
     keep.save(tasks, closed=True)
     saved = time.perf_counter() - began
+    if hasattr(keep, "release"):  # Since 1.4D a list belongs to the program that wrote it until that ends.
+        keep.release()
     began = time.perf_counter()
     found, notes = Keep(home / "queue").load()
     assert len(found) == int(count) and not notes

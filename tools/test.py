@@ -36,7 +36,11 @@ def main() -> int:
     if listed.returncode or not tests:
         print(listed.stdout[-3000:], listed.stderr[-3000:])
         return 1
-    gpu = [t for t in tests if "test_gpu" in t]
+    marked = subprocess.run([*pytest, "--collect-only", "-m", "gpu", *args], cwd=ROOT, env=env, capture_output=True,
+                            text=True, encoding="utf-8")
+    # Every test that is marked as needing the card gets it, wherever it is. Without this they would skip themselves.
+    needs_card = {line for line in marked.stdout.splitlines() if "::" in line}
+    gpu = [t for t in tests if "test_gpu" in t or t in needs_card]
     # Stopping and replacing the worker is different while it prepares the card.
     card = [t for t in tests if t.split("::")[-1] in WITH_CARD]
     rest = [t for t in tests if t not in gpu and t not in card]
