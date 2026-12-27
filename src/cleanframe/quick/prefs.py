@@ -28,6 +28,9 @@ DEFAULTS = {
     "lens_zoom": 4.0, "lens_docked": False, "lens_grid": True,
     # Exports. ``export_last`` are the choices of the last one.
     "export_name": "{name} - cleaned{range}", "export_last": {}, "export_folders": [],
+    # Long work. ``notify`` is "off", "job" for each one, or "queue" for when everything is done.
+    "notify": "queue", "notify_sound": False, "taskbar": True, "tray": False, "to_tray": False, "stay_awake": True,
+    "queue_details": False,
     # Files
     "history": True, "reopen": False,
     # Layout

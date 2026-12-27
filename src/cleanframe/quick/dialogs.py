@@ -90,6 +90,17 @@ class Dialogs:
             dialog.selectFile(path.name)
         return dialog.selectedFiles()[0] if self.run(dialog) and dialog.selectedFiles() else ""
 
+    def pick_many(self, title: str, start: str, filters: str) -> list[str]:
+        dialog = QFileDialog(None, title, start, filters)
+        dialog.setFileMode(QFileDialog.FileMode.ExistingFiles)
+        return dialog.selectedFiles() if self.run(dialog) else []
+
+    def pick_folder(self, title: str, start: str) -> str:
+        dialog = QFileDialog(None, title, start)
+        dialog.setFileMode(QFileDialog.FileMode.Directory)
+        dialog.setOption(QFileDialog.Option.ShowDirsOnly)
+        return dialog.selectedFiles()[0] if self.run(dialog) and dialog.selectedFiles() else ""
+
     # -- files
     def choose(self) -> None:
         if name := self.pick("Open video or project", self.s.store.value("folder", ""), VIDEO_FILTER):

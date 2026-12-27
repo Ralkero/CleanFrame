@@ -86,6 +86,7 @@ class Shell:
     """The window and the objects behind it."""
 
     def __init__(self, ai: bool = True) -> None:
+        from .batch import Sample
         from .canvas import Canvas, Still
         from .studio import Studio
         from .video import VideoItem
@@ -93,7 +94,8 @@ class Shell:
         for font in ASSETS.glob("*.ttf"):
             if QFontDatabase.addApplicationFont(str(font)) < 0:
                 raise Failed(f"{font.name} could not be loaded")
-        for kind, name in ((VideoItem, "VideoItem"), (Canvas, "TimeCanvas"), (Still, "StillPicture")):
+        for kind, name in ((VideoItem, "VideoItem"), (Canvas, "TimeCanvas"), (Still, "StillPicture"),
+                           (Sample, "SamplePicture")):
             qmlRegisterType(kind, "CleanFrame", 1, 0, name)
         self.studio = Studio(ai)
         self.engine = QQmlApplicationEngine()
@@ -106,6 +108,7 @@ class Shell:
             raise Failed("\n".join(self.warnings) or "The window's description could not be loaded")
         self.window = self.engine.rootObjects()[0]
         self.studio.dialogs.window = self.window
+        self.studio.attention.watch(self.window)
         self.window.screenChanged.connect(self._screen)
         self._screen()
         self.keys = Keys(self.studio, self.window)

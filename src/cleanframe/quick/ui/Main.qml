@@ -31,6 +31,7 @@ ApplicationWindow {
         function onSettingsWanted() { settings.sheet().open() }
         function onShortcutsWanted() { keys.sheet().open() }
         function onQueueWanted() { queue.visible ? queue.close() : queue.open() }
+        function onBatchWanted() { batch.sheet().open() }
         function onMarkerWanted(id) { marker.sheet().edit(id) }
         function onOpened() { if (!studio.media.open) root.quiet = false; viewport.focusPicture() }
         function onEscaped() {
@@ -85,5 +86,6 @@ ApplicationWindow {
     Later { id: palette_; sourceComponent: CommandSearch {} }
     Later { id: settings; sourceComponent: SettingsSheet {} }
     Later { id: keys; sourceComponent: KeysSheet {} }
+    Later { id: batch; sourceComponent: BatchSheet {} }
     Later { id: marker; sourceComponent: MarkerSheet {} }
 }

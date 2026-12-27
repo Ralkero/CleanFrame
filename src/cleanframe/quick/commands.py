@@ -97,6 +97,8 @@ class Commands(QObject):
         add("mask.load", "Use a picture as paint…", g, d.load_mask, icon="image", why=locked)
         add("areas.load", "Use areas from another project…", g, d.load_areas, icon="layers",
             words="import mask paint preset template watermark logo reuse")
+        add("batch", "Use these areas for more videos…", g, s.batch_.show, icon="list-video",
+            words="batch several many files folder same logo watermark queue")
         add("close file", "Close this video", g, s.close_file, "Ctrl+W", icon="x")
         add("recent.clear", "Clear the list of recent files", g, lambda: s.recent.clear(False), icon="trash-2",
             video=False, words="history privacy")
@@ -205,6 +207,9 @@ class Commands(QObject):
             video=False, why=lambda: "" if run() or work.queue.waiting() else idle)
         add("queue.release", "Start the queue again", g, lambda: work.act("release"), icon="play", video=False,
             why=lambda: "" if work.queue.held else "The queue is not held up")
+        add("queue.continue", "Go on with the queue from the last time", g, lambda: work.act("resume all"), icon="play",
+            video=False, words="resume restore interrupted",
+            why=lambda: "" if work.queue.restored() else "Nothing is left from the last time")
         add("queue.clear", "Clear finished jobs from the list", g, work.queue.clear_history, icon="trash-2",
             video=False)
 

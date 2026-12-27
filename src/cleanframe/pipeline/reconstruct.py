@@ -21,7 +21,7 @@ from ..hardware import memory_budget
 from ..media import FrameIndex, FrameReader, MediaInfo, YuvCodec
 from ..media.color import planes, to_planar
 from ..project import Project
-from .course import COST, Course, render_cost
+from .course import Course, render_cost, render_kind
 from .plan import Rect, Window, reach
 from .resolve import Piece, Resolution, runs_of
 from .scenes import THUMB, difference
@@ -186,8 +186,8 @@ class Job:
             self._note_use(pieces)
             total = sum(w.stop - w.start for _, ws in todo for w in ws)
             done, cost = 0, {id(p): self._cost(p, sum(w.stop - w.start for w in ws)) for p, ws in todo}
+            self._expect([(p, sum(w.stop - w.start for w in ws)) for p, ws in todo if ws])
             spent, whole, names = 0.0, sum(cost.values()), titles(pieces)
-            self.course.expect("render", whole)
             # One engine at a time, beginning with the one that is loaded.
             order = sorted(todo, key=lambda t: (t[0].settings.backend != self.engines.loaded(), t[0].settings.backend))
             for piece, windows in order:
@@ -200,7 +200,8 @@ class Job:
                     self.course("render", f"Rendering {name}", (before + f * own) / whole, area=name,
                                 layer=p.area.id, at=round(at), engine=p.settings.backend,
                                 frames=[round(d + f * n), total], size=[p.region.rect.w, p.region.rect.h],
-                                scale=p.sizing["scale"])
+                                scale=p.sizing["scale"], window=p.sizing["window"] if p.temporal else 0,
+                                own=own * (1 - f))
 
                 tell(0.0, piece.span(windows[0])[0])
                 self._run_piece(piece, windows, piece.area.name, tell)
@@ -218,18 +219,33 @@ class Job:
         return s
 
     # -- deciding
-    @staticmethod
-    def _cost(piece: Piece, frames: int) -> float:
+    def _speed(self, piece: Piece) -> tuple[str, float]:
+        """What to look for among earlier speeds, and how many pixels the engine sees of each frame."""
+        r, scale = piece.region.rect, (piece.sizing or {}).get("scale", 1.0)
+        engine = self.engines.get(piece.settings.backend)
+        return render_kind(piece.settings.backend, self.engines.device(engine)), r.w * r.h * scale * scale
+
+    def _cost(self, piece: Piece, frames: int) -> float:
+        kind, pixels = self._speed(piece)
+        if (each := self.course.speeds.seconds(kind, pixels)) is not None:
+            return each * frames
         r, scale = piece.region.rect, (piece.sizing or {}).get("scale", 1.0)
         return render_cost(piece.settings.backend, frames, r.w, r.h, scale)
+
+    def _expect(self, todo: list[tuple[Piece, int]]) -> None:
+        """Tell the course how much there is to render."""
+        speeds, busy = self.course.speeds, [(p, n) for p, n in todo if n]
+        known = all(speeds.seconds(*self._speed(p)) is not None for p, _ in busy)
+        self.course.expect("render", sum(self._cost(p, n) for p, n in busy), known)
+        new = {p.settings.backend for p, _ in busy if BACKENDS[p.settings.backend].model_id} - {self.engines.loaded()}
+        self.course.lead = sum(speeds.seconds(f"load {name}") or 0.0 for name in new)
 
     def _plan(self, pieces: list[Piece], ranges: list[tuple[int, int]], force: bool) -> list[tuple[Piece, list]]:
         for piece in pieces:
             if piece.sizing is None:
                 piece.sizing = self._sizing(piece)
         # Until it is known what is missing, expect that everything has to be made that is not ready yet.
-        self.course.expect("render", sum(self._cost(p, int(np.count_nonzero(~p.ready[a:b] | force)))
-                                         for p in pieces for a, b in ranges))
+        self._expect([(p, sum(int(np.count_nonzero(~p.ready[a:b] | force)) for a, b in ranges)) for p in pieces])
         self._scan([p for p in pieces if p.temporal], ranges)
         with self._timed("lookup"):
             self.found.look_up(pieces)
@@ -277,7 +293,9 @@ class Job:
         scenes, far = self.found.scenes, max(reach(p.sizing["window"]) for p in pieces)
         todo = [gap for a, b in ranges for gap in scenes.unknown(max(0, a - far), min(len(self.index), b + far))]
         total, done = sum(b - a for a, b in todo), 0
-        self.course.expect("scan", COST["scan"] * total)
+        pixels = self.info.width * self.info.height
+        self.course.expect_like("scan", f"scan {self.info.codec}", pixels, total)
+        began = self._clock()
         with self._timed("scan"):
             for a, b in todo:
                 for lo in range(a, b, 2000):
@@ -288,6 +306,12 @@ class Job:
                     scenes.record(lo, scores)
                     done += n
             self.found.cuts = scenes.cuts()
+        if total >= 200:
+            self.course.speeds.learn(f"scan {self.info.codec}", pixels, (self._clock() - began) / total)
+
+    def _clock(self) -> float:
+        """Time without pauses."""
+        return time.monotonic() - getattr(self.report, "rested", 0.0)
 
     def _describe(self, pieces: list[Piece], todo: list[tuple[Piece, list]], wanted: np.ndarray, force: bool) -> None:
         """Say in plain words what will be reused and what has to be made."""
@@ -324,6 +348,7 @@ class Job:
                    "made again with both removed." for p, windows in todo if windows and p.blocked]
         if s.repaired_files:
             blocked.append(f"{s.repaired_files} damaged result file{'s' * (s.repaired_files != 1)} will be made again.")
+        self.course.status(reused=[have, need])
         s.message = " ".join([text, *dict.fromkeys(blocked)])
         self.event(note=s.message)
 
@@ -343,8 +368,11 @@ class Job:
         device = self.engines.device(engine)
         if engine.device != device:
             self.report("Loading the model", 0.0)
+            began = self._clock()
             with self._timed("load_model"):
                 self.engines.load(engine, device)
+            self.course.speeds.learn(f"load {engine.id}", 1, self._clock() - began)
+        self.course.lead = 0.0
         return engine, device
 
     def _run_piece(self, piece: Piece, windows: list[Window], name: str,
@@ -364,7 +392,10 @@ class Job:
         per_frame = piece.count * 3
         crops: dict[int, np.ndarray] = {}
         total, done, reached = sum(w.stop - w.start for w in windows), 0, 0
+        steady = None  # When the second run began. The first one may include tuning.
         for n_done, window in enumerate(windows):
+            if n_done == 1:
+                steady = self._clock(), done
             check_space(store.folder, per_frame * (window.stop - window.start))
             self.event(area=piece.area.id, busy=list(piece.span(window)))
             for i in [i for i in crops if not window.start <= i < window.stop]:
@@ -402,6 +433,10 @@ class Job:
             self.summary.log.append([piece.area.id, window.start, window.stop])
             done += n
             self.event(area=piece.area.id, finished=[first, last])
+        if steady and (made := done - steady[1]) >= 16 and (took := self._clock() - steady[0]) >= 1:
+            kind, pixels = self._speed(piece)
+            self.course.speeds.learn(kind, pixels, took / made, crop=r.w * r.h, scale=piece.sizing["scale"],
+                                     window=piece.sizing["window"])
 
     @staticmethod
     def _save_recipe(piece: Piece) -> None:

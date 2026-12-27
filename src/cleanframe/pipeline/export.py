@@ -56,6 +56,17 @@ class _Written:
     encoding: float = 0.0
     notes: list[str] = field(default_factory=list)
     ends: list[np.ndarray] = field(default_factory=list)  # The first and the last picture, small.
+    _before: tuple = (0, 0.0, 0.0)
+
+    def tell(self, report: Report, stage: str, fraction: float) -> None:
+        """With how long blending and encoding take for each frame, measured over the last few seconds."""
+        n, blended, encoded = self._before
+        spent = self.blending - blended + self.encoding - encoded
+        if self.frames - n >= 8 and spent > 2 and (status := getattr(report, "status", None)):
+            status(blending=(self.blending - blended) / (self.frames - n),
+                   encoding=(self.encoding - encoded) / (self.frames - n))
+            self._before = self.frames, self.blending, self.encoding
+        report(stage, fraction)
 
 
 def estimate_size(info: MediaInfo, frames: int, quality: str, share: float = 1.0) -> int:
@@ -70,12 +81,13 @@ def estimate_size(info: MediaInfo, frames: int, quality: str, share: float = 1.0
 
 def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, target: Path,
            settings: ExportSettings, report: Report, span: tuple[int, int] | None = None, *,
-           replace: bool = True) -> ExportResult:
+           replace: bool = True, began: Callable[[Path], None] = lambda _path: None) -> ExportResult:
     """Encode the video with results blended in. The target appears only once it has been checked.
 
     ``compositor`` may be None to only drop subtitle tracks. ``span`` exports the frames ``[start, stop)`` alone; see
     media/cut.py for what happens to the sound then. Otherwise every other track is copied unchanged. Without
-    ``replace``, a file that already has the name is kept, and the new one gets a number.
+    ``replace``, a file that already has the name is kept, and the new one gets a number. ``began`` hears the name of
+    the unfinished file, which only a crash leaves behind.
     """
     target = Path(target).resolve()
     if _same_file(target, Path(info.path)):
@@ -112,6 +124,7 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
     handle, name = tempfile.mkstemp(suffix=target.suffix, prefix=f"{target.stem[:60]}.exporting-", dir=target.parent)
     os.close(handle)
     partial = Path(name)
+    began(partial)
     if os.name == "posix":  # Temporary files are private; an export should be like any other new file.
         mask = os.umask(0)
         os.umask(mask)
@@ -264,7 +277,7 @@ def _encode(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, p
                         waiting.clear()
                     pictures.write(writer, done)
                     if wrote.frames % 4 == 0:
-                        report("Exporting", min(1.0, wrote.frames / len(index)))
+                        wrote.tell(report, "Exporting", min(1.0, wrote.frames / len(index)))
             if writer is None:
                 raise MediaError("No frames could be read from the video.", "The file may be damaged.")
             ok = True
@@ -313,7 +326,7 @@ def _encode_part(info: MediaInfo, index: FrameIndex, cut: Cut, compositor: Compo
                 pictures.write(writer, done)
                 fill(index.time(i) - index.time(cut.start) + 0.1)
                 if wrote.frames % 4 == 0:
-                    report("Exporting", min(1.0, wrote.frames / (cut.stop - cut.start)))
+                    wrote.tell(report, "Exporting", min(1.0, wrote.frames / (cut.stop - cut.start)))
             if writer is None:
                 raise MediaError("No frames could be read from this part of the video.", "The file may be damaged.")
             fill(float("inf"))

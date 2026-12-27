@@ -13,7 +13,7 @@ from pathlib import Path
 from . import paths
 
 OWN = ("results", "gpu-kernels", "temp", "sessions", "queue", "waveforms", "logs", "updates", "cache", "settings.ini",
-       "storage.json", "storage.part", "updates.json")
+       "storage.json", "storage.part", "updates.json", "speeds.json")
 
 
 def _delete(path: Path) -> None:

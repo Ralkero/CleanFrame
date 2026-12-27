@@ -52,6 +52,17 @@ Sheet {
                         onEditingFinished: { if (!studio.badName(text)) l.export_name = text; else text = Qt.binding(() => l.export_name) } }
                 }
                 About { text: studio.badName(names.text) || "For example “" + studio.sampleName(names.text) + "”. Possible: " + studio.nameFields }
+                Part { text: "Long work" }
+                RowLayout {
+                    Words { text: "Notify"; Layout.preferredWidth: 90 }
+                    Drop { label: "Notify"; choices: [{ id: "queue", name: "When everything is finished" }, { id: "job", name: "After each job" }, { id: "off", name: "Never" }]; current: l.notify; onChosen: id => l.notify = id }
+                }
+                About { text: "Only while another window is in front. If a job does not work, you hear about it at once, unless this is off." }
+                Check { text: "Play the system's sound when everything is finished"; enabled: l.notify !== "off"; on: l.notify_sound; onFlipped: on => l.notify_sound = on }
+                Check { text: "Progress on the button in the taskbar"; on: l.taskbar; onFlipped: on => l.taskbar = on }
+                Check { text: "Icon beside the clock while something runs"; tip: "Its tooltip says how far it is"; on: l.tray; onFlipped: on => l.tray = on }
+                Check { text: "Minimize to the icon beside the clock"; tip: "Work goes on. A click on the icon brings the window back."; on: l.to_tray; onFlipped: on => l.to_tray = on }
+                Check { text: "Keep the computer awake while something runs"; tip: "The screen may still switch off. Your power settings stay as they are."; on: l.stay_awake; onFlipped: on => l.stay_awake = on }
                 Part { text: "Colours of the masks" }
                 About { text: "Only how masks look on screen. This never changes a result." }
                 Repeater {

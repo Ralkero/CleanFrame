@@ -39,8 +39,15 @@ class Opened:
         return self.path.parent == paths.sessions_dir()
 
     @property
+    def queued(self) -> bool:
+        """It is the copy that belongs to a job, so it must not be saved over."""
+        return self.path.parent == paths.queue_dir()
+
+    @property
     def saved_as(self) -> Path | None:
         """The project file that "Save" writes to."""
+        if self.queued:
+            return None
         return saved_as_of(self.path) if self.recovered else self.path if self.project else None
 
 

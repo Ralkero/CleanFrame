@@ -7,13 +7,35 @@ from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
+from .. import paths
 from ..backends.registry import BACKENDS
 from ..components import runtimes
-from ..desk import previews
-from ..desk.opening import usable
-from ..desk.queue import DONE, FAILED, KINDS, OVER, PAUSED, RUNNING, STOPPED, STOPPING, WAITING, Queue, Task
+from ..desk import previews, targets
+from ..desk.forecast import Ask, Forecast
+from ..desk.keep import Keep
+from ..desk.loading import Loader
+from ..desk.opening import VIDEO_FILTER, Opened, usable
+from ..desk.queue import (
+    AGAIN,
+    DONE,
+    FAILED,
+    HELD,
+    INTERRUPTED,
+    KINDS,
+    OVER,
+    PAUSED,
+    RUNNING,
+    STOPPED,
+    STOPPING,
+    TROUBLE,
+    WAITING,
+    Queue,
+    Task,
+)
 from ..desk.results import FULL, PART, Found, Results
 from ..desk.words import clock
+from ..media.writer import ENCODERS, KEEP, QUALITY_LABELS
+from ..pipeline.export import estimate_size
 from ..project import ExportSettings
 from .canvas import BUSY
 from .canvas import FAILED as BROKEN
@@ -40,7 +62,15 @@ class Work(QObject):
     def __init__(self, studio, engine, folder: Path) -> None:
         super().__init__()
         self.s, self.engine, self.folder = studio, engine, folder
-        self.queue = Queue(engine, folder)
+        try:
+            keep = Keep(paths.queue_dir())
+        except OSError:  # Nothing can be written there, so the queue lasts as long as the window.
+            keep = None
+        self.queue = Queue(engine, folder, keep)
+        self.forecast = Forecast()  # How much the waiting jobs are.
+        self.forecast.changed.connect(self.progressed)
+        self._ended = 0  # Jobs that ended, since each may change what is left for others.
+        self._finding: Loader | None = None  # Compares a video that was moved.
         self.results = Results()
         self.found = Found()
         self.previews: list[tuple[int, int]] = []  # Every range that was previewed, oldest first.
@@ -61,6 +91,22 @@ class Work(QObject):
         q.progressed.connect(self.progressed)
         q.finished.connect(self._finished)
         q.news.connect(self._news)
+        q.stuck.connect(self._stuck)
+        q.unsaved.connect(lambda why: self.s.say(f"The queue cannot be saved, so it is lost when CleanFrame closes. "
+                                                 f"{why}.", kind="warn", stay=True))
+        QTimer.singleShot(0, self, self._welcome_back)
+
+    def _welcome_back(self) -> None:
+        """What was left from the last time. Nothing starts by itself."""
+        for note in self.queue.notes:
+            self.s.say(note, kind="warn", stay=True)
+        left = self.queue.restored()
+        broken = sum(t.state == INTERRUPTED for t in left)
+        if left:
+            what = f"{len(left)} job{' waits' if len(left) == 1 else 's wait'} in the queue from the last time"
+            self.s.say(what + (", and one of them was interrupted." if broken == 1 and len(left) > 1 else
+                               ". It was interrupted." if broken else "."), action="queue.continue",
+                       button="Go on", stay=True)
 
     def open(self, project) -> None:
         self.found, self.trouble, self.report, self.last_export = Found(), {}, "", ""
@@ -72,6 +118,9 @@ class Work(QObject):
 
     def close(self) -> None:
         self._clock.stop()
+        self.forecast.close()
+        if self._finding:
+            self._finding.wait(16000)
         self.results.close()  # Finishes a recovery copy that is being written.
 
     # -- what is finished
@@ -277,6 +326,7 @@ class Work(QObject):
         if q.held and q.held.startswith("The processing engine"):
             q.held = ""
         before = len(q.tasks)
+        task.project_file = str(self.s.project_path or "")
         added = q.add(task, self.s.project())
         if len(q.tasks) == before:
             return self.s.say("This is already in the queue." if added.state == WAITING else
@@ -295,13 +345,71 @@ class Work(QObject):
         project = self.s.project()
         t = self.s.index.time
         only = f", {clock(t(span[0]))} – {clock(t(span[1]))}" if span else ""
-        self.queue.tasks = [t for t in self.queue.tasks if not (t.state in OVER and t.target == target)]
+        self.queue.tasks = [t for t in self.queue.tasks if not (t.state == DONE and t.target == target)]
+        a, b = span or (0, len(self.s.index))
+        need = estimate_size(self.s.info, b - a, settings.encoder if settings.encoder == KEEP else settings.quality,
+                             (b - a) / len(self.s.index))
         self._add(Task("export", f"Export “{Path(target).name}”{only}", project.id, Path(self.s.info.path).name,
-                       ranges=[span or (0, len(self.s.index))], target=target, clean=clean, replace=replace))
+                       ranges=[span or (0, len(self.s.index))], target=target, clean=clean, replace=replace,
+                       need=need, codec=self.s.info.codec))
 
     def targets(self) -> list[str]:
         """Where exports that are not done yet will be saved."""
-        return [t.target for t in self.queue.tasks if t.kind == "export" and t.state not in OVER]
+        return sorted(self.queue.targets())
+
+    # -- the queue from the last time, and jobs that cannot start
+    def _stuck(self, task: Task) -> None:
+        self.s.say(f"{task.title} cannot start. {task.trouble}", action="queue", button="Show", kind="warn", stay=True)
+
+    def locate(self, task: Task) -> None:
+        """Find the video of a job again, and make sure that it is the same one."""
+        if self._finding:
+            return self.s.say("Another video is still being compared.")
+        path = task.source["path"]
+        if not Path(path).is_file():
+            path = self.s.dialogs.pick(f"Find {Path(path).name}", str(Path(path).parent), VIDEO_FILTER)
+        if not path or not task.file:
+            return None
+        self.s.say(f"Comparing “{Path(path).name}” with the video of this job…")
+        self._finding = loader = Loader(str(task.file), path)
+
+        def end(then) -> None:
+            loader.wait()
+            self._finding = None
+            then()
+
+        def same(got: Opened) -> None:
+            n = self.queue.relink(got.info.identity())
+            self.s.say(f"It is the same video, so {'the job' if n < 2 else f'{n} jobs'} can go on.", kind="done")
+
+        loader.loaded.connect(lambda got: end(lambda: same(got)))
+        loader.failed.connect(lambda text: end(lambda: self.s.problem("This is another video", text)))
+        loader.missing.connect(lambda was: end(lambda: self.s.problem("Not found", f"The video is not at {was}.")))
+        loader.start()
+        return None
+
+    def redirect(self, task: Task) -> None:
+        """Choose another place for an export."""
+        old = Path(task.target)
+        name = self.s.dialogs.pick("Save the export as", str(targets.free(old, self.queue.targets(task))),
+                                   f"Video (*{old.suffix})", save=True)
+        if not name:
+            return
+        new = Path(name).with_suffix(old.suffix)
+        if targets.same_file(new, task.source.get("path", "")):
+            return self.s.problem("Choose another name", "That would replace the original video.")
+        if targets.key(new) in self.queue.targets(task):
+            return self.s.problem("Choose another name", f"Another export in the queue will be saved as “{new.name}”.")
+        self.queue.redirect(task, str(new), new.exists())  # The system's dialog asked before replacing.
+
+    def open_of(self, task: Task) -> None:
+        """Open the project that a job was made from, as recent as possible."""
+        rescue = paths.sessions_dir() / f"{task.project_id}.cleanframe"
+        file = next((f for f in (Path(task.project_file or "-"), rescue, task.file) if f and f.is_file()), None)
+        if file is None:
+            return self.s.say("Its project is not there any more.")
+        if self.s.may_discard():
+            self.s.open(str(file))
 
     # -- what comes back
     def _news(self, task: Task, message: dict) -> None:
@@ -337,6 +445,8 @@ class Work(QObject):
             self.s.play.play()
 
     def _finished(self, task: Task) -> None:
+        self.s.batch_.queue_changed(task)
+        self._ended += 1
         self.results.bad.clear()  # The job repaired damaged files, and a repaired one can have the same name.
         mine = task.project_id == self.s.project_id and self.s.info is not None
         if mine:
@@ -367,7 +477,7 @@ class Work(QObject):
         elif task.state == FAILED:
             self.s.say(f"{task.title} did not work. {task.error} {task.hint}".strip(), action=f"queue.retry {task.id}",
                        button="Try again", kind="error", stay=True)
-        elif task.state == STOPPED:
+        elif task.state in (STOPPED, INTERRUPTED):
             self.s.say("Stopped. Finished work was kept, so starting again continues from there.",
                        action=f"queue.retry {task.id}", button="Continue")
         if mine and task.state != DONE:
@@ -380,6 +490,7 @@ class Work(QObject):
             self._clock.start()
         elif not running:
             self._clock.stop()
+        self._forecast()
         if self.s.edit.document:
             self.s.edit.refresh()
             self.s.line.canvas_changed.emit()
@@ -409,6 +520,21 @@ class Work(QObject):
                 q.retry(key)
             case "refresh" if task:
                 q.refresh(task, self.s.project())
+            case "renew" if task:
+                if (new := q.renew(task, self.s.project())) and new is not task:
+                    self.s.say(f"Added to the queue: {new.title}")
+            case "resume all":
+                if q.held:
+                    self.engine.start()
+                q.resume_all()
+            case "hold" | "unhold":
+                q.hold(key, what == "hold")
+            case "locate" if task:
+                self.locate(task)
+            case "redirect" if task:
+                self.redirect(task)
+            case "open" if task:
+                self.open_of(task)
             case "clear":
                 q.clear_history()
             case "release":
@@ -487,13 +613,45 @@ class Work(QObject):
         out = []
         for t in self.queue.tasks:
             mine = t.project_id == self.s.project_id
+            again = t.state in AGAIN
             out.append({"id": t.id, "kind": t.kind, "title": t.title, "state": t.state, "mine": mine,
+                        "hold": t.hold, "trouble": t.trouble, "fault": t.fault, "again": again,
+                        "target": t.target, "how": self._how(t), "when": self._when(t.updated if t.state in OVER else
+                                                                                    t.created),
+                        "openable": not mine and t.state != DONE,
                         "video": "" if mine else t.video, "areas": ", ".join(t.names),
                         "engines": ", ".join(BACKENDS[e].name for e in t.engines), "outdated": t.outdated,
-                        "error": f"{t.error} {t.hint}".strip(), "took": span_text(t.worked()) if t.ended else "",
+                        "error": f"{t.error} {t.hint}".strip(),
+                        "took": span_text(t.worked()) if t.state in OVER and t.worked() >= 1 else "",
                         "reused": self._reused(t), "over": t.state in OVER, "note": t.note,
-                        "refreshable": bool(t.outdated and t.state == WAITING and mine)})
+                        "refreshable": bool(t.outdated and (t.state == WAITING or again) and mine)})
         return out
+
+    @staticmethod
+    def _how(t: Task) -> str:
+        """An export's settings in a few words."""
+        if not t.settings:
+            return ""
+        e = t.settings.get("encoder")
+        if e == KEEP:
+            return "pictures copied"
+        name = next((x.label.split(" (")[0] for x in ENCODERS if x.id == e), "codec of the video")
+        return f"{name}, {QUALITY_LABELS.get(t.settings.get('quality'), '').lower()}"
+
+    @staticmethod
+    def _when(at: float) -> str:
+        then = time.localtime(at)
+        today = time.localtime()[:3] == then[:3]
+        return time.strftime("%H:%M" if today else "%Y-%m-%d %H:%M", then)
+
+    def _counts(self) -> dict:
+        """The queue as a whole."""
+        q, restored = self.queue, self.queue.restored()
+        waits = q.waiting()
+        return {"waiting": len(waits), "ready": sum(not t.hold for t in waits), "restored": len(restored),
+                "interrupted": sum(t.state == INTERRUPTED for t in restored),
+                "held": sum(t.hold == HELD for t in waits), "trouble": sum(t.hold == TROUBLE for t in waits),
+                "done": sum(t.state == DONE for t in q.tasks), "failed": sum(t.state == FAILED for t in q.tasks)}
 
     @staticmethod
     def _reused(t: Task) -> str:
@@ -505,48 +663,121 @@ class Work(QObject):
     def _progress(self) -> dict:
         t = self.queue.running()
         if t is None:
-            return {"on": False, "stage": "", "overall": 0.0, "left": "", "rows": [], "title": "", "paused": False,
-                    "stopping": False, "short": "", "engine": ""}
+            return {"on": False, "stage": "", "overall": 0.0, "left": "", "rows": [], "more": [], "title": "",
+                    "paused": False, "stopping": False, "engine": "", "behind": ""}
         a, now, paused = t.about, time.monotonic(), t.state == PAUSED
         worked = t.worked(now) - ((now - self.queue._paused_at) if paused else 0)
-        left = None if paused else t.pace.left(worked)
-        rows = [("Stage", t.stage)]
+        left = None if paused else self._left(t, worked)
+        rows, more = [("Stage", t.stage)], []
         if a.get("area"):
             rows.append(("Area", a["area"]))
         speed = ""
         if a.get("frames"):
             done, total = a["frames"]
             rows.append(("Frames", f"{done:,} of {total:,}, {total - done:,} to go"))
-        if a.get("engine"):
-            rows.append(("Model", BACKENDS[a["engine"]].name))
-        hardware = self.engine.hardware
-        rows.append(("Device", hardware.get("gpu") or "Processor"))
         if t.overall > 0.01 and worked > 5 and a.get("frames") and a["frames"][0]:
             speed = self._speed(t, a["frames"][0], worked)
             if speed:
-                rows.append(("Speed", speed))
-        rows.append(("Time so far", span_text(max(0, worked))))
+                more.append(("Speed", speed))
         soon = left is not None and left < 3
         rows.append(("Time left", "paused" if paused else "not known yet" if left is None else
                      "almost done" if soon else f"about {span_text(left)}"))
         if left is not None:
-            rows.append(("Done at about", time.strftime("%H:%M", time.localtime(time.time() + left))))
+            at = time.localtime(time.time() + left)
+            rows.append(("Done at about", time.strftime("%H:%M" if left < 72000 else "%A, %H:%M", at)))
+            if a.get("own") and a["own"] < 0.97 and left > 60:  # Something else follows this area.
+                rows.append(("Left for this area", f"about {span_text(left * a['own'])}"))
+        rows.append(("Time so far", span_text(max(0, worked))))
+        if a.get("engine"):
+            more.insert(0, ("Model", BACKENDS[a["engine"]].name))
+        more.insert(1 if a.get("engine") else 0, ("Device", self.engine.hardware.get("gpu") or "Processor"))
         if a.get("size"):
             w, h = a["size"]
             scale = a.get("scale") or 1
-            rows.append(("Working size", f"{w} × {h}" + (f", at {scale:.0%}" if scale < 1 else ", full resolution")))
+            seen = [max(64, round(n * scale / 8) * 8) for n in (w, h)]
+            more.append(("The model sees", f"{w} × {h}, full resolution" if scale >= 0.999 else
+                         f"{seen[0]} × {seen[1]}, {scale:.0%} of {w} × {h}"))
+        if a.get("window"):
+            more.append(("At a time", f"{a['window']} frames"))
+        if a.get("blending") is not None:
+            more.append(("Blending", self._each(a["blending"])))
+        if a.get("encoding") is not None:
+            more.append(("Encoding", self._each(a["encoding"])))
         if a.get("memory"):
             m = a["memory"]
-            rows.append(("Graphics memory", f"{size_text(m['own'])} here, {size_text(m['total'] - m['used'])} free of "
+            more.append(("Graphics memory", f"{size_text(m['own'])} here, {size_text(m['total'] - m['used'])} free of "
                                             f"{size_text(m['total'])}"))
+        if a.get("ram"):
+            more.append(("Memory", f"{size_text(a['ram'])} for the engine"))
+        if a.get("reused") and a["reused"][0]:
+            more.append(("Used again", f"{a['reused'][0]:,} of {a['reused'][1]:,} area frames were finished before"))
         if t.note:
-            rows.append(("Reused", t.note))
+            more.append(("Plan", t.note))
         states = {PAUSED: "Paused", STOPPING: "Stopping…"}
         return {"on": True, "stage": states.get(t.state, t.stage or "Preparing"), "overall": t.overall,
                 "left": "" if left is None else "almost done" if soon else f"{span_text(left)} left",
                 "title": t.title,
-                "rows": [{"name": n, "value": v} for n, v in rows], "paused": paused,
-                "stopping": t.state == STOPPING, "engine": a.get("engine", "")}
+                "rows": [{"name": n, "value": v} for n, v in rows],
+                "more": [{"name": n, "value": v} for n, v in more], "paused": paused,
+                "stopping": t.state == STOPPING, "engine": a.get("engine", ""), "behind": self._behind(left)}
+
+    @staticmethod
+    def _left(t: Task, worked: float) -> float | None:
+        """Seconds, from the speed of this job. Before that is known, from how long the like took before."""
+        if (left := t.pace.left(worked)) is not None:
+            return left
+        said = t.about.get("expected")
+        if said is None:
+            return None
+        since = t.__dict__.setdefault("_said", (said, worked))
+        if since[0] != said:
+            t.__dict__["_said"] = since = said, worked
+        return max(0.0, said - (worked - since[1]))
+
+    @staticmethod
+    def _each(seconds: float) -> str:
+        return f"{1000 * seconds:,.1f} ms for each frame"
+
+    def _behind(self, left: float | None) -> str:
+        """What comes after the running job."""
+        after = self.queue.ready()
+        if not after:
+            return ""
+        loads = [self.forecast.of(t.id) for t in after]
+        text = f"{len(after)} more job{'' if len(after) == 1 else 's'}"
+        known = [x.seconds for x in loads if x and x.seconds is not None]
+        if left is not None and len(known) == len(after) and left + sum(known) >= 60:
+            text += f", about {span_text(left + sum(known))} for all"
+        return text
+
+    def _overall(self) -> dict:
+        """The queue as a whole, while it works: how many jobs, and how much is left to make."""
+        q, now = self.queue, self.queue.running()
+        after, done = q.ready(), [t for t in q.round if t.state == DONE]
+        if now is None or len(after) + len(q.round) == 0:
+            return {"on": False, "text": "", "work": "", "share": 0.0}
+        n = len(q.round) + 1 + len(after)
+        loads = [self.forecast.of(t.id) for t in after]
+        rest = 0
+        if now.about.get("frames") and now.about.get("layer"):
+            rest = now.about["frames"][1] - now.about["frames"][0]
+        rest += sum(x.frames for x in loads if x)
+        ready = sum(x.ready for x in loads if x)
+        failed = sum(t.state == FAILED for t in q.round)
+        work = f"{rest:,} area frames to make" if rest else "Nothing left to repair, only files to write"
+        if None in loads:
+            work = "Working out how much is left…"
+        elif ready:
+            work += f", {ready:,} finished already"
+        return {"on": True, "text": f"Job {len(q.round) + 1} of {n}   ·   {len(done)} done" +
+                (f", {failed} failed" if failed else "") + f", {len(after)} to come", "work": work,
+                "share": (len(q.round) + now.overall) / n}
+
+    def _forecast(self) -> None:
+        asks = [Ask(t.id, (t.updated, self._ended), t.file, t.kind, tuple(t.ranges),
+                    None if t.areas is None else tuple(t.areas), t.force, t.clean, t.codec)
+                for t in self.queue.ready() if t.file]
+        self.forecast.want(asks, self.engine.hardware.get("devices", ("cpu",)) if self.engine else ("cpu",))
 
     @staticmethod
     def _speed(t: Task, frames: int, worked: float) -> str:
@@ -583,8 +814,10 @@ class Work(QObject):
 
     tasks = Property("QVariantList", _tasks, notify=queueChanged)
     waiting = Property(int, lambda s: len(s.queue.waiting()), notify=queueChanged)
+    counts = Property("QVariantMap", _counts, notify=queueChanged)
     held = Property(str, lambda s: s.queue.held, notify=queueChanged)
     progress = Property("QVariantMap", _progress, notify=progressed)
+    overall = Property("QVariantMap", _overall, notify=progressed)
     coverage = Property("QVariantMap", _about, notify=changed)
     numPreviews = Property(int, lambda s: len(s.previews), notify=changed)  # noqa: N815
     lengths = Property("QVariantList", lambda _s: list(LENGTHS), constant=True)

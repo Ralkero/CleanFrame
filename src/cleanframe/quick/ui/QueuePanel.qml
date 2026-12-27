@@ -7,7 +7,9 @@ FocusScope {
     id: q
     objectName: "queue panel"
     readonly property var p: studio.jobs.progress
+    readonly property var whole: studio.jobs.overall
     readonly property var tasks: studio.jobs.tasks
+    readonly property var n: studio.jobs.counts
     signal closed() // Closed while it had the keyboard.
     function open() { visible = true; appear.restart() }
     function close() { const had = activeFocus; visible = false; if (had) closed() }
@@ -40,14 +42,16 @@ FocusScope {
                 Words { text: Math.floor(q.p.overall * 100) + "%"; font.pixelSize: Theme.sizeTitle; font.weight: Font.DemiBold }
             }
             Meter { Layout.fillWidth: true; implicitHeight: 6; value: q.p.overall; tint: q.p.paused ? Theme.c.warn : Theme.c.busy }
-            GridLayout {
-                Layout.fillWidth: true; Layout.topMargin: 3
+            component Facts: GridLayout {
+                id: facts
+                property var rows
+                Layout.fillWidth: true
                 columns: 2; columnSpacing: 14; rowSpacing: 3
                 Repeater {
-                    model: q.p.rows.length * 2
+                    model: facts.rows.length * 2
                     Words {
                         required property int index
-                        readonly property var row: q.p.rows[Math.floor(index / 2)] || { name: "", value: "" }
+                        readonly property var row: facts.rows[Math.floor(index / 2)] || { name: "", value: "" }
                         text: index % 2 ? row.value : row.name
                         color: index % 2 ? Theme.c.text : Theme.c.text2
                         font.pixelSize: Theme.sizeSmall
@@ -56,11 +60,27 @@ FocusScope {
                     }
                 }
             }
+            Facts { rows: q.p.rows; Layout.topMargin: 3 }
+            Facts { rows: q.p.more; visible: studio.likes.queue_details }
             RowLayout {
                 spacing: 6; Layout.topMargin: 2
                 TextButton { text: q.p.paused ? "Continue" : "Pause"; glyph: q.p.paused ? "play" : "pause"; enabled: !q.p.stopping; onClicked: studio.jobs.act(q.p.paused ? "resume" : "pause", "") }
                 TextButton { text: "Stop"; glyph: "square"; tip: "Finished work is kept"; enabled: !q.p.stopping; onClicked: studio.jobs.act("cancel", "") }
+                Item { Layout.fillWidth: true }
+                TextButton { text: studio.likes.queue_details ? "Less" : "Details"; flat: true; glyph: studio.likes.queue_details ? "chevron-up" : "chevron-down"; onClicked: studio.likes.queue_details = !studio.likes.queue_details }
             }
+        }
+        ColumnLayout { // The queue as a whole
+            objectName: "queue overall"
+            visible: q.whole.on
+            Layout.fillWidth: true; Layout.margins: 14; Layout.topMargin: 0
+            spacing: 4
+            RowLayout {
+                Words { text: q.whole.text; Layout.fillWidth: true; font.weight: Font.Medium }
+                Words { text: q.p.behind.split(", ")[1] || ""; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2 }
+            }
+            Meter { Layout.fillWidth: true; implicitHeight: 3; value: q.whole.share; tint: Theme.c.accent }
+            Words { text: q.whole.work; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2; Layout.fillWidth: true }
         }
         RowLayout {
             visible: studio.jobs.held !== "" && !studio.jobs.held.startsWith("A dialog")
@@ -69,11 +89,24 @@ FocusScope {
             Words { text: studio.jobs.held; Layout.fillWidth: true; wrapMode: Text.Wrap }
             TextButton { text: "Start again"; onClicked: studio.jobs.act("release", "") }
         }
+        RowLayout {
+            objectName: "queue restored"
+            visible: q.n.restored > 0
+            Layout.fillWidth: true; Layout.margins: 14; Layout.topMargin: 2
+            spacing: 9
+            Icon { name: "history"; color: Theme.c.accent }
+            Words {
+                Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.2
+                text: (q.n.restored === 1 ? "One job is" : q.n.restored + " jobs are") + " left from the last time. Nothing starts until you say so." + (q.n.interrupted > 0 ? " What was finished is used again." : "")
+            }
+            TextButton { text: "Go on"; glyph: "play"; primary: true; onClicked: studio.jobs.act("resume all", "") }
+        }
         Rectangle { visible: list.count > 0; Layout.fillWidth: true; implicitHeight: 1; color: Theme.c.line }
         ListView {
             id: list
+            objectName: "queue list"
             Layout.fillWidth: true; Layout.fillHeight: true
-            Layout.preferredHeight: Math.min(contentHeight, 340)
+            Layout.preferredHeight: Math.min(contentHeight, 380)
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Bar {}
@@ -82,6 +115,9 @@ FocusScope {
                 id: t
                 required property var modelData
                 required property int index
+                readonly property var m: modelData
+                readonly property bool waits: m.state === "waiting"
+                readonly property string look: waits && m.hold ? m.hold : m.state
                 width: list.width; height: body.implicitHeight + 14
                 color: over.hovered ? Theme.c.raised : "transparent"
                 HoverHandler { id: over }
@@ -91,32 +127,58 @@ FocusScope {
                     spacing: 9
                     Icon {
                         Layout.alignment: Qt.AlignTop; Layout.topMargin: 2
-                        name: ({ waiting: "clock", done: "circle-check", failed: "circle-alert", stopped: "square" })[modelData.state]
-                        color: ({ waiting: Theme.c.text2, done: Theme.c.done, failed: Theme.c.error, stopped: Theme.c.warn })[modelData.state]
+                        name: ({ waiting: "clock", restored: "history", paused: "pause", trouble: "triangle-alert", done: "circle-check", failed: "circle-alert", stopped: "square", interrupted: "circle-pause" })[t.look]
+                        color: ({ waiting: Theme.c.text2, restored: Theme.c.accent, paused: Theme.c.warn, trouble: Theme.c.warn, done: Theme.c.done, failed: Theme.c.error, stopped: Theme.c.warn, interrupted: Theme.c.warn })[t.look]
                     }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 1
-                        Words { text: modelData.title; Layout.fillWidth: true; elide: Text.ElideMiddle; font.weight: Font.Medium }
+                        Words { text: m.title; Layout.fillWidth: true; elide: Text.ElideMiddle; font.weight: Font.Medium }
                         Words {
                             Layout.fillWidth: true; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2
-                            text: [modelData.video, modelData.areas, modelData.state === "waiting" ? modelData.engines : "", modelData.reused, modelData.took].filter(x => x).join("   ·   ")
+                            text: [({ restored: "From the last time", paused: "Paused", interrupted: "Interrupted", stopped: "Stopped" })[t.look], m.video, m.areas, t.waits ? (m.how || m.engines) : "", m.reused, m.took, m.over ? m.when : ""].filter(x => x).join("   ·   ")
                         }
-                        Words { visible: text !== ""; Layout.fillWidth: true; text: modelData.error || modelData.outdated; wrapMode: Text.Wrap; font.pixelSize: Theme.sizeSmall; color: modelData.error ? Theme.c.error : Theme.c.warn }
+                        Words { visible: text !== ""; Layout.fillWidth: true; text: m.trouble || m.error || m.outdated; wrapMode: Text.Wrap; font.pixelSize: Theme.sizeSmall; color: m.state === "failed" ? Theme.c.error : Theme.c.warn }
+                        Flow { // What helps, in words, when something needs a decision.
+                            visible: children.some(c => c.visible === true)
+                            Layout.fillWidth: true; Layout.topMargin: 3; spacing: 5
+                            component Help: TextButton { implicitHeight: 24; font.pixelSize: Theme.sizeSmall }
+                            Help { visible: m.fault === "missing"; text: "Find the video…"; onClicked: studio.jobs.act("locate", m.id) }
+                            Help { visible: m.fault === "changed"; text: "Compare it"; tip: "Reads the whole video. The job goes on if the content is the same."; onClicked: studio.jobs.act("locate", m.id) }
+                            Help { visible: m.fault === "target"; text: "Save elsewhere…"; onClicked: studio.jobs.act("redirect", m.id) }
+                            Help { visible: m.trouble !== ""; text: "Try again"; onClicked: studio.jobs.act("unhold", m.id) }
+                            Help { visible: m.again; text: m.state === "interrupted" ? "Go on" : "Try again"; tip: "What it finished is used again"; onClicked: studio.jobs.act("retry", m.id) }
+                            Help { visible: m.refreshable; text: "Use the areas as they are now"; onClicked: studio.jobs.act("refresh", m.id) }
+                        }
                     }
                     Row {
+                        Layout.alignment: Qt.AlignTop
                         opacity: over.hovered ? 1 : 0.45
                         component Small: IconButton { implicitWidth: 23; implicitHeight: 23; glyphSize: 14 }
-                        Small { visible: modelData.refreshable; glyph: "refresh-cw"; label: "Use the areas as they are now"; onClicked: studio.jobs.act("refresh", modelData.id) }
-                        Small { visible: modelData.state === "waiting"; enabled: index > 0; glyph: "arrow-up"; label: "Earlier"; onClicked: studio.jobs.act("up", modelData.id) }
-                        Small { visible: modelData.state === "waiting"; glyph: "arrow-down"; label: "Later"; onClicked: studio.jobs.act("down", modelData.id) }
-                        Small { visible: ["failed", "stopped"].includes(modelData.state); glyph: "rotate-cw"; label: "Try again. What it finished is reused."; onClicked: studio.jobs.act("retry", modelData.id) }
-                        Small { visible: modelData.state === "done" && modelData.mine && modelData.kind !== "export"; glyph: "arrow-right"; label: "Go there"; onClicked: studio.jobs.act("go", modelData.id) }
-                        Small { visible: modelData.state === "done" && modelData.kind === "export"; glyph: "folder-open"; label: "Show in folder"; onClicked: studio.jobs.act("reveal", modelData.id) }
-                        Small { glyph: "x"; label: "Take off the list"; onClicked: studio.jobs.act("remove", modelData.id) }
+                        Small { visible: t.waits; enabled: index > 0; glyph: "arrow-up"; label: "Earlier"; onClicked: studio.jobs.act("up", m.id) }
+                        Small { visible: t.waits; glyph: "arrow-down"; label: "Later"; onClicked: studio.jobs.act("down", m.id) }
+                        Small { visible: m.state === "done" && m.mine && m.kind !== "export"; glyph: "arrow-right"; label: "Go there"; onClicked: studio.jobs.act("go", m.id) }
+                        Small { visible: m.state === "done" && m.kind === "export"; glyph: "folder-open"; label: "Show in folder"; onClicked: studio.jobs.act("reveal", m.id) }
+                        Small { glyph: "ellipsis-vertical"; label: "More for this job"; objectName: "job more " + index; onClicked: { rowMenu.m = m; rowMenu.popup(this, width - rowMenu.width, height + 2) } }
+                        Small { glyph: "x"; label: "Take off the list"; onClicked: studio.jobs.act("remove", m.id) }
                     }
                 }
             }
         }
-        Words { visible: !q.p.on && list.count === 0; Layout.fillWidth: true; Layout.margins: 14; Layout.topMargin: 2; text: "Nothing is running. Previews and exports wait here for their turn, so you can add several and go on working."; wrapMode: Text.Wrap; color: Theme.c.text2; lineHeight: 1.2 }
+        Words { visible: !q.p.on && list.count === 0; Layout.fillWidth: true; Layout.margins: 14; Layout.topMargin: 2; text: "Nothing is running. Previews and exports wait here for their turn, so you can add several and go on working. What waits is still here after closing CleanFrame."; wrapMode: Text.Wrap; color: Theme.c.text2; lineHeight: 1.2 }
+    }
+    Choices {
+        id: rowMenu
+        property var m: ({})
+        readonly property bool waits: m.state === "waiting"
+        Choice { visible: rowMenu.waits && !rowMenu.m.hold; text: "Pause this job"; glyph: "pause"; onTriggered: studio.jobs.act("hold", rowMenu.m.id) }
+        Choice { visible: rowMenu.waits && !!rowMenu.m.hold; text: "Let it start"; glyph: "play"; onTriggered: studio.jobs.act("unhold", rowMenu.m.id) }
+        Choice { visible: !!rowMenu.m.again; text: rowMenu.m.state === "interrupted" ? "Go on" : "Try again"; glyph: "rotate-cw"; onTriggered: studio.jobs.act("retry", rowMenu.m.id) }
+        Choice { visible: !!rowMenu.m.mine && (rowMenu.waits || !!rowMenu.m.again); enabled: !!rowMenu.m.refreshable; text: "Use the areas as they are now"; glyph: "refresh-cw"; onTriggered: studio.jobs.act("refresh", rowMenu.m.id) }
+        Choice { visible: !!rowMenu.m.mine; text: "Add another one with the present areas"; glyph: "list-plus"; onTriggered: studio.jobs.act("renew", rowMenu.m.id) }
+        Choice { visible: !!rowMenu.m.openable; text: "Open its project"; glyph: "folder-open"; onTriggered: studio.jobs.act("open", rowMenu.m.id) }
+        Choice { visible: rowMenu.m.kind === "export" && rowMenu.m.state !== "done"; text: "Save elsewhere…"; glyph: "folder-output"; onTriggered: studio.jobs.act("redirect", rowMenu.m.id) }
+        Choice { visible: rowMenu.m.kind === "export" && rowMenu.m.state === "done"; text: "Show in folder"; glyph: "folder-open"; onTriggered: studio.jobs.act("reveal", rowMenu.m.id) }
+        Gap {}
+        Choice { text: rowMenu.waits ? "Cancel this job" : "Take off the list"; glyph: "x"; onTriggered: studio.jobs.act("remove", rowMenu.m.id) }
     }
 }

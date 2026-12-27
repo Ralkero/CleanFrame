@@ -148,6 +148,16 @@ def sessions_dir() -> Path:
     return _sub("sessions")
 
 
+def queue_dir() -> Path:
+    """The jobs of the queue, with their copies of projects."""
+    return _sub("queue")
+
+
+def speeds_file() -> Path:
+    """How fast this computer was, for estimates."""
+    return home() / "speeds.json"
+
+
 def old_cache_dir() -> Path:
     """Results of version 0.1. Only read to report its size, and only deleted when the user asks."""
     return Path(os.environ.get("CLEANFRAME_CACHE") or home() / "cache")

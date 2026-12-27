@@ -32,6 +32,13 @@ from .hardware import describe, prepare_gpu_environment
 log = logging.getLogger("cleanframe.worker")
 
 
+def own_memory() -> int:
+    """Bytes of ordinary memory that this process uses."""
+    import psutil
+
+    return psutil.Process().memory_info().rss
+
+
 def gpu_memory() -> dict | None:
     """In bytes, or None without a graphics card in use. ``own`` is what this process holds."""
     torch = sys.modules.get("torch")
@@ -107,7 +114,10 @@ class Worker:
 
         def report(stage: str, fraction: float) -> None:
             nonlocal told
-            self.running.wait()
+            if not self.running.is_set():
+                began = time.monotonic()
+                self.running.wait()
+                report.rested += time.monotonic() - began
             if job in self.cancelled:
                 raise Cancelled
             now = time.monotonic()
@@ -115,10 +125,10 @@ class Worker:
                 self._last, told = now, about.get("area")
                 if now - self._measured > 1:
                     self._measured = now
-                    about["memory"] = gpu_memory()
+                    about["memory"], about["ram"] = gpu_memory(), own_memory()
                 self.send({"id": job, "event": "progress", "stage": stage, "fraction": round(fraction, 4), **about})
 
-        report.status = about.update
+        report.status, report.rested = about.update, 0.0
         report.event = lambda **data: self.send({"id": job, "event": "event", **data})
         return report
 
@@ -208,7 +218,8 @@ class Worker:
                        force=message.get("force", False), quick=message.get("quick", False))
         log.info("Reconstruct %s: %s", message["ranges"], {k: v for k, v in asdict(done).items() if k != "log"})
         engine = self.engines.loaded()
-        return {"summary": asdict(done), "device": self.engines.get(engine).device if engine else ""}
+        return {"summary": asdict(done), "recipes": sorted(job.found.recipes()),
+                "device": self.engines.get(engine).device if engine else ""}
 
     def do_export(self, message: dict, report) -> dict:
         from .pipeline.composite import Compositor
@@ -220,6 +231,10 @@ class Worker:
         start, stop = message.get("range") or (0, project.document.n_frames)
         n = stop - start
         report.course = course = Course(report, export=n, check=n)
+        info, index = self._open(project.source)
+        pixels, how = info.width * info.height, f"{project.export.encoder or info.codec} {project.export.quality}"
+        course.expect_like("export", f"export {how}", pixels, n)
+        course.expect_like("check", f"check {info.codec}", pixels, n)
         project, info, index, job = self._job(message, report, project)
         compositor, extra = None, {}
         if message.get("clean", True):
@@ -229,13 +244,25 @@ class Worker:
                 log.info("Export needed %s", {k: v for k, v in asdict(done).items() if k != "log"})
             compositor = Compositor(job.found.pieces, strict=True)
 
+        clock = lambda: time.monotonic() - report.rested  # noqa: E731
+        marks = [clock(), 0.0]  # When writing and checking began.
+
         def tell(stage: str, fraction: float) -> None:
             part = "check" if stage.startswith("Checking") else "export"
+            if part == "check" and not marks[1]:
+                marks[1] = clock()
+                report.status(blending=None, encoding=None)
             course(part, stage, fraction, frames=[round(fraction * n), n] if part == "export" else None, area="",
-                   layer="", at=None)
+                   layer="", at=None, own=None)
 
-        return {**extra, **asdict(export(info, index, compositor, Path(message["target"]), project.export, tell,
-                                       (start, stop), replace=message.get("replace", True)))}
+        tell.status = report.status
+        done = export(info, index, compositor, Path(message["target"]), project.export, tell,
+                      (start, stop), replace=message.get("replace", True),
+                      began=lambda path: report.event(partial=str(path)))
+        if n >= 100 and done.encoder != "copy":
+            course.speeds.learn(f"export {how}", pixels, (marks[1] - marks[0]) / n)
+            course.speeds.learn(f"check {info.codec}", pixels, (clock() - marks[1]) / n)
+        return {**extra, **asdict(done)}
 
     def do_clear(self, message: dict, report) -> dict:
         """Delete results the user chose. With ``dry`` only say how much would be freed.

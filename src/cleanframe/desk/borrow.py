@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 
 from ..errors import CleanFrameError
-from ..masks import MaskDocument, StaticMask
+from ..masks import AreaSettings, MaskDocument, StaticMask
 from ..project import Project
 
 TITLE = "Use areas from another project"
@@ -25,6 +25,23 @@ def _fit(bits: np.ndarray, size: tuple[int, int], everything: bool) -> np.ndarra
     share = cv2.resize((bits > 127).astype(np.float32), size,
                        interpolation=cv2.INTER_AREA if smaller else cv2.INTER_NEAREST)
     return np.where(share > (1e-4 if everything else 0.5), 255, 0).astype(np.uint8)
+
+
+def scaled(settings: AreaSettings, by: float) -> AreaSettings:
+    """Expansion and soft edge are in pixels, so they follow the size of the picture."""
+    def px(n: int) -> int:
+        return round(n * by) or (n > 0) - (n < 0)
+
+    return replace(settings, expand=px(settings.expand), feather=px(settings.feather))
+
+
+def moved(bits: np.ndarray, by: tuple[int, int]) -> np.ndarray:
+    """``bits`` further right and down. What leaves the picture is gone."""
+    (dx, dy), (h, w), out = by, bits.shape, np.zeros_like(bits)
+    if abs(dx) < w and abs(dy) < h:
+        out[max(0, dy) : h + min(0, dy), max(0, dx) : w + min(0, dx)] = \
+            bits[max(0, -dy) : h - max(0, dy), max(0, -dx) : w - max(0, dx)]
+    return out
 
 
 def _free(name: str, used: set[str]) -> str:
@@ -62,7 +79,7 @@ def take_areas(document: MaskDocument, path: str | Path) -> str:
         timed = timed or (x.start, x.stop) != (0, other.document.n_frames)
         name = _free(x.name, used)
         used.add(name)
-        settings = other.settings_of(x)
+        settings = scaled(other.settings_of(x), size[1] / h)
         new.append(StaticMask(name=name, start=start, stop=stop, enabled=x.enabled, id=uuid.uuid4().hex[:12],
                               settings=None if settings == document.defaults else replace(settings),
                               bitmap=_fit(x.bitmap, size, True),

@@ -26,6 +26,8 @@ from ..desk.session import Session, recoverable
 from ..desk.words import clock
 from ..media import FrameIndex, MediaInfo, planar_format
 from ..project import ExportSettings, ProcessSettings, Project
+from .attention import Attention
+from .batch import Batch
 from .commands import Commands
 from .dialogs import Dialogs
 from .editor import Editor
@@ -68,6 +70,7 @@ class Studio(QObject):
     closing = Signal()
     # Things that only QML can show.
     markerWanted = Signal(str)  # noqa: N815
+    batchWanted = Signal()
     renameWanted = Signal(int)  # noqa: N815
     queueWanted = Signal()  # noqa: N815
     timeWanted = Signal()  # noqa: N815
@@ -120,6 +123,8 @@ class Studio(QObject):
         self.tools = Tools(self)
         self.line = Timeline(self)
         self.dialogs = Dialogs(self)
+        self.batch_ = Batch(self)
+        self.attention = Attention(self)
         self.commands = Commands(self)
 
         self._keep = QTimer(self, singleShot=True, interval=700, timeout=self.work.check)  # The recovery copy.
@@ -178,10 +183,11 @@ class Studio(QObject):
         if self._closed:
             return True
         q = self.work.queue
-        if q.running() or q.waiting():
+        if q.running():
             more = f" {len(q.waiting())} more wait in the queue." if q.waiting() else ""
             if not self.dialogs.ask("Stop and close?", f"CleanFrame is still working.{more}", "Stop and close",
-                                    "Keep working", detail="Finished work is kept, so it can continue later."):
+                                    "Keep working", detail="Finished work and the queue are kept, so you can go on "
+                                    "the next time. Nothing starts by itself then."):
                 self.restart = None
                 return False
         if not self.may_discard():
@@ -198,7 +204,9 @@ class Studio(QObject):
         self.closing.emit()
         for timer in (self._keep, self._guiding, self.line._film, self.edit._count, self.commands._soon):
             timer.stop()
-        self.work.queue.held = "Closing."
+        self.attention.close()
+        self.work.queue.close()
+        self.batch_.close()
         self.work.close()
         self.hearing.close()
         self.player.close()
@@ -262,19 +270,20 @@ class Studio(QObject):
         self._extra = project.extra if project else {}
         self.loop = project.loop if project else None
         self.part = project.export_range if project else None
-        if project and not got.recovered:
+        if project and not got.recovered and not got.queued:
             self.project_id = opening.tell_copies_apart(self.project_id, path)
         self.session = Session(self.project_id, got.info.path, self.project_path)
         self.limits = {k: getattr(project.process if project else ProcessSettings(), k) for k in self.limits}
         document = project.document if project else opening.new_document(
             got.info, got.index, opening.default_backend(self.store.value("backend", "")))
         document.markers = tuple(project.markers) if project else ()
-        self._dirty, self.shown, self.encoders = got.recovered, None, None
+        self._dirty, self.shown, self.encoders = got.recovered or got.queued, None, None
         self._notices = []
         self.noticesChanged.emit()
         self.player.set_compositor(None)
         self.view.open(got.info)
         self.work.open(project)
+        self.batch_.forget()
         self.edit.open(document)
         self.tools.stop()
         self.tools.setProperty("size", max(4, got.info.height // 24))
@@ -284,11 +293,12 @@ class Studio(QObject):
         self.hearing.open(got.info, got.index)
         self.player.open(got.info, got.index)
         self.opened.emit()
-        self._restore(self.recent.view_of(str(self.project_path or path)))
+        file = str(self.project_path or (got.info.path if got.queued else path))
+        self._restore(self.recent.view_of(file))
         self.work.check()
         self.work.queue.compare(self.project_id, document)
         if not got.recovered:
-            self.recent.note(str(self.project_path or path), got.info.path)
+            self.recent.note(file, got.info.path)
         for note in opening.notes(got.info):
             self.say(note, stay=True)
         if got.recovered:
@@ -310,6 +320,7 @@ class Studio(QObject):
         self.hearing.open(None, None)
         self.view.open(None)
         self.work.open(None)
+        self.batch_.forget()
         self.edit.open(None)
         self.play.open()
         self.line.open()
@@ -786,6 +797,7 @@ class Studio(QObject):
     time = Property(QObject, lambda s: s.play, constant=True)
     sound = Property(QObject, lambda s: s.hearing, constant=True)
     strip = Property(QObject, lambda s: s.line, constant=True)
+    batch = Property(QObject, lambda s: s.batch_, constant=True)
     jobs = Property(QObject, lambda s: s.work, constant=True)
     cmd = Property(QObject, lambda s: s.commands, constant=True)
     files = Property(QObject, lambda s: s.recent, constant=True)

@@ -21,6 +21,7 @@ Rectangle {
                 Gap {}
                 CmdChoice { command: "save as" }
                 CmdChoice { command: "areas.load" }
+                CmdChoice { command: "batch" }
                 CmdChoice { command: "recover" }
                 CmdChoice { command: "close file" }
                 Gap {}
