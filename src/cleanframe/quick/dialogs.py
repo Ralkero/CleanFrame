@@ -168,7 +168,8 @@ class Dialogs:
         self.s.say(told, action="undo", button="Undo", kind="done")
 
     # -- export
-    def export(self) -> None:
+    def export(self, span: tuple[int, int] | None = None) -> None:
+        """``span``: the range that is chosen at first, if not the project's."""
         s = self.s
         painted = bool(s.edit.document.used_layers())
         if not painted and not s.info.subtitles:
@@ -176,10 +177,10 @@ class Dialogs:
                          action="tool.brush", button="Take the brush")
         if s.encoders is None:
             s.say("Checking which formats this computer can write…")
-            return s.look_for_encoders(self.export)
-        self._export(painted)
+            return s.look_for_encoders(lambda: self.export(span))
+        self._export(painted, span)
 
-    def _export(self, painted: bool) -> None:
+    def _export(self, painted: bool, span: tuple[int, int] | None) -> None:
         from ..ui.dialogs import ExportDialog, Options
 
         s = self.s
@@ -192,9 +193,11 @@ class Dialogs:
                  ("Between the markers around the playhead", between, "" if between else "none")]
         if s.part:
             spans.insert(0, ("Export range", s.part, ""))
+        if span and all(span != known for _, known, _ in spans):
+            spans.insert(0, ("This section", span, ""))
         folders = [f for f in s.prefs.get("export_folders") if Path(f).is_dir()]
         dialog = ExportDialog(None, s.info, s.index, s.encoders, painted, s.store.value("export_folder", ""), Options(
-            spans, s.part, s.play.position, self._unfinished, s.prefs.get("export_name"),
+            spans, span or s.part, s.play.position, self._unfinished, s.prefs.get("export_name"),
             s.project_path.stem if s.project_path else "", s.prefs.get("export_last"), folders, work.targets()))
         with self.quiet():
             if not self.run(dialog):

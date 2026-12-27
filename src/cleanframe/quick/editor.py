@@ -199,10 +199,10 @@ class Editor(QObject):
             self.s.line.canvas_changed.emit()
 
     @Slot(str)
-    def act(self, what: str) -> None:
+    def act(self, what: str, at: int | None = None) -> None:
         """``add``, ``duplicate``, ``delete``, ``clear``, ``clear shield``, ``split``, ``start``, ``stop`` or
-        ``whole``."""
-        doc, here = self.document, self.s.play.position
+        ``whole``. ``at``: the frame it is about, if not the playhead's."""
+        doc, here = self.document, self.s.play.position if at is None else at
         if doc is None or (what not in ("add", "duplicate") and self.locked()):
             return
         layer = doc.layer
@@ -226,7 +226,7 @@ class Editor(QObject):
             case "split":
                 later = doc.split_layer(here)
                 if later is None:
-                    return self.s.say("Move the playhead inside this area's time range to split it there.")
+                    return self.s.say("An area can only be split inside its own time.")
                 self.s.say(f"Split at frame {here + 1}. Finished results of both parts are kept.", action="undo",
                            button="Undo")
             case "start":

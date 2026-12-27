@@ -29,6 +29,7 @@ from ..project import ExportSettings, ProcessSettings, Project
 from .attention import Attention
 from .batch import Batch
 from .commands import Commands
+from .cuts import Cuts
 from .dialogs import Dialogs
 from .editor import Editor
 from .film import Film, Reading
@@ -37,6 +38,7 @@ from .playback import Playback
 from .player import Player, Shown
 from .prefs import DEFAULTS, Prefs
 from .recent import Recent
+from .spot import Spot
 from .theme import ICONS, TOKENS
 from .timeline import Timeline
 from .tools import OUTLINES, ROUND, TOOLS, Tools
@@ -121,7 +123,10 @@ class Studio(QObject):
         self.work = Work(self, self.engine, Path(self._temp.name))
         self.edit = Editor(self)
         self.tools = Tools(self)
+        self.cuts = Cuts(self)
         self.line = Timeline(self)
+        self.cuts.made.connect(self.line.canvas_changed)
+        self.spot_ = Spot(self)
         self.dialogs = Dialogs(self)
         self.batch_ = Batch(self)
         self.attention = Attention(self)
@@ -212,6 +217,7 @@ class Studio(QObject):
         self.player.close()
         self.film.close()
         self.waves.close()
+        self.cuts.close()
         if self.engine:
             self.engine.close()
         for thread in (self._update_check, self._loader, self._reading):
@@ -291,6 +297,7 @@ class Studio(QObject):
         self.line.open()
         self.film.open(got.info, got.index)
         self.hearing.open(got.info, got.index)
+        self.cuts.open(got.info, got.index)
         self.player.open(got.info, got.index)
         self.opened.emit()
         file = str(self.project_path or (got.info.path if got.queued else path))
@@ -318,6 +325,7 @@ class Studio(QObject):
         self.player.unload()
         self.film.open(None, None)
         self.hearing.open(None, None)
+        self.cuts.open(None, None)
         self.view.open(None)
         self.work.open(None)
         self.batch_.forget()
@@ -445,6 +453,7 @@ class Studio(QObject):
     def _play_state(self) -> None:
         self.film.calm = self.play.playing
         self.waves.rest(self.play.playing)
+        self.cuts.rest(self.play.playing)
         if not self.play.playing:
             self.line._film.start()
         self.edit.maskChanged.emit()
@@ -461,6 +470,8 @@ class Studio(QObject):
             self.line.canvas_changed.emit()
         elif name.startswith("wave"):
             self.waves.switch(self.prefs.get("wave"))
+            self.line.changed.emit()
+        elif name in ("scenes", "overview"):
             self.line.changed.emit()
         elif name in ("centered", "follow"):
             self.line.follow()
@@ -797,6 +808,8 @@ class Studio(QObject):
     time = Property(QObject, lambda s: s.play, constant=True)
     sound = Property(QObject, lambda s: s.hearing, constant=True)
     strip = Property(QObject, lambda s: s.line, constant=True)
+    scenes = Property(QObject, lambda s: s.cuts, constant=True)
+    spot = Property(QObject, lambda s: s.spot_, constant=True)
     batch = Property(QObject, lambda s: s.batch_, constant=True)
     jobs = Property(QObject, lambda s: s.work, constant=True)
     cmd = Property(QObject, lambda s: s.commands, constant=True)

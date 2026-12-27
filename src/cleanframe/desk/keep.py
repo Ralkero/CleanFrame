@@ -21,7 +21,7 @@ from pathlib import Path
 
 import psutil
 
-from ..pipeline.store import _replace, read_json
+from ..pipeline.store import read_json, replace_file
 from .session import _running
 
 log = logging.getLogger(__name__)
@@ -78,7 +78,7 @@ class Keep:
                 os.fsync(f.fileno())
             if self.file.exists():
                 shutil.copyfile(self.file, self.file.with_suffix(".bak"))
-            _replace(partial, self.file)
+            replace_file(partial, self.file)
         except OSError as exc:
             log.warning("The queue could not be saved", exc_info=True)
             self.failed = exc.strerror or str(exc)
@@ -133,7 +133,7 @@ class Keep:
 
     def _set_aside(self, file: Path) -> None:
         try:
-            _replace(file, file.with_name(f"{file.name.split('.json')[0]}.damaged-{int(time.time())}.txt"))
+            replace_file(file, file.with_name(f"{file.name.split('.json')[0]}.damaged-{int(time.time())}.txt"))
         except OSError:
             log.warning("A damaged queue could not be set aside", exc_info=True)
 

@@ -61,12 +61,14 @@ FocusScope {
                 }
             }
             Facts { rows: q.p.rows; Layout.topMargin: 3 }
+            Words { visible: q.p.order !== ""; text: q.p.order; Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: Theme.sizeSmall; color: Theme.c.text3; lineHeight: 1.15 }
             Facts { rows: q.p.more; visible: studio.likes.queue_details }
             RowLayout {
                 spacing: 6; Layout.topMargin: 2
                 TextButton { text: q.p.paused ? "Continue" : "Pause"; glyph: q.p.paused ? "play" : "pause"; enabled: !q.p.stopping; onClicked: studio.jobs.act(q.p.paused ? "resume" : "pause", "") }
                 TextButton { text: "Stop"; glyph: "square"; tip: "Finished work is kept"; enabled: !q.p.stopping; onClicked: studio.jobs.act("cancel", "") }
                 Item { Layout.fillWidth: true }
+                IconButton { visible: studio.strip.renderAt >= 0; glyph: "crosshair"; on: studio.likes.follow_render; label: "Follow the render: show the frame that is being made"; onClicked: studio.cmd.run("follow.render") }
                 TextButton { text: studio.likes.queue_details ? "Less" : "Details"; flat: true; glyph: studio.likes.queue_details ? "chevron-up" : "chevron-down"; onClicked: studio.likes.queue_details = !studio.likes.queue_details }
             }
         }

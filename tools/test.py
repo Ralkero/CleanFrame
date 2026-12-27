@@ -25,7 +25,7 @@ WITH_CARD = ("test_stopping_keeps_what_is_finished_and_the_next_job_runs", "test
 
 def main() -> int:
     args = sys.argv[1:]
-    parts = min(10, max(2, (os.cpu_count() or 4) // 3))
+    parts = min(14, max(2, (os.cpu_count() or 4) * 2 // 5))
     if args[:1] == ["-n"]:
         parts, args = int(args[1]), args[2:]
     env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONUTF8": "1"}
@@ -59,7 +59,7 @@ def main() -> int:
         out = (folder / f"{n}.txt").open("w", encoding="utf-8")
         names = folder / f"{n}.args"
         names.write_text("\n".join(group), "utf-8")
-        command = [*pytest, "--basetemp", str(folder / f"t{n}"), "-rs", "--durations=0", "--durations-min=0.1",
+        command = [*pytest, "--basetemp", str(folder / f"t{n}"), "-rsfE", "--durations=0", "--durations-min=0.1",
                    f"@{names}"]
         running.append((group, out, subprocess.Popen(command, cwd=ROOT, stdout=out,
                                                      env=env if group is gpu or group is card else hidden,
@@ -82,7 +82,10 @@ def main() -> int:
                 took[t] = took.get(t, 0.0) + float(s)
         if code or done != len(group):
             bad += 1
-            print(f"--- a part with {len(group)} tests: exit {code}, {counts or 'no summary'}\n{text[-6000:]}")
+            print(f"--- a part with {len(group)} tests: exit {code}, {counts or 'no summary'}")
+            brief = re.sub(r"^=+ (?:warnings summary|slowest durations) =+$.*?(?==+ [a-z]+)", "", text,
+                           flags=re.M | re.S)
+            print(brief[-8000:])
         for line in re.findall(r"^SKIPPED.*", text, re.M):
             print(line)
     TIMES.parent.mkdir(exist_ok=True)

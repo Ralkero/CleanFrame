@@ -67,7 +67,7 @@ class Entry:
     size: int
 
 
-def _replace(source: Path, target: Path) -> None:
+def replace_file(source: Path, target: Path) -> None:
     """Rename, waiting out a virus scanner or a reader that has the target open for a moment."""
     for attempt in range(20):
         try:
@@ -83,7 +83,7 @@ def write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_name(f"{path.name}.{os.getpid()}.part")
     partial.write_text(json.dumps(data, indent=1), "utf-8")
-    _replace(partial, path)
+    replace_file(partial, path)
 
 
 def read_json(path: Path) -> dict | None:
@@ -154,7 +154,7 @@ class RunStore:
                     f.write(b)
                 f.flush()
                 os.fsync(f.fileno())
-            _replace(partial, self.folder / name)
+            replace_file(partial, self.folder / name)
         except OSError as exc:
             with contextlib.suppress(OSError):
                 partial.unlink()
@@ -224,7 +224,7 @@ class RunStore:
 def set_aside(path: Path) -> None:
     """Take a damaged file out of use. It is kept with the temporary files in case someone wants to look at it."""
     try:
-        _replace(path, path.with_suffix(".damaged"))
+        replace_file(path, path.with_suffix(".damaged"))
         log.warning("Set aside a damaged result: %s", path)
     except FileNotFoundError:
         pass

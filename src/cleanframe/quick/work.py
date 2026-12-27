@@ -83,6 +83,9 @@ class Work(QObject):
         self._clock = QTimer(self, interval=1000)
         self._clock.timeout.connect(self.progressed)
         self._shown = None  # What the timeline says about the render.
+        self._leading = False  # While the playhead is moved to where the render is.
+        self._led = 0.0  # When it was moved last.
+        self._step: tuple = ()  # The job, the area that is being made, since when, and the last frame of it.
         self.progressed.connect(self._moved)
         self.results.found.connect(self._found)
         self.results.damaged.connect(self._damaged)
@@ -221,9 +224,44 @@ class Work(QObject):
         if line is None:
             return
         line.renderChanged.emit()
+        self._lead()
+        self._steps()
         if (now := self.render()) != self._shown:
             self._shown = now
             line.canvas_changed.emit()
+
+    def _lead(self) -> None:
+        """Move the playhead to where the render is, if the user wants to watch."""
+        s, at, now = self.s, self.render_at(), time.monotonic()
+        if at < 0 or not s.prefs.get("follow_render") or s.play.playing or s.edit.stroking or s.line.drag or \
+                now - self._led < 1 or at == s.play.position:
+            return
+        self._led, self._leading = now, True
+        try:
+            s.play.seek(at)
+        finally:
+            self._leading = False
+
+    def stop_following(self) -> None:
+        """Whoever goes elsewhere is not pulled back."""
+        if not self._leading and self.s.prefs.get("follow_render") and self.render_at() >= 0:
+            self.s.prefs.set("follow_render", False)
+            self.s.say("The playhead does not follow the render any more.", action="follow.render", button="Follow")
+
+    def _steps(self) -> None:
+        """Say when the next area begins, because the place of the render goes back to its start then."""
+        t = next(iter(self._mine(RUNNING)), None)
+        about = t.about if t else {}
+        if not about.get("step"):
+            return
+        now, was = time.monotonic(), self._step
+        if was and was[0] == t.id and was[1] != about["area"]:
+            if now - was[2] > 15:  # Short ones would only flicker.
+                back = f" It begins at {clock(self.s.index.time(about['at']))}." if about["at"] < was[3] else ""
+                self.s.say(f"{was[1]} is complete. Starting {about['area']}.{back}", kind="done")
+            was = ()
+        since = was[2] if was and was[0] == t.id else now
+        self._step = t.id, about["area"], since, about["at"]
 
     def misfit(self) -> str:
         """Said while something is rendered that an edit has made useless, long before it is done."""
@@ -276,9 +314,11 @@ class Work(QObject):
         return [layer] if layer.enabled and not layer.is_empty() else []
 
     @Slot(str, bool, bool)
-    def start(self, what: str, one: bool = False, force: bool = False) -> None:
+    def start(self, what: str, one: bool = False, force: bool = False,
+              span: tuple[int, int] | None = None) -> None:
         """``clip`` around the playhead, ``frame``, ``loop`` range, ``part`` that is exported, ``area`` for its whole
-        time, ``previews`` that exist already, or ``rest`` of the video. ``one`` means only the selected area."""
+        time, ``previews`` that exist already, ``rest`` of the video, or the ``span``. ``one`` means
+        only the selected area."""
         layers = self._layers(one) if self.s.info else []
         if not layers or not self.ready_for(layers):
             return
@@ -290,6 +330,8 @@ class Work(QObject):
             if not self.s.loop:
                 return self.s.say("Drag with Shift in the ruler to choose a range first.")
             ranges = [self.s.loop]
+        elif what == "span":
+            ranges = [span]
         elif what == "part":
             ranges = [self.s.part or (0, len(index))]
         elif what == "area":
@@ -447,6 +489,7 @@ class Work(QObject):
     def _finished(self, task: Task) -> None:
         self.s.batch_.queue_changed(task)
         self._ended += 1
+        self.s.cuts.look_again()
         self.results.bad.clear()  # The job repaired damaged files, and a repaired one can have the same name.
         mine = task.project_id == self.s.project_id and self.s.info is not None
         if mine:
@@ -664,13 +707,15 @@ class Work(QObject):
         t = self.queue.running()
         if t is None:
             return {"on": False, "stage": "", "overall": 0.0, "left": "", "rows": [], "more": [], "title": "",
-                    "paused": False, "stopping": False, "engine": "", "behind": ""}
+                    "paused": False, "stopping": False, "engine": "",
+                    "behind": "", "order": ""}
         a, now, paused = t.about, time.monotonic(), t.state == PAUSED
         worked = t.worked(now) - ((now - self.queue._paused_at) if paused else 0)
         left = None if paused else self._left(t, worked)
         rows, more = [("Stage", t.stage)], []
         if a.get("area"):
-            rows.append(("Area", a["area"]))
+            k, n = a.get("step") or (1, 1)
+            rows.append(("Area", a["area"] + (f"   ·   {k} of {n} to make" if n > 1 else "")))
         speed = ""
         if a.get("frames"):
             done, total = a["frames"]
@@ -719,7 +764,18 @@ class Work(QObject):
                 "title": t.title,
                 "rows": [{"name": n, "value": v} for n, v in rows],
                 "more": [{"name": n, "value": v} for n, v in more], "paused": paused,
-                "stopping": t.state == STOPPING, "engine": a.get("engine", ""), "behind": self._behind(left)}
+                "order": self._order(a), "stopping": t.state == STOPPING, "engine": a.get("engine", ""),
+                "behind": self._behind(left)}
+
+    @staticmethod
+    def _order(a: dict) -> str:
+        """Why the place of the render goes back."""
+        k, n = a.get("step") or (1, 1)
+        if n < 2:
+            return ""
+        return ("One after the other: each goes through its time from the beginning, so the marker of the render goes "
+                f"back {'once more' if n - k == 1 else f'{n - k} more times'}." if k < n else
+                "This is the last one. The others are finished.")
 
     @staticmethod
     def _left(t: Task, worked: float) -> float | None:

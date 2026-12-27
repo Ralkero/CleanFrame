@@ -21,6 +21,7 @@ from cleanframe.pipeline.composite import Compositor
 from cleanframe.pipeline.export import export
 from cleanframe.pipeline.reconstruct import Engines
 from cleanframe.pipeline.resolve import Resolution, runs_of
+from cleanframe.pipeline.scenes import walk
 from cleanframe.pipeline.shape import ShapeCache
 from cleanframe.pipeline.store import DiskFull, Library, clear_temporary, move_library
 from cleanframe.project import ExportSettings, ProcessSettings, Project
@@ -359,6 +360,19 @@ def test_11_incremental_results_equal_one_uninterrupted_run(setup, tmp_path, mon
     assert all(np.array_equal(whole.pixels(i), incremental[i]) for i in range(FRAMES))
     steps = [np.abs(incremental[i].astype(int) - incremental[i - 1]).mean() for i in range(1, FRAMES) if i != 110]
     assert max(steps) < 12, "a jump between neighbouring frames"
+
+
+def test_11b_looking_for_all_scene_cuts_later_changes_nothing(setup):
+    setup.area(TOP, first=True)
+    setup.run((0, 20))
+    before = setup.ready("Area 1")
+    scenes = setup.found().scenes
+    assert not scenes.unknown(0, 20) and scenes.unknown(0, FRAMES)
+    with FrameReader(setup.info, setup.index) as reader:
+        for a, b in scenes.unknown(0, FRAMES):
+            scenes.record(a, np.array([score for _, score in walk(reader, a, b)], np.float32))
+    assert setup.found().scenes.cuts() == [110] and setup.ready("Area 1") == before
+    assert not setup.run((0, 20))[1]
 
 
 def test_12_export_reuses_previews_and_a_second_format_needs_nothing(setup, tmp_path):

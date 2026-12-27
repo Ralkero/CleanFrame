@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from bisect import bisect_left
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -187,6 +188,7 @@ class Timeline(QObject):
         self.collapsed = False
         self._film = QTimer(self, singleShot=True, interval=25, timeout=self._ask_film)
         self.changed.connect(self.canvas_changed)
+        self.changed.connect(self.headChanged)
         self.changed.connect(self._film.start)
         self.changed.connect(self._ask_waves)
         self._tiles: list = []
@@ -209,10 +211,14 @@ class Timeline(QObject):
 
     @Slot(float, float)
     def resize(self, width: float, height: float) -> None:
+        wider, self.height = max(10.0, width) != self._width, height
         self._width = self.view.width = max(10.0, width)
-        self.height = height
         self.view.settle()
-        self.changed.emit()
+        if wider:
+            self.changed.emit()
+        else:  # Another height shows the same time.
+            self.canvas_changed.emit()
+            self._film.start()
 
     # -- converting
     def frames(self) -> int:
@@ -277,6 +283,9 @@ class Timeline(QObject):
                 "frames": (max(0, self.s.play.position - 5), min(self.frames(), self.s.play.position + 6))}[what]
         if span is None:
             return self.s.say(f"There is no {'loop range' if what == 'loop' else 'preview'} yet.")
+        return self.show(span)
+
+    def show(self, span: tuple[int, int]) -> None:
         self.view.show(float(self.times[span[0]]), float(self.times[span[1]]))
         self.changed.emit()
 
@@ -345,14 +354,19 @@ class Timeline(QObject):
 
     # -- the mouse
     def snap(self, frame: int, off: bool = False, besides: tuple = ()) -> int:
-        """The frame, or something that is close to it: the playhead, markers, ends of areas, previews and the loop."""
+        """The frame, or something close to it: the playhead, markers, scene cuts, ends of areas, previews and the
+        loop."""
         self.caught = None
         if off or not self.s.prefs.get("snap"):
             return frame
         doc = self.s.edit.document
         places = {0, self.frames(), self.s.play.position, *(m.frame for m in doc.markers),
                   *(p for x in doc.layers for p in (x.start, x.stop)), *(p for r in self.s.work.previews for p in r),
-                  *(self.s.loop or ()), *(self.s.part or ())} - set(besides)
+                  *(self.s.loop or ()), *(self.s.part or ())}
+        if self.s.prefs.get("scenes"):
+            k = bisect_left(self.s.cuts.cuts, frame)
+            places.update(self.s.cuts.cuts[max(0, k - 1) : k + 1])
+        places -= set(besides)
         x = self.x(frame)
         near = min(places, key=lambda p: abs(self.x(p) - x), default=None)
         if near is not None and abs(self.x(near) - x) <= NEAR:
@@ -540,16 +554,6 @@ class Timeline(QObject):
                 return "open hand"
         return "pointing" if hit["kind"] == "marker" else "arrow"
 
-    @Slot(float, float, result="QVariantMap")
-    def context(self, x: float, y: float) -> dict:
-        """For the menu of the right mouse button. Selects what is there."""
-        hit = self.hit(x, y)
-        if hit["kind"] == "area":
-            self.s.edit.select(hit["index"])
-        if hit["kind"] in ("ruler", "film"):
-            self.s.play.seek(self.frame_at(x))
-        return hit
-
     # -- a look at another moment
     def _hover(self, x: float | None, y: float = 0.0) -> None:
         self.hover_x, self.hover_y = x, y
@@ -585,6 +589,8 @@ class Timeline(QObject):
         for m in self.s.edit.document.markers:
             if m.frame == i:
                 lines.append(self.title_of(m) + (f": {m.note}" if m.note else ""))
+        if self.s.prefs.get("scenes") and i in self.s.cuts.cuts:
+            lines.append("A new scene begins here")
         return "\n".join(lines[:6])
 
     # -- markers
@@ -610,17 +616,18 @@ class Timeline(QObject):
         self.s.edit.changed.emit()  # Undo is possible now.
 
     @Slot(str, result=str)
-    def addMarker(self, kind: str = "") -> str:  # noqa: N802
-        """At the playhead. Returns its id, or that of the one that is already there."""
+    def addMarker(self, kind: str = "", at: int | None = None) -> str:  # noqa: N802
+        """At the playhead, or at ``at``. Returns its id, or that of the one that is already there."""
         doc = self.s.edit.document
         if doc is None:
             return ""
-        here = next((m for m in doc.markers if m.frame == self.s.play.position), None)
+        at = self.s.play.position if at is None else at
+        here = next((m for m in doc.markers if m.frame == at), None)
         if here:
             if kind and kind != here.kind:
                 self.editMarker(here.id, here.name, here.note, kind, here.color)
             return here.id
-        new = Marker(self.s.play.position, kind=kind if kind in MARKER_KINDS else "")
+        new = Marker(at, kind=kind if kind in MARKER_KINDS else "")
         self._set_markers([*doc.markers, new])
         return new.id
 
@@ -680,9 +687,9 @@ class Timeline(QObject):
         self.s.touch()
 
     @Slot(str)
-    def loopHere(self, what: str) -> None:  # noqa: N802
+    def loopHere(self, what: str, at: int | None = None) -> None:  # noqa: N802
         """``start``, ``stop``, ``area``, ``preview`` or ``off``."""
-        doc, here = self.s.edit.document, self.s.play.position
+        doc, here = self.s.edit.document, self.s.play.position if at is None else at
         if doc is None:
             return
         old = self.s.loop or (0, self.frames())
@@ -723,10 +730,10 @@ class Timeline(QObject):
         return (max(before), min(after)) if before and after else None
 
     @Slot(str)
-    def partHere(self, what: str) -> None:  # noqa: N802
+    def partHere(self, what: str, at: int | None = None) -> None:  # noqa: N802
         """Set the export range from ``start`` or ``stop`` at the playhead, ``area``, ``preview``, ``loop``,
         ``markers``, or ``off`` for the whole video."""
-        doc, here, n = self.s.edit.document, self.s.play.position, self.frames()
+        doc, here, n = self.s.edit.document, self.s.play.position if at is None else at, self.frames()
         if doc is None:
             return
         old = self.s.part or (0, n)
@@ -738,6 +745,9 @@ class Timeline(QObject):
             return self.s.say({"preview": "Move the playhead into a preview first.",
                                "loop": "There is no loop range yet.",
                                "markers": "Move the playhead between two markers first."}[what])
+        return self.take_part(new)
+
+    def take_part(self, new: tuple[int, int]) -> None:
         self.set_part(new)
         self.s.touch()
         self.s.play.restart()
@@ -751,6 +761,20 @@ class Timeline(QObject):
         part = self.s.part
         return "" if not part or not self.frames() else said(float(self.times[part[0]]), float(self.times[part[1]]),
                                                              part[1] - part[0])
+
+    # -- the scene under the playhead
+    def scene_here(self) -> tuple[int, int] | None:
+        """None if it is not known, or if it is the whole video."""
+        if not self.frames() or not len(self.s.cuts.known):
+            return None
+        a, b, whole = self.s.cuts.scene(self.s.play.position)
+        return (a, b) if whole and b - a < self.frames() else None
+
+    def with_scene(self, what: str) -> None:
+        """``preview``, ``loop``, ``part`` or ``area``."""
+        if scene := self.scene_here():
+            self.s.spot_.spans = {"scene": scene}
+            self.s.spot_.span("scene", what)
 
     @Slot()
     def toggleTracks(self) -> None:  # noqa: N802
@@ -792,6 +816,10 @@ class Timeline(QObject):
     level = Property(float, lambda s: s.view.level, _set_level, notify=changed)
     begin = Property(float, lambda s: s.view.begin / max(1e-6, s.view.duration), notify=changed)
     share = Property(float, lambda s: s.view.width / s.view.density / max(1e-6, s.view.duration), notify=changed)
+    seen = Property(str, lambda s: f"{clock(s.view.begin)} – {clock(min(s.view.duration, s.view.end()))}",
+                    notify=changed)
+    headShare = Property(float, lambda s: s.s.play._time() / max(1e-6, s.view.duration),  # noqa: N815
+                         notify=headChanged)
     markers = Property("QVariantList", _marker_list, notify=markersChanged)
     kinds = Property("QVariantList", lambda _s: [{"id": k, "name": n, "color": c}
                                                  for k, (n, c) in MARKER_KINDS.items()], constant=True)
@@ -812,3 +840,16 @@ class Timeline(QObject):
         self.view.begin = begin * self.view.duration
         self.view.settle()
         self.changed.emit()
+
+    @Slot(float, float)
+    def spread(self, begin: float, end: float) -> None:
+        """Show exactly this, as shares of the whole."""
+        v = self.view
+        v.pps = v.width / max(1e-6, (end - begin) * v.duration)
+        v.begin = begin * v.duration
+        v.settle()
+        self.changed.emit()
+
+    @Slot(int, result=float)
+    def shareOf(self, frame: int) -> float:  # noqa: N802
+        return float(self.times[min(max(0, frame), len(self.times) - 1)]) / max(1e-6, self.view.duration)

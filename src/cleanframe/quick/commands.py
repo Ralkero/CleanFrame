@@ -42,7 +42,8 @@ class Commands(QObject):
         self._fill()
         s = studio
         for signal in (s.told, s.opened, s.edit.changed, s.edit.maskChanged, s.work.changed, s.work.queueChanged,
-                       s.play.stateChanged, s.line.markersChanged, s.prefs.changed, s.view.looked, s.tools.changed):
+                       s.play.stateChanged, s.line.markersChanged, s.cuts.made, s.prefs.changed, s.view.looked,
+                       s.tools.changed):
             signal.connect(self.refresh)
 
     def refresh(self, *_args) -> None:
@@ -241,6 +242,11 @@ class Commands(QObject):
         add("edge.previous", "Previous start or end of an area", g, lambda: play.jump("-edge"), "PgUp",
             icon="skip-back")
         add("edge.next", "Next start or end of an area", g, lambda: play.jump("+edge"), "PgDown", icon="skip-forward")
+        cut = lambda: "" if s.cuts.number or not s.cuts.done else "No scene cuts were found"  # noqa: E731
+        add("scene.previous", "Previous scene", g, lambda: play.jump("-scene"), "Ctrl+Up", icon="skip-back", why=cut,
+            words="shot cut")
+        add("scene.next", "Next scene", g, lambda: play.jump("+scene"), "Ctrl+Down", icon="skip-forward", why=cut,
+            words="shot cut")
         add("slower", "Play slower", g, lambda: play.faster(-1), "Shift+,", icon="gauge")
         add("faster", "Play faster", g, lambda: play.faster(1), "Shift+.", icon="gauge")
         ear = s.hearing
@@ -280,6 +286,10 @@ class Commands(QObject):
         switch("snap", "Snap to the playhead, markers and edges", g, "snap", "N", icon="magnet")
         switch("follow", "Timeline follows the playhead", g, "follow", icon="move-right")
         switch("centered", "Keep the playhead in the middle", g, "centered", icon="align-center-vertical")
+        switch("overview", "Show an overview of the whole video while zoomed in", g, "overview", icon="scan-search",
+               words="strip map navigate")
+        switch("follow.render", "Follow the render", g, "follow_render", icon="crosshair",
+               words="show the frame that is made progress")
         switch("wave", "Show the sound's waveform", g, "wave", "W", icon="audio-waveform", words="audio loudness")
         switch("wave.stereo", "Waveform: left and right apart", g, "wave_stereo", icon="audio-waveform",
                words="audio stereo channels")
@@ -290,6 +300,25 @@ class Commands(QObject):
         for kind, title in (("review", "Review"), ("artifact", "Artifact"), ("residue", "Residual text"),
                             ("scene", "Scene transition"), ("approved", "Approved"), ("fix", "Needs correction")):
             add(f"marker.{kind}", f"Mark this frame: {title}", g, lambda k=kind: line.addMarker(k), icon="bookmark")
+
+        g = "Scenes"
+        scenes = s.cuts
+        here = lambda: line.scene_here() is None and ("This scene was not searched completely yet"  # noqa: E731
+                                                     if not scenes.done else "The video is a single scene") or ""
+        switch("scenes", "Show scene cuts", g, "scenes", icon="clapperboard", words="shots")
+        add("scenes.find", "Find the scene cuts", g, scenes.find, icon="scan-search", words="detect shots search",
+            why=lambda: "The whole video was searched already" if scenes.done else
+            "The search is running" if scenes.searching else "")
+        add("scenes.stop", "Stop looking for scene cuts", g, scenes.stop, icon="square",
+            why=lambda: "" if scenes.searching else "No search is running")
+        add("scene.preview", "Preview this scene", g, lambda: line.with_scene("preview"), icon="sparkles",
+            why=lambda: here() or work.why_not(), words="shot render")
+        add("scene.loop", "Loop range from this scene", g, lambda: line.with_scene("loop"), icon="repeat", why=here,
+            words="select shot")
+        add("scene.part", "Export range from this scene", g, lambda: line.with_scene("part"), icon="scissors",
+            why=here, words="shot")
+        add("scene.area", "Selected area covers this scene", g, lambda: line.with_scene("area"),
+            icon="move-horizontal", why=lambda: locked() or here(), words="shot time")
 
         g = "Loop range"
         add("range.start", "Loop range starts here", g, lambda: line.loopHere("start"), "Shift+[", icon="repeat")

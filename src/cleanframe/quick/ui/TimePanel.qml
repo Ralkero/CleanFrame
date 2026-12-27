@@ -49,7 +49,7 @@ Rectangle {
             CmdButton { command: "preview.previous"; visible: bar.wide }
             CmdButton { command: "first" }
             IconButton { glyph: "rewind"; label: "Back"; onClicked: backMenu.popup(this, 0, -backMenu.height - 4); visible: bar.width > 1080
-                Choices { id: backMenu; CmdChoice { command: "back 1" } CmdChoice { command: "back 5" } CmdChoice { command: "back 10" } Gap {} CmdChoice { command: "preview.previous" } CmdChoice { command: "marker.previous" } CmdChoice { command: "unfinished.previous" } CmdChoice { command: "edge.previous" } } }
+                Choices { id: backMenu; CmdChoice { command: "back 1" } CmdChoice { command: "back 5" } CmdChoice { command: "back 10" } Gap {} CmdChoice { command: "preview.previous" } CmdChoice { command: "marker.previous" } CmdChoice { command: "scene.previous" } CmdChoice { command: "unfinished.previous" } CmdChoice { command: "edge.previous" } } }
             CmdButton { command: "frame.back"; autoRepeat: true }
             IconButton {
                 implicitWidth: Theme.control + 12; implicitHeight: Theme.control + 3
@@ -60,7 +60,7 @@ Rectangle {
             }
             CmdButton { command: "frame.forward"; autoRepeat: true }
             IconButton { glyph: "fast-forward"; label: "Forward"; onClicked: nextMenu.popup(this, 0, -nextMenu.height - 4); visible: bar.width > 1080
-                Choices { id: nextMenu; CmdChoice { command: "forward 1" } CmdChoice { command: "forward 5" } CmdChoice { command: "forward 10" } Gap {} CmdChoice { command: "preview.next" } CmdChoice { command: "marker.next" } CmdChoice { command: "unfinished.next" } CmdChoice { command: "edge.next" } } }
+                Choices { id: nextMenu; CmdChoice { command: "forward 1" } CmdChoice { command: "forward 5" } CmdChoice { command: "forward 10" } Gap {} CmdChoice { command: "preview.next" } CmdChoice { command: "marker.next" } CmdChoice { command: "scene.next" } CmdChoice { command: "unfinished.next" } CmdChoice { command: "edge.next" } } }
             CmdButton { command: "last" }
             CmdButton { command: "preview.next"; visible: bar.wide }
             Divider {}
@@ -151,11 +151,11 @@ Rectangle {
         readonly property real head: Theme.compact ? 118 : 148
         Rectangle { width: parent.width; height: 1; color: Theme.c.soft_line; z: 2 }
         Item { // Names of what is in each row.
-            width: body.head; height: parent.height - 9
+            width: body.head; height: parent.height - rail.height - 2
             clip: true
             component Label: Words { x: Theme.pad; width: body.head - x - 6; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2 }
             Label { y: 0; height: lanes.ruler; text: line.partText ? "Export range" : studio.media.rate; color: line.partText ? Theme.c.range : Theme.c.text2 }
-            Label { y: lanes.ruler; height: lanes.flags; text: line.loopText ? "Loop " + line.loopText : line.markers.length ? "Markers" : ""; color: line.loopText && studio.likes.loop === "custom" ? Theme.c.accent : Theme.c.text2 }
+            Label { y: lanes.ruler; height: lanes.flags; text: studio.scenes.searching ? studio.scenes.text : line.loopText ? "Loop " + line.loopText : line.markers.length ? "Markers" : ""; color: line.loopText && studio.likes.loop === "custom" ? Theme.c.accent : Theme.c.text2 }
             Label { visible: lanes.high > 14; y: lanes.film; height: Math.min(20, lanes.high); text: "Video" }
             Label { visible: lanes.high > 44; y: lanes.film + lanes.high - 20; height: 18; text: studio.jobs.coverage.short; color: Theme.c.text3 }
             Item { // The waveform's name, and its lower edge to pull.
@@ -201,7 +201,7 @@ Rectangle {
         Rectangle { x: body.head; width: 1; height: parent.height; color: Theme.c.line }
         Item {
             id: field
-            x: body.head + 1; width: parent.width - x; height: parent.height - 9
+            x: body.head + 1; width: parent.width - x; height: parent.height - rail.height - 2
             function place() { if (width > 10 && height > 10) line.resize(width, height) }
             onWidthChanged: place()
             onHeightChanged: place()
@@ -217,10 +217,10 @@ Rectangle {
                 onPressed: e => {
                     forceActiveFocus() // Whatever is being typed ends here, so that keys are commands again.
                     if (e.button === Qt.RightButton) {
-                        const hit = line.context(e.x, e.y)
-                        if (hit.kind === "marker") { flagMenu.key = hit.id; flagMenu.popup(field, e.x, e.y) }
-                        else if (hit.kind === "area") trackMenu.popup(field, e.x, e.y)
-                        else emptyMenu.popup(field, e.x, e.y)
+                        const kind = studio.spot.look(e.x, e.y)
+                        if (kind === "marker") { flagMenu.key = studio.spot.about.id; flagMenu.popup(field, e.x, e.y) }
+                        else if (kind === "area") trackMenu.popup(field, e.x, e.y)
+                        else if (kind !== "") spotMenu.popup(field, e.x, e.y)
                         return
                     }
                     line.press(e.x, e.y, e.button, e.modifiers); shape = line.cursor(e.x, e.y)
@@ -264,24 +264,28 @@ Rectangle {
         }
         Rectangle { // Which part is visible. Drag it to move in time.
             id: rail
-            x: field.x; y: parent.height - 8; width: field.width; height: 7
+            readonly property bool overview: studio.likes.overview && line.share < 0.999 && studio.media.open
+            x: field.x; y: parent.height - height - 1; width: field.width; height: overview ? (Theme.compact ? 14 : 20) : 7
             color: Theme.c.back
             Rectangle {
                 id: thumb
-                visible: line.share < 0.999
+                visible: line.share < 0.999 && !rail.overview
                 width: Math.max(26, rail.width * line.share); height: 5; y: 1; radius: 2.5
                 x: (rail.width - width) * (line.share < 1 ? line.begin / (1 - line.share) : 0)
                 color: drag.pressed ? Theme.c.text2 : drag.containsMouse ? Theme.c.text3 : Theme.c.control_line
             }
             MouseArea {
                 id: drag
+                visible: !rail.overview
                 property real from
                 anchors.fill: parent; anchors.topMargin: -2; hoverEnabled: true
                 onPressed: e => { from = e.x - thumb.x; if (from < 0 || from > thumb.width) from = thumb.width / 2; go(e.x) }
                 onPositionChanged: e => { if (pressed) go(e.x) }
                 function go(x) { if (rail.width > thumb.width) line.scrollTo((x - from) / (rail.width - thumb.width) * (1 - line.share)) }
             }
+            Overview { anchors.fill: parent; visible: rail.overview }
         }
+        Words { visible: rail.overview; x: Theme.pad; y: rail.y; width: body.head - x - 6; height: rail.height; text: line.seen; font.pixelSize: Theme.sizeSmall; color: Theme.c.text3 }
     }
     // Another moment, without going there.
     Rectangle {
@@ -302,10 +306,11 @@ Rectangle {
         Words { anchors.right: parent.right; anchors.rightMargin: 7; y: Math.min(peek.high, peek.shotWidth / peek.ratio) + 5; height: 18; text: "f" + (line.hoverFrame + 1); font.pixelSize: Theme.sizeSmall; color: Theme.c.text2 }
         Words { id: about; visible: text !== ""; x: 7; width: parent.width - 14; anchors.bottom: parent.bottom; anchors.bottomMargin: 5; text: line.hoverAbout; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2; wrapMode: Text.Wrap; lineHeight: 1.15 }
     }
-    AreaMenu { id: trackMenu }
+    AreaMenu { id: trackMenu; spot: true }
     Choices {
         id: flagMenu
         property string key
+        Choice { text: "Go here"; glyph: "move-right"; onTriggered: studio.spot.act("go") }
         Choice { text: "Edit marker…"; glyph: "pencil"; onTriggered: studio.markerWanted(flagMenu.key) }
         Choices {
             title: "Kind"
@@ -322,30 +327,5 @@ Rectangle {
         Gap {}
         Choice { text: "Delete marker"; glyph: "trash-2"; onTriggered: line.deleteMarker(flagMenu.key) }
     }
-    Choices {
-        id: emptyMenu
-        CmdChoice { command: "marker.add" }
-        CmdChoice { command: "range.start" }
-        CmdChoice { command: "range.stop" }
-        CmdChoice { command: "range.off" }
-        PartMenu {}
-        Gap {}
-        CmdChoice { command: "preview" }
-        CmdChoice { command: "preview.loop" }
-        CmdChoice { command: "clear.here" }
-        Gap {}
-        CmdChoice { command: "line.fit" }
-        CmdChoice { command: "line.area" }
-        CmdChoice { command: "line.preview" }
-        CmdChoice { command: "line.loop" }
-        CmdChoice { command: "line.frames" }
-        Gap {}
-        CmdChoice { command: "line.tracks" }
-        CmdChoice { command: "wave" }
-        CmdChoice { command: "wave.stereo" }
-        CmdChoice { command: "snap" }
-        CmdChoice { command: "follow" }
-        CmdChoice { command: "centered" }
-        CmdChoice { command: "hover" }
-    }
+    SpotMenu { id: spotMenu }
 }

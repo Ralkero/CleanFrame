@@ -36,6 +36,7 @@ class Playback(QObject):
     def seek(self, i: int) -> None:
         if self.index is None:
             return
+        self.s.work.stop_following()
         ran = self._end()
         i = min(max(0, i), len(self.index) - 1)
         if ran or i != self.position or self.s.shown is None or self.s.shown.index != i:
@@ -68,8 +69,8 @@ class Playback(QObject):
 
     @Slot(str)
     def jump(self, where: str) -> None:
-        """``first``, ``last``, or the next (``+``) or previous (``-``) ``marker``, ``preview``, ``unfinished`` part or
-        ``edge`` of an area, as in ``+marker``."""
+        """``first``, ``last``, or the next (``+``) or previous (``-``) ``marker``, ``preview``, ``unfinished`` part,
+        ``scene`` or ``edge`` of an area, as in ``+marker``."""
         if self.index is None:
             return
         if where in ("first", "last"):
@@ -79,6 +80,8 @@ class Playback(QObject):
             places = [(m.frame, 0) for m in self.s.edit.document.markers]
         elif what == "preview":
             places = self.s.work.previews
+        elif what == "scene":
+            return self._to_scene(way)
         elif what == "edge":
             places = [(p, 0) for x in self.s.edit.document.layers for p in (x.start, x.stop - 1)]
         else:
@@ -89,6 +92,21 @@ class Playback(QObject):
                 what, "unfinished part")
             return self.s.say(f"There is no {'later' if way > 0 else 'earlier'} {name}.")
         self.seek(there)
+
+    def _to_scene(self, way: int) -> None:
+        cuts, at = self.s.cuts, self.position
+        there = previews.neighbour([(c, 0) for c in (0, *cuts.cuts)], at, way)
+        end = there if there is not None else len(self.index) if way > 0 else 0
+        open_ = not cuts.known[min(at, end) : max(at, end)].all()
+        if there is not None:
+            self.seek(there)
+        if cuts._search and open_:
+            self.s.say(f"The search for scene cuts is at {cuts.share:.0%}, so there may be more.")
+        elif open_:
+            self.s.say("This part of the video was not searched for scene cuts yet.", action="scenes.find",
+                       button="Find them")
+        elif there is None:
+            self.s.say(f"There is no {'later' if way > 0 else 'earlier'} scene.")
 
     # -- playing
     def loop_range(self, at: int | None = None) -> tuple[int, int] | None:
@@ -115,6 +133,7 @@ class Playback(QObject):
             self.play()
 
     def play(self, start: int | None = None) -> None:
+        self.s.work.stop_following()
         n = len(self.index)
         start = self.position if start is None else start
         again = self.loop_range(start)

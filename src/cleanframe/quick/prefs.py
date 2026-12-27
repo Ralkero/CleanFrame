@@ -20,6 +20,7 @@ DEFAULTS = {
     "wave": True, "wave_height": 36.0, "wave_stereo": False,
     # Timeline
     "hover": True, "snap": True, "follow": True, "centered": False,
+    "overview": True, "scenes": True, "follow_render": False,
     # Masks
     "color_paint": C["paint"], "color_expand": C["expand"], "color_feather": C["feather"],
     "color_protect": C["protect"], "color_other": C["other"], "mask_opacity": 0.5, "shield_opacity": 0.5,

@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import cv2
 import numpy as np
+
+from .store import replace_file
 
 THUMB = (64, 36)
 
@@ -20,6 +23,17 @@ def difference(a: np.ndarray, b: np.ndarray) -> float:
     hue = np.abs(a[..., 0] - b[..., 0])
     hue = np.minimum(hue, 180 - hue) * 2 * np.minimum(a[..., 1], b[..., 1]) / 255
     return float((hue.mean() + np.abs(a[..., 1] - b[..., 1]).mean() + np.abs(a[..., 2] - b[..., 2]).mean()) / 3)
+
+
+def walk(reader, start: int, stop: int) -> Iterator[tuple[int, float]]:
+    """How different each frame of ``start..stop`` is from the one before it, one after the other."""
+    previous = None
+    for i, frame in reader.frames(max(0, start - 1), stop):
+        small = frame.reformat(width=THUMB[0], height=THUMB[1], format="rgb24", interpolation="AREA").to_ndarray()
+        thumb = cv2.cvtColor(small, cv2.COLOR_RGB2HSV).astype(np.int16)
+        if i >= start:
+            yield i, 0.0 if previous is None else difference(previous, thumb)
+        previous = thumb
 
 
 REACH = 3  # Neighbours a cut is compared with, on each side.
@@ -77,7 +91,7 @@ class Scenes:
         partial = self.path.with_name(f"scenes.{os.getpid()}.part")
         with partial.open("wb") as f:
             np.save(f, self.scores)
-        partial.replace(self.path)
+        replace_file(partial, self.path)  # The window and the engine both read and write it.
 
     def cuts(self) -> list[int]:
         """Every cut found so far."""

@@ -227,6 +227,9 @@ class Worker:
         from .pipeline.export import export
         from .project import Project
 
+        for name, usual in (("status", lambda **_about: None), ("event", lambda **_data: None), ("rested", 0.0)):
+            if not hasattr(report, name):  # The terminal gives a plain function.
+                setattr(report, name, usual)
         project = Project.load(Path(message["project"]))
         start, stop = message.get("range") or (0, project.document.n_frames)
         n = stop - start

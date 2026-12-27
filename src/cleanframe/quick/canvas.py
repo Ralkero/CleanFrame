@@ -5,7 +5,7 @@ from __future__ import annotations
 from time import perf_counter
 
 import numpy as np
-from PySide6.QtCore import Property, QObject, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import Property, QLineF, QObject, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtQuick import QQuickPaintedItem
 
@@ -66,6 +66,7 @@ class Canvas(QQuickPaintedItem):
         self._cover(p, s, line, lanes, w)
         self._wave(p, s, line, lanes, w)
         self._tracks(p, s, line, lanes, w)
+        self._cuts(p, s, line, lanes, w)
         self._part(p, s, line, lanes, w)
         self._flags(p, s, line, lanes, w, h)
         self.took = 1000 * (perf_counter() - begun)
@@ -248,6 +249,32 @@ class Canvas(QQuickPaintedItem):
                 p.drawText(room, Qt.AlignmentFlag.AlignVCenter, text)
         p.restore()
 
+    def _cuts(self, p: QPainter, s, line, lanes, w: float) -> None:
+        """Where a new shot begins: a notch in the film, without the flag and the colour of a marker."""
+        if not s.prefs.get("scenes") or not s.cuts.cuts:
+            return
+        t = line.times[np.asarray(s.cuts.cuts)]
+        x = (t[(t >= line.view.begin) & (t <= line.view.end())] - line.view.begin) * line.view.density
+        if not len(x):
+            return
+        x = x[np.concatenate([[True], np.diff(np.floor(x / 3)) > 0])]  # Not several on top of each other.
+        top, bottom = lanes.film, lanes.film + max(lanes.film_high, 8)
+        thin = len(x) > w / 14  # Too many for shapes.
+        p.setPen(QPen(color("back", 0.9), 3))
+        p.drawLines([QLineF(v, top, v, bottom) for v in x])
+        p.setPen(QPen(color("cut"), 1))
+        p.drawLines([QLineF(v, top, v, bottom) for v in x])
+        if thin:
+            return
+        notches = QPainterPath()
+        for v in x:
+            for y, way in ((top, 1), (bottom, -1)):
+                notches.moveTo(v - 4, y)
+                notches.lineTo(v + 4, y)
+                notches.lineTo(v, y + 5 * way)
+                notches.closeSubpath()
+        p.fillPath(notches, color("cut"))
+
     def _part(self, p: QPainter, s, line, lanes, w: float) -> None:
         """The export range: brackets in the ruler, and what is not exported is darker."""
         if not s.part:
@@ -310,6 +337,68 @@ class Canvas(QQuickPaintedItem):
             x = line.x(line.caught)
             p.setPen(QPen(color("warn"), 1))
             p.drawLine(QPointF(x, 0), QPointF(x, h))
+
+
+class Overview(QQuickPaintedItem):
+    """The whole video in a few points of height: what is finished, the export range, the loop and the markers. It is
+    only painted again if one of them changes, not while the timeline moves."""
+
+    given = Signal()
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.studio = None
+        self.painted = 0
+        self._seen = None
+        self.setOpaquePainting(True)
+
+    def _set(self, studio) -> None:
+        if studio is not None and studio is not self.studio:
+            self.studio = studio
+            studio.line.canvas_changed.connect(self._look)
+            studio.line.markersChanged.connect(self._look)
+            self.given.emit()
+
+    source = Property(QObject, lambda s: s.studio, _set, notify=given)
+
+    def _look(self) -> None:
+        s = self.studio
+        if s.info is None or not self.isVisible():
+            self._seen = None
+            return
+        now = (id(s.work.found.overall), s.part, s.loop, s.edit.document.markers, tuple(s.work.marks()),
+               s.prefs.get("scenes") and len(s.cuts.cuts))
+        if now != self._seen:
+            self._seen = now
+            self.update()
+
+    def paint(self, p: QPainter) -> None:
+        s, w, h = self.studio, self.width(), self.height()
+        p.fillRect(QRectF(0, 0, w, h), color("viewport"))
+        if s is None or s.info is None:
+            return
+        self.painted += 1
+        line = s.line
+        scale = w / max(1e-6, line.view.duration)
+
+        def x(frame: int) -> float:
+            return float(line.times[min(frame, line.frames())]) * scale
+
+        if s.prefs.get("scenes") and 0 < len(s.cuts.cuts) < w / 5:
+            p.setPen(QPen(color("cut", 0.45), 1))
+            p.drawLines([QLineF(x(c), h * 0.3, x(c), h - 5) for c in s.cuts.cuts])
+        for a, b, level in [*s.work.found.coverage, *s.work.marks()]:
+            tint, high = {FULL: ("done", 4), PART: ("warn", 2.5), NOTHING: ("control_line", 1.5), BUSY: ("busy", 4),
+                          FAILED: ("error", 4)}[level]
+            p.fillRect(QRectF(x(a), h - high - 1, max(1.0, x(b) - x(a)), high), color(tint))
+        for span, tint, y in ((s.loop, "accent", 3.5), (s.part, "range", 0.0)):
+            if span:
+                left, wide = x(span[0]), max(2.0, x(span[1]) - x(span[0]))
+                if tint == "range":
+                    p.fillRect(QRectF(left, 0, wide, h), color(tint, 0.13))
+                p.fillRect(QRectF(left, y, wide, 2.5), color(tint))
+        for m in s.edit.document.markers:
+            p.fillRect(QRectF(x(m.frame) - 1, 2, 2, h * 0.55), QColor(line.color_of(m)))
 
 
 def _shape(bins: np.ndarray, known: np.ndarray, tall: int, dpr: float) -> np.ndarray:

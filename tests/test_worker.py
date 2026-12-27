@@ -68,3 +68,12 @@ def test_ends_when_the_window_does(worker):
     worker.last(1)
     worker.stdin.close()
     assert worker.wait(timeout=10) == 0
+
+
+def test_cleaning_from_the_terminal(clip, tmp_path, capsys):
+    from cleanframe.__main__ import main
+
+    out = tmp_path / "clean.mp4"
+    assert main(["clean", str(clip), str(out), "--rect", "100,180,220,40", "--engine", "opencv", "--device", "cpu"]) \
+        == 0, capsys.readouterr().out
+    assert out.stat().st_size and "(50 frames, " in capsys.readouterr().out

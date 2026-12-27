@@ -87,14 +87,15 @@ class Shell:
 
     def __init__(self, ai: bool = True) -> None:
         from .batch import Sample
-        from .canvas import Canvas, Still
+        from .canvas import Canvas, Overview, Still
         from .studio import Studio
         from .video import VideoItem
 
         for font in ASSETS.glob("*.ttf"):
             if QFontDatabase.addApplicationFont(str(font)) < 0:
                 raise Failed(f"{font.name} could not be loaded")
-        for kind, name in ((VideoItem, "VideoItem"), (Canvas, "TimeCanvas"), (Still, "StillPicture"),
+        for kind, name in ((VideoItem, "VideoItem"), (Canvas, "TimeCanvas"),
+                           (Overview, "OverviewCanvas"), (Still, "StillPicture"),
                            (Sample, "SamplePicture")):
             qmlRegisterType(kind, "CleanFrame", 1, 0, name)
         self.studio = Studio(ai)

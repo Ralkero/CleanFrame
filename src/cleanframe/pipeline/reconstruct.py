@@ -24,7 +24,7 @@ from ..project import Project
 from .course import Course, render_cost, render_kind
 from .plan import Rect, Window, reach
 from .resolve import Piece, Resolution, runs_of
-from .scenes import THUMB, difference
+from .scenes import walk
 from .shape import ShapeCache
 from .store import Library, check_space, delete, set_aside
 
@@ -189,19 +189,19 @@ class Job:
             self._expect([(p, sum(w.stop - w.start for w in ws)) for p, ws in todo if ws])
             spent, whole, names = 0.0, sum(cost.values()), titles(pieces)
             # One engine at a time, beginning with the one that is loaded.
-            order = sorted(todo, key=lambda t: (t[0].settings.backend != self.engines.loaded(), t[0].settings.backend))
-            for piece, windows in order:
-                if not windows:
-                    continue
+            order = sorted(((p, ws) for p, ws in todo if ws), key=lambda t: (
+                t[0].settings.backend != self.engines.loaded(), t[0].settings.backend))
+            for step, (piece, windows) in enumerate(order, 1):
                 name, own = names[id(piece)], cost[id(piece)]
                 size = sum(w.stop - w.start for w in windows)
 
-                def tell(f: float, at: float, d=done, n=size, name=name, before=spent, own=own, p=piece) -> None:
+                def tell(f: float, at: float, d=done, n=size, name=name, before=spent, own=own, p=piece,
+                         k=step) -> None:
                     self.course("render", f"Rendering {name}", (before + f * own) / whole, area=name,
                                 layer=p.area.id, at=round(at), engine=p.settings.backend,
                                 frames=[round(d + f * n), total], size=[p.region.rect.w, p.region.rect.h],
                                 scale=p.sizing["scale"], window=p.sizing["window"] if p.temporal else 0,
-                                own=own * (1 - f))
+                                own=own * (1 - f), step=[k, len(order)])
 
                 tell(0.0, piece.span(windows[0])[0])
                 self._run_piece(piece, windows, piece.area.name, tell)
@@ -592,16 +592,11 @@ class Job:
 
 def scene_scores(reader: FrameReader, start: int, stop: int, report: Callable[[float], None]) -> np.ndarray:
     """How different each frame of ``start..stop`` is from the one before it."""
-    previous, scores = None, np.zeros(stop - start, np.float32)
-    first = max(0, start - 1)
-    for i, frame in reader.frames(first, stop):
-        small = frame.reformat(width=THUMB[0], height=THUMB[1], format="rgb24", interpolation="AREA").to_ndarray()
-        thumb = cv2.cvtColor(small, cv2.COLOR_RGB2HSV).astype(np.int16)
-        if previous is not None and i >= start:
-            scores[i - start] = difference(previous, thumb)
-        previous = thumb
+    scores = np.zeros(stop - start, np.float32)
+    for i, score in walk(reader, start, stop):
+        scores[i - start] = score
         if i % 16 == 0:
-            report((i - first) / (stop - first))
+            report((i - start) / (stop - start))
     return scores
 
 
