@@ -102,6 +102,15 @@ class Studio(t.PlainStart):
         if enter:
             self.key(win32con.VK_RETURN)
 
+    def pick(self, box: str, start: str) -> str:
+        """Choose from a list what starts like this."""
+        self.hit(box)
+        time.sleep(0.4)
+        name = until(lambda: next((n for n in self.names("MenuItem") if n.startswith(start)), None), 10, f"“{start}”")
+        self.press(name)
+        time.sleep(0.3)
+        return name
+
     def key(self, code: int, *, down: bool = True, up: bool = True) -> None:
         scan = win32api.MapVirtualKey(code, 0) << 16 | 1
         if down:
@@ -350,7 +359,7 @@ class Run:
             step(4, "it plays with its sound, in step", heard["beeps"] >= 4 and heard["beat_off_ms"] < 5 and
                  heard["flashes"] >= 4 and all(abs(x) < 80 for x in heard["sound_after_picture_ms"]), **heard, frame=at)
 
-            win.hit("volume", share=0.25)
+            win.hit("volume", share=0.4)
             level = self.level(win)
             win.go(0)
             win.hit("play")
@@ -362,7 +371,7 @@ class Run:
             time.sleep(0.4)
             again = self.listen(win, 2.5)
             win.hit("play")
-            step(5, "volume changes, mute is silent, and sound comes back", 0.17 < level < 0.35 and len(on) >= 2 and
+            step(5, "volume changes, mute is silent, and sound comes back", 0.17 < level < 0.45 and len(on) >= 2 and
                  not off and len(again) >= 2, volume=level, beeps=[len(on), len(off), len(again)])
 
             win.go(0)
@@ -370,15 +379,14 @@ class Run:
             win.hit("sound settings")
             time.sleep(0.5)
             self.shot(win, "06 sound")
-            track = next(n for n in win.everything().split("\n") if n.startswith("2. "))
-            win.press(track)
+            track = win.pick("sound track", "2. ")
             win.key(win32con.VK_ESCAPE)
             after = self.where(win)
             step(6, "the second track is heard instead of the first", abs(before) < 0.1 and abs(after - 0.5) < 0.1,
                  track=track, beep_after_the_second=[round(before, 3), round(after, 3)])
             win.hit("sound settings")
             time.sleep(0.5)
-            win.press(next(n for n in win.everything().split("\n") if n.startswith("1. ")))
+            win.pick("sound track", "1. ")
             win.key(win32con.VK_ESCAPE)
 
             times, places = [], [470, 3, 251, 120, 121, 330, 60, 400]
@@ -413,8 +421,7 @@ class Run:
             win.go(0)
             win.hit("tool.rect")
             win.drag(FIRST)
-            win.press("Quality: " + self.quality(win))
-            win.press("High quality")
+            win.pick("Quality", "High quality")
             win.hit("Preset precision")
             time.sleep(0.5)
             found = (win.value("Expansion number"), win.value("Feathering number"))
@@ -473,8 +480,7 @@ class Run:
                 win.hit("tool.rect")
                 win.drag(box)
                 win.hit("These settings are for own")
-                win.press("Quality: " + self.quality(win))
-                win.press(self.named(win, quality))
+                win.pick("Quality", quality)
                 time.sleep(0.4)
             self.shot(win, "14 three areas")
             step(14, "two more areas with settings of their own", win.have("area 2") is not None)
@@ -536,10 +542,7 @@ class Run:
             self.check_part(self.part, a, b)
 
             win.go(300)
-            win.hit("More ways to preview")
-            time.sleep(0.4)
-            win.press(self.named(win, "Length"))
-            time.sleep(0.4)
+            win.pick("More ways to preview", "Length")
             win.press("3 seconds")
             time.sleep(0.4)
             win.hit("preview")
@@ -702,10 +705,6 @@ class Run:
     def stop(win: Studio) -> None:
         if win.get("play").window_text() == "Pause":
             win.hit("play")
-
-    @staticmethod
-    def quality(win: Studio) -> str:
-        return next(n for n in win.everything().split("\n") if n.startswith("Quality: ")).removeprefix("Quality: ")
 
     @staticmethod
     def named(win: Studio, start: str) -> str:

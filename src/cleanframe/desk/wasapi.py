@@ -213,7 +213,9 @@ class Sink:
         if n:
             to = c_void_p()
             self.render("The output takes nothing", 3, c_uint32(n), byref(to))
-            ctypes.memmove(to, np.ascontiguousarray(samples, np.float32).ctypes.data, n * 8)
+            # Copied into Windows' memory by numpy. An address of a temporary array would outlive the array: what the
+            # decoder hands out is often stored the other way round, and so needs one.
+            np.frombuffer((c_float * (n * 2)).from_address(to.value), np.float32).reshape(n, 2)[:] = samples
             self.render("The output takes nothing", 4, c_uint32(n), c_ulong(0))
             self.written += n
 
