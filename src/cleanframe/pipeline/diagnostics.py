@@ -49,7 +49,9 @@ def source(info, index) -> dict:
         "steady": bool(len(steps) == 0 or int(steps.max()) - int(steps.min()) <= 1),
         "seconds": round(float((int(index.pts[-1]) - int(index.pts[0])) * base), 3) if len(index) else 0.0,
         "interlaced": info.interlaced, "hdr": info.hdr, "sound_tracks": len(info.audio),
-        "subtitle_tracks": len(info.subtitles), "chapters": info.chapters, "warnings": list(info.warnings)}
+        "subtitle_tracks": len(info.subtitles), "chapters": info.chapters, "warnings": list(info.warnings),
+        # How the times of the pictures were read, and what was odd about them before they were put in order.
+        "timing": dict(getattr(index, "audit", {}))}
 
 
 def area(piece, ranges: list[tuple[int, int]], made_now: set[tuple[int, int]], process,

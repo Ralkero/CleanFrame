@@ -602,7 +602,7 @@ def _odd_times(path: Path, times: list[int]) -> Path:
         s.codec_context.max_b_frames = 0
         packets = []
         for k in range(len(times)):
-            f = av.VideoFrame.from_ndarray(np.full((120, 160, 3), 30 + k * 40, np.uint8), format="rgb24")
+            f = av.VideoFrame.from_ndarray(np.full((120, 160, 3), (30 + k * 40) % 256, np.uint8), format="rgb24")
             f.pts, f.time_base = k, Fraction(1, 24)
             packets += s.encode(f)
         packets += s.encode(None)
@@ -635,6 +635,29 @@ def cf13(folder: Path) -> str:
         known = audit is not None and (audit.get("duplicate") or audit.get("out_of_order"))
         if not known:
             problems.append(f"{what} left no trace")
+
+    # And an export that the missing knowledge lets through: the pictures of such a video, copied as they are.
+    from cleanframe.errors import CleanFrameError
+    from cleanframe.pipeline.export import export
+    from cleanframe.project import ExportSettings
+
+    path = _odd_times(folder / "twice-long.mkv", [0, 1, 2, 3, 4, 5, 5, 6, 7, 8, 9, 10])
+    info, index = probe(path)
+    out = folder / "copied.mkv"
+    try:
+        done = export(info, index, None, out, ExportSettings(encoder="copy"), lambda *a, **k: None, recover=True)
+    except CleanFrameError as exc:
+        print(f"  copying the pictures of a video with one time twice: refused ({str(exc)[:90]}…)")
+    else:
+        with av.open(str(out)) as c:
+            stored = [p.pts for p in c.demux(c.streams.video[0]) if p.size]
+        said = done.integrity
+        print(f"  copying the pictures of a video with one time twice: “{said['state']}”, the record says "
+              f"{said['written']} frames written, the file stores {len(stored)} pictures at {len(set(stored))} times; "
+              f"checks: {said['checks']}")
+        if len(stored) != said["written"] or len(set(stored)) != len(stored):
+            problems.append("an export passed its checks with a picture more than its record says, at the time of "
+                            "another one")
     return "; ".join(problems)
 
 

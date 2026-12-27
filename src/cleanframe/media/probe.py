@@ -46,6 +46,18 @@ class FrameIndex:
             last = int(durations[-1])
         self.last_duration = max(1, last)
         self.keys = np.zeros(0, np.int64)  # Frames that can be decoded without any other, if the file says so.
+        # What the file gave before its times were put in order and each kept once: see ``timing_audit``. An index
+        # that was made from a plain list of times, by a program or a test, says so and claims nothing.
+        self.audit: dict = {"method": "given", "raw": len(self.pts), "missing_pts": 0, "duplicate": 0,
+                            "out_of_order": 0, "truncated": False, "normalized": len(self.pts), "examples": []}
+
+    def sound(self) -> bool:
+        """Whether the list is all there is to know: every picture of the file has one time of its own, they came in
+        order where order can be told, and reading did not break off. If not, pictures were left out of the list
+        or put in another place, and ``audit`` says how many."""
+        a = self.audit
+        return not (a["missing_pts"] or a["duplicate"] or a["out_of_order"] or a["truncated"]) \
+            and a["raw"] == a["normalized"]
 
     def __len__(self) -> int:
         return len(self.pts)
@@ -219,7 +231,13 @@ def probe(path: str | Path) -> tuple[MediaInfo, FrameIndex]:
     index, info.fingerprint = _index_frames(path, info.video_stream, time_base,
                                             f"{info.codec} {info.width}x{info.height}")
     if len(index) == 0:
+        if index.audit["missing_pts"]:
+            # A bare stream of pictures, without the file around it that says when each is shown.
+            raise MediaError(f"“{path.name}” has {index.audit['raw']:,} pictures, and none of them says when it is "
+                             "shown.", "Put the video into a file that keeps times, such as MP4 or MKV, and open that.")
         raise MediaError(f"“{path.name}” contains no readable frames.", "The file may be incomplete.")
+    if told := timing_words(index.audit):
+        info.warnings.append(told)
 
     if info.interlaced:
         info.warnings.append(
@@ -245,7 +263,9 @@ def _index_frames(path: Path, stream_index: int, time_base: Fraction, kind: str)
     digest = hashlib.sha256(kind.encode())
     with open_input(path) as container:
         stream = container.streams[stream_index]
-        pts, durations, keys, complete = [], [], [], True
+        pts, dts, durations, keys, complete, untimed, truncated = [], [], [], [], True, 0, False
+        declared = int(stream.frames or 0)  # What the file says of itself, where it does. Kept, and not relied on.
+        reorders = bool(getattr(stream.codec_context, "has_b_frames", True))
         try:
             for packet in container.demux(stream):
                 if packet.size == 0:
@@ -253,22 +273,113 @@ def _index_frames(path: Path, stream_index: int, time_base: Fraction, kind: str)
                 digest.update(packet)
                 if packet.pts is None:
                     complete = False
+                    untimed += 1
                 elif not packet.is_discard:
                     pts.append(packet.pts)
+                    dts.append(packet.dts)
                     durations.append(packet.duration or 0)
                     keys.append(packet.is_keyframe)
         except av.FFmpegError:
-            pass  # A truncated file still has the frames read so far.
+            truncated = True  # A truncated file still has the frames read so far. That it broke off is kept.
+    listed = {"count": len(pts) + untimed, "missing_pts": untimed, "duplicate": len(pts) - len(set(pts))}
     if complete and len(set(pts)) == len(pts):
-        order = np.argsort(np.asarray(pts, dtype=np.int64), kind="stable")
-        index = FrameIndex(np.asarray(pts, np.int64)[order], time_base, np.asarray(durations, np.int64)[order])
+        # The usual case, and the quick one: the file's own list gives every picture one time of its own.
+        times = np.asarray(pts, dtype=np.int64)
+        order = np.argsort(times, kind="stable")
+        index = FrameIndex(times[order], time_base, np.asarray(durations, np.int64)[order])
         index.keys = np.flatnonzero(np.asarray(keys)[order])
+        # Pictures are stored in the order they are decoded in. With a codec that looks ahead that is not the order
+        # they are shown in, and a picture may be stored some places later than it is shown: at most sixteen, in
+        # any codec. Without such a codec the two orders are the same. A file that keeps to that is in order, and
+        # nothing has to be decoded to know it.
+        place = np.empty(len(times), np.int64)
+        place[order] = np.arange(len(times))
+        ahead = int((np.arange(len(times)) - place).max(initial=0))
+        # A picture cannot be shown before it is decoded, and the order of decoding only goes forward.
+        # (Not every file says for every picture when it is decoded; those that it does not say it for are left out.)
+        known = np.asarray([d is not None for d in dts], bool)
+        stored = np.asarray([d for d in dts if d is not None], np.int64)
+        odd = bool(len(stored)) and bool((times[known] < stored).any() or (np.diff(stored) <= 0).any())
+        more = {"packets": listed, "stored_ahead": ahead, "codec_reorders": reorders, "declared_frames": declared}
+        index.audit = {"method": "packets", "raw": len(pts), "missing_pts": 0, "duplicate": 0, "out_of_order": 0,
+                       "truncated": truncated, "normalized": len(index), "examples": []} | more
+        if odd or ahead > (REORDER if reorders else 0):
+            # It does not keep to that, so the list cannot say in which order the pictures really come. They are
+            # decoded to find out. The list of frames stays the one from the file, as it always was.
+            raw, broke = _decoded_times(path, stream_index)
+            index.audit = timing_audit(raw, len(index), "decoded", truncated or broke) | more
         digest.update(order.astype("<i8").tobytes())
         return index, digest.hexdigest()[:32]
 
-    # Some AVI and raw streams have no presentation times until they are decoded.
+    # Some AVI and raw streams have no presentation times until they are decoded. And a list with a time twice, or
+    # with none for some picture, says too little: every picture is decoded to learn its time.
+    raw, broke = _decoded_times(path, stream_index)
+    index = FrameIndex(np.asarray(sorted({t for t in raw if t is not None}), np.int64), time_base)
+    index.audit = timing_audit(raw, len(index), "decoded", truncated or broke) | {
+        "packets": listed, "declared_frames": declared}
+    return index, digest.hexdigest()[:32]
+
+
+REORDER = 16  # How many places later than it is shown a picture can be stored, at most (H.264, HEVC).
+
+
+def _decoded_times(path: Path, stream_index: int) -> tuple[list, bool]:
+    """The time of every picture as the decoder gives them, which is the order they are shown in, and whether
+    reading broke off."""
+    raw, broke = [], False
     with open_input(path) as container:
         stream = container.streams[stream_index]
         stream.thread_type = "AUTO"
-        pts = [f.pts for f in container.decode(stream) if f.pts is not None]
-    return FrameIndex(np.asarray(sorted(set(pts)), np.int64), time_base), digest.hexdigest()[:32]
+        try:
+            for frame in container.decode(stream):
+                raw.append(frame.pts)
+        except av.FFmpegError:
+            broke = True  # What was read so far is what there is.
+    return raw, broke
+
+
+def timing_audit(raw: list, normalized: int, method: str, truncated: bool = False) -> dict:
+    """What the times of the pictures were, counted before they are sorted and each kept once, which is what a list
+    of frames needs and what would hide a file that is not right. ``raw``: the time of every picture in the order the
+    decoder gave them, which is the order they are shown in; None for a picture without a time. A handful of examples
+    is kept, the rest is counted, so this stays small however long the video is."""
+    seen, last, examples = set(), None, []
+    missing = duplicate = backwards = 0
+    for n, t in enumerate(raw):
+        if t is None:
+            missing += 1
+            what = "no time"
+        elif t in seen:
+            duplicate += 1
+            what = "a time that an earlier picture has"
+        elif last is not None and t < last:
+            backwards += 1
+            what = "an earlier time than the picture before it"
+        else:
+            what = ""
+        if what and len(examples) < 12:
+            examples.append({"picture": n, "pts": t, "what": what})
+        if t is not None:
+            seen.add(t)
+            last = t
+    return {"method": method, "raw": len(raw), "missing_pts": missing, "duplicate": duplicate,
+            "out_of_order": backwards, "truncated": truncated, "normalized": normalized, "examples": examples}
+
+
+def timing_words(audit: dict) -> str:
+    """For people: what is unusual about the times of a video's pictures. Empty if nothing is."""
+    parts = []
+    for key, one, many in (("duplicate", "picture has the same time as an earlier one", "pictures have the same time "
+                            "as an earlier one"), ("missing_pts", "picture has no time", "pictures have no time"),
+                           ("out_of_order", "picture comes with an earlier time than the one before it",
+                            "pictures come with an earlier time than the one before them")):
+        if n := audit.get(key):
+            parts.append(f"{n:,} {one if n == 1 else many}")
+    if audit.get("truncated"):
+        parts.append("the file breaks off before its end")
+    if not parts:
+        return ""
+    return (f"The times of this video's pictures are not in order: {'; '.join(parts)}. CleanFrame shows "
+            f"{audit['normalized']:,} frames, each time once and in order"
+            + (f", of the {audit['raw']:,} pictures in the file" if audit["raw"] != audit["normalized"] else "")
+            + ". An export says exactly what it could not use.")

@@ -134,3 +134,50 @@ def onsets(samples: np.ndarray, rate: int, level: float = CLICK * 0.4, apart: fl
     """Seconds at which something loud begins, in samples by channels."""
     loud = np.flatnonzero(np.abs(samples).max(1) >= level)
     return [float(n) / rate for k, n in enumerate(loud) if not k or n - loud[k - 1] > apart * rate]
+
+
+def stamped(path: Path, times, codec: str = "mpeg4", size=(160, 120)) -> Path:
+    """A real file whose pictures are stored one after the other with these times, whatever they are: one twice, or
+    two the wrong way round. Units of 1/24 s. The codec keeps no picture back, so the order of storing is the order
+    of showing. What the file really holds has to be asked of it afterwards (``shown``): files of some kinds put
+    times right as they are written."""
+    with av.open(str(path), "w") as out:
+        v = out.add_stream(codec, rate=24)
+        v.width, v.height, v.pix_fmt = *size, "yuv420p"
+        v.codec_context.max_b_frames = 0
+        packets = []
+        for k in range(len(times)):
+            picture = np.full((size[1], size[0], 3), 20 + (k * 9) % 200, np.uint8)
+            picture[:, (k * 7) % size[0]:(k * 7) % size[0] + 6] = 255
+            frame = av.VideoFrame.from_ndarray(picture, format="rgb24")
+            frame.pts, frame.time_base = k, Fraction(1, 24)
+            packets += v.encode(frame)
+        packets += v.encode(None)
+        for k, packet in enumerate(packets):
+            packet.pts, packet.dts = times[k], k - len(times)
+            out.mux(packet)
+    return path
+
+
+def shown(path: Path) -> list:
+    """The time of every picture as a plain decoder gives them, without anything of CleanFrame's."""
+    with av.open(str(path)) as source:
+        return [frame.pts for frame in source.decode(source.streams.video[0])]
+
+
+def remuxed(path: Path, target: Path, twice=(), without=()) -> Path:
+    """The pictures of a file in a new one as they are, some of them twice and some left out (places in the order
+    of storing)."""
+    with av.open(str(path)) as source, av.open(str(target), "w") as out:
+        video = source.streams.video[0]
+        v = out.add_stream_from_template(video) if hasattr(out, "add_stream_from_template") else out.add_stream(
+            template=video)
+        packets = [p for p in source.demux(video) if p.size]
+        order = [k for n in range(len(packets)) if n not in without for k in ([n, n] if n in twice else [n])]
+        for place, n in enumerate(order):
+            p = packets[n]
+            new = av.Packet(bytes(p))
+            new.pts, new.dts, new.time_base, new.stream = p.pts, place - 64, p.time_base, v
+            new.is_keyframe = p.is_keyframe
+            out.mux(new)
+    return target

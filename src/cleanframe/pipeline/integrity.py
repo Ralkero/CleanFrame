@@ -277,9 +277,11 @@ def findings(report: dict, done: bool = False, failure: str = "") -> list[dict]:
                                                                     "video, and no piece of the file was refused.")
     # -- what looking at the finished file showed
     in_file = counts.get("in_file")
+    how = {"packets": " Its list of pictures was read whole; they were not decoded for this.",
+           "decoded": " Every picture of it was decoded for this."}.get((proof.get("frames") or {}).get("method"), "")
     add("frames", f"{_n(given, 'frame')} given to the encoder" + (
         f", {in_file:,} counted in the file." if in_file is not None else "; the file has as many."))
-    add("order", "The time of every frame of the file was looked at.")
+    add("order", "The time of every frame of the file was looked at: each has one of its own." + how)
     add("timing", (f"The time of every frame was compared with the source: the largest difference is "
                    f"{r['timing_ms']} ms." if "timing_ms" in r else "")
         + (" Frames that are missing leave a gap; nothing moved up." if missing else ""))

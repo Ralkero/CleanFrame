@@ -680,6 +680,7 @@ def _copy_all(info: MediaInfo, index: FrameIndex, partial: Path, settings: Expor
     copied: Counter = Counter()
     ok = False
     shown: list[int] = []  # Pictures are stored in another order than they are shown.
+    seen: set[int] = set()
     early: list[av.Packet] = []
     step = max(1, int(np.median(np.diff(index.pts)))) if len(index) > 1 else 1
     with open_input(info.path) as source:
@@ -694,7 +695,12 @@ def _copy_all(info: MediaInfo, index: FrameIndex, partial: Path, settings: Expor
                         wrote.frames += 1
                         if (i := index.lookup(packet.pts)) is None:
                             wrote.map.strangers += 1
+                        elif i in seen:
+                            # A copy holds what the video holds, so this picture would be in the new file twice at
+                            # one time. Leaving it out is not possible either: others may be built on it.
+                            raise UNCOPYABLE
                         else:
+                            seen.add(i)
                             shown.append(i)
                     # Pictures are stored in another order than they are shown, and some files only say when each is
                     # shown. The first ones then have no place in the order until one that has it is known.
@@ -708,7 +714,10 @@ def _copy_all(info: MediaInfo, index: FrameIndex, partial: Path, settings: Expor
                         if waiting.dts is None:
                             waiting.dts = packet.dts - back * step
                     for ready in early:
-                        writer.copy_picture(ready)
+                        try:
+                            writer.copy_picture(ready)
+                        except av.FFmpegError as exc:  # The new file does not take pictures in such an order.
+                            raise UNCOPYABLE from exc
                     early.clear()
                     if wrote.frames % 200 == 0:
                         report("Copying", min(1.0, wrote.frames / len(index)))
@@ -722,6 +731,12 @@ def _copy_all(info: MediaInfo, index: FrameIndex, partial: Path, settings: Expor
             writer.close(flush=ok)
     wrote.tracks = [(kind, n, copied[n], False) for kind, n in writer.order]
     wrote.chapters, wrote.notes = writer.chapters, writer.notes
+
+
+UNCOPYABLE = MediaError(
+    "The pictures of this video cannot be copied as they are: two of them have the same time, or they are not stored "
+    "in an order that a new file can take.", "Nothing was saved. Choose a video codec instead of copying; the export "
+    "then says which pictures it could not use.")
 
 
 def _packets(container: av.container.InputContainer) -> Counter:
@@ -748,6 +763,25 @@ def _validate(partial: Path, info: MediaInfo, index: FrameIndex, wrote: _Written
         return IntegrityError(PROBLEM, detail, frames.report(checks))
 
     # Every frame that was handed to the encoder is in the file, and in strict mode those are all that were asked for.
+    # ``new`` holds each time once and in order, which is what a list of frames is for and would hide a picture that
+    # is there twice, has no time, or comes out of order. What the file gave before that is in ``audit``, and is
+    # what counts here (see ``media.probe.timing_audit``).
+    audit = new.audit
+    if audit["truncated"]:
+        raise fail("frames", "The new file breaks off before its end.")
+    if audit["raw"] != len(source) or audit["missing_pts"]:
+        odd = [f"{n} {what}" for n, what in ((audit["duplicate"], "at a time that another one has"),
+                                             (audit["missing_pts"], "without a time")) if n]
+        raise fail("frames", f"{len(source)} frames were written and the file has {audit['raw']} pictures"
+                             + (f", {' and '.join(odd)}." if odd else "."))
+    # The file's own list of what it stores. A decoder may pass over a picture that is stored twice, and the file
+    # is still not the one that was written.
+    listed = audit.get("packets") or {}
+    if listed and (listed["count"] != len(source) or listed["duplicate"] or listed["missing_pts"]):
+        odd = [f"{n} {what}" for n, what in ((listed["duplicate"], "at a time that another one has"),
+                                             (listed["missing_pts"], "without a time")) if n]
+        raise fail("frames", f"{len(source)} frames were written and the file stores {listed['count']} pictures"
+                             + (f", {' and '.join(odd)}." if odd else "."))
     if len(new) != len(source):
         raise fail("frames", f"{len(source)} frames were written and the file has {len(new)}.")
     if frames.mode == STRICT and not frames.complete():
@@ -755,7 +789,7 @@ def _validate(partial: Path, info: MediaInfo, index: FrameIndex, wrote: _Written
                              f"{integrity.words(frames.missing())} of the source are missing.")
     checks["frames"] = PASSED
     checked = [f"{len(source):,} frames"]
-    if len(new) > 1 and not (np.diff(new.pts) > 0).all():
+    if audit["duplicate"] or audit["out_of_order"] or (len(new) > 1 and not (np.diff(new.pts) > 0).all()):
         raise fail("order", "Two frames of the file have the same time, or are in the wrong order.")
     checks["order"] = PASSED
     # Each frame is as far from the first one as it is in the source, whichever frames are missing between them.
@@ -791,7 +825,11 @@ def _validate(partial: Path, info: MediaInfo, index: FrameIndex, wrote: _Written
     # "passed" says of them, and ``evidence`` says so. For a part, the sound is also measured against the source
     # below, where it can be heard.
     pieces = {kind: ", ".join(f"{n:,}" for k, _, n, _ in wrote.tracks if k == kind) for kind in kinds}
-    evidence = {"frames": {"kind": "counted"}, "order": {"kind": "every frame"}, "timing": {"kind": "every frame"},
+    # ``method``: "packets" is the file's own list of pictures, read whole and without decoding them; "decoded" means
+    # every picture was decoded to learn its time, which is done when the list alone cannot say.
+    how = {"method": audit["method"], "pictures": audit["raw"]}
+    evidence = {"frames": {"kind": "counted", **how}, "order": {"kind": "every frame", **how},
+                "timing": {"kind": "every frame", **how},
                 "pictures": {"kind": "copied"} if kept else {"kind": "sampled", "compared": looked,
                                                               "of": len(source)},
                 "size": {"kind": "read from the file"}, "chapters": wrote.chapters}
@@ -831,7 +869,11 @@ def _validate(partial: Path, info: MediaInfo, index: FrameIndex, wrote: _Written
                             sound_compared={"measured": "with the source", "silent": "not possible: it is silent"}.get(
                                 evidence.get("sound", {}).get("kind"), "by counting its pieces")
                             if "audio" in kinds else "")
-    verdict["counts"]["in_file"] = len(new)
+    verdict["counts"]["in_file"] = audit["raw"]
+    # What was known of the times of the video's own pictures when it was opened. If something is odd there, the
+    # frames that it concerns are in ``missing``, ``repeated`` and ``late`` above, counted as they were decoded.
+    verdict["source_timing"] = {k: index.audit[k] for k in ("method", "raw", "missing_pts", "duplicate",
+                                                             "out_of_order", "truncated", "normalized")}
     return checked, verdict
 
 
