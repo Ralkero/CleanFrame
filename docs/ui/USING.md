@@ -110,6 +110,20 @@ Details: [EXPORT_RANGE.md](EXPORT_RANGE.md).
 
 The export window remembers format, quality and folder. The pattern for names is in the settings. Exports go into the queue, so you can add several.
 
+### A damaged video
+
+An export has every frame of what you asked for, at its time, or it is not saved. If the video has frames that cannot be
+read, the job stops, names them, and leaves a file that already has the name alone. Everything that was cleaned is kept.
+
+To get what can be saved, press **Export what can be read** on that job, or tick **Leave out frames that cannot be read**
+in the export window. That holds for this one export and is never remembered. The file then lacks those frames, the rest is
+at its original times with the sound in step, and the job reads *saved with frames missing* and lists them.
+
+While cleaning, a frame that cannot be read is another matter: the frames around it still need it. The nearest readable frame
+of the same scene stands in, at most 5 frames away, and the message, the Results panel and the job's report say how many and
+which. Under **Process**, *Bridge unreadable frames* changes the distance, and *Only from frames that can be read* refuses
+it altogether: that part is then not cleaned, and results that were made with stand-ins are not used (they stay on disk).
+
 ## Queue
 
 Every preview and export goes into the queue (**Ctrl+J**), and the window stays free. Each job works with the areas as they were
@@ -124,6 +138,20 @@ continues, and uses everything that was finished.
 
 The details of a running job name the area, the engine, the graphics card, the frames to go, the speed, the time left, the
 working size and the graphics memory. If something is not known, it is left out.
+
+**Report.** Every job that has ended has a report: the page button on its row, or "Report of the last job…" in the command
+list (**F1**). It begins with a few lines: finished or not, how long, how many frames were made and how many used again, the
+file and what was checked in it. *Worth knowing* lists only what was not simply fine. *Technical details* has every check with
+its result, the video as it was read, and for each area the engine asked for and the one that made the results, the model,
+graphics card or processor, the size the engine worked at, frames per run, anything that happened because memory ran short,
+frames that stood in for unreadable ones, and scene cuts. A check reads *passed* only if it ran and was written down;
+otherwise it reads *not performed*, *not applicable* or *inconclusive*, with the reason. Results made by an earlier version
+say less about themselves, and the report says that instead of guessing. **Copy**, **Save as text…** and **Save as JSON…**
+are at the bottom. The report is never sent anywhere.
+
+**If the queue cannot be saved** (a full disk, a folder that cannot be written), the queue says so and work goes on. You can
+try again, keep the queue in another folder, or go on without saving. CleanFrame keeps trying by itself, and the message goes
+away when it works. Closing asks first if waiting jobs would be lost.
 
 ## Workspace
 

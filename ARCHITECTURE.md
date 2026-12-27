@@ -178,11 +178,11 @@ checked against GitHub's hash, and starting the setup is always a click by the u
 | `masks/` | Areas: paint, times, settings, locks, undo |
 | `backends/` | The engines behind one interface |
 | `models/` | Pinned downloads, checksums, licences |
-| `pipeline/` | Planning, finished results, reconstruction, blending, export |
+| `pipeline/` | Planning, finished results, reconstruction, blending, export. `integrity.py`: which frames an export or an engine really got, and the rule for stand-ins. `diagnostics.py`: what a job did, collected for its report |
 | `components/` | AI engines: the list, downloads, installing, repairing |
 | `updates.py`, `about.py` | Looking for new versions; version details and the report for bug reports |
-| `evaluation/` | Test footage and metrics |
-| `desk/` | What both windows share: the worker, the queue, opening, recovery, playing in time, sound output, many videos, masks as pictures |
+| `evaluation/` | Test footage and metrics. `scenarios.py` and `regression.py`: sixteen drawn scenes with a known truth, see [docs/VISUAL_REGRESSION.md](docs/VISUAL_REGRESSION.md) |
+| `desk/` | What both windows share: the worker, the queue, opening, recovery, playing in time, sound output, many videos, masks as pictures. `lock.py`: who owns a list of jobs, between programs. `report.py`: the report of a job as data and as text |
 | `guard.py` | Keeps tests and tools away from a person's data |
 | `ui/` | The classic window: `chrome.py` is layout, `window.py` behaviour. Also the dialogs both windows use, and `app.py`, which starts one of them |
 | `quick/` | The new window: Python objects that decide, and `ui/*.qml` that show |

@@ -10,7 +10,7 @@ once every symbolic link and Windows junction in it is followed, for the part th
 folder, a link to a link, a link to a folder above it, a relative path and a file that does not exist yet inside one
 are all recognised. Upper and lower case are the same where the system says so.
 
-**What this cannot see.** It is a net under tests, not a wall. docs/DEVELOPMENT.md has the whole list; in short:
+**What this cannot see.** It is a net under tests, not a wall. DEVELOPMENT.md has the whole list; in short:
 
 * libraries that write without Python (Qt, FFmpeg, PyTorch, SQLite's own files) and other programs. Code that hands
   such a library a path asks ``check`` first, Qt's own files are moved by ``tools/isolated.py``, and a program that is

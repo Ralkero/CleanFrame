@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.4.0-preview.3 (unreleased)
+
+Corrections after an independent audit, and a way to see what a job really did. Every change, with its reason and how it was
+tested: [docs/audits](docs/audits/PHASE_1_4D_INTEGRITY_AUDIT.md). Nothing about engines, models, quality or masks changed.
+
+- **An export is complete, or it is not saved.** If a damaged video has frames that cannot be read, the export stops, says which,
+  and leaves an existing file alone. "Leave out frames that cannot be read" in the export window, or "Export what can be read" on
+  the refused job, saves what there is, in step with the sound, and tells you exactly which frames are missing. Before, such a
+  file was saved as finished with a note.
+- **Scene cuts between strongly coloured shots are found.** A calculation overflowed and missed them. Videos are examined once
+  more, which takes seconds. Finished results are kept; the few that reached across such a cut are made again.
+- **Frames that cannot be read while cleaning.** The nearest readable frame may still stand in, now only within the same scene and
+  at most 5 frames away, and you are told how many and which. "Only from frames that can be read" under Process refuses it.
+- **Report of a job.** Each finished job in the queue has a report: what was asked for, which engine, model and graphics card
+  really did it, at what size, what was used again, every check with its result, and anything that went differently. Copy it,
+  or save it as text or JSON. It stays on your computer.
+- **A queue that cannot be saved says so**, offers another folder, and closing asks before waiting jobs would be lost.
+- **Two windows starting together** no longer both take over the jobs that a closed window left.
+- An export never takes the name of a file that appeared while it was being written, on any system. If it cannot get its name at
+  all, the finished video stays in the folder under its working name instead of being deleted.
+
+For developers: tests cannot change a person's data through a link or junction either, and a second, independent check compares
+the real data folders before and after every run. `tools/visual_regression.py` measures reconstructions against pictures that are
+known to be right: [docs/VISUAL_REGRESSION.md](docs/VISUAL_REGRESSION.md).
+
 ## 0.4.0-preview.2 (unreleased)
 
 The new window is now the one that opens. The classic one stays: "Switch to the classic window…" in the CleanFrame menu, or

@@ -8,6 +8,8 @@ How to use them: [USING.md](USING.md). `desk/queue.py` leads, `desk/keep.py` sto
 <data folder>/queue/
     1f0c….json           the jobs of one window
     1f0c….bak            the version before the last change
+    1f0c….lock           held by the window for as long as its process lives
+    taking-over.gate     held by the one window that is taking lists over right now
     8ab31c02.cleanframe  one job's own copy of the project, with its paint
 ```
 
@@ -20,8 +22,16 @@ How to use them: [USING.md](USING.md). `desk/queue.py` leads, `desk/keep.py` sto
  "tasks": [{"id": "8ab31c02", "kind": "export", "state": "waiting", "ranges": [[48, 168]], "target": "…", "source": {}, "batch": ""}]}
 ```
 
-- **Every window has a file of its own.** Two open windows never write the same one. A window that starts takes over the files of windows
-  that are gone, which it recognises by process number and start time. Whoever renames a file first has it.
+- **Every window has a file of its own.** Two open windows never write the same one, and nothing limits CleanFrame to one window.
+- **Taking over.** A window that starts takes over the lists of windows that are gone. A window holds an operating-system lock on
+  its `.lock` file (`desk/lock.py`), which the system releases when the process ends, however it ends. To take a list, a window
+  needs that lock, writes the jobs into its own list on disk, and only then removes the other. Nothing is renamed. One window at a
+  time does this, so each job ends up in exactly one list, also when two windows start together or one dies half-way. Lists written
+  by versions before 0.4.0-preview.3 have no lock and are still judged by process number and start time; such an old window and a
+  new one that take over the same list in the same instant are not protected from each other.
+- **A list that cannot be written.** The queue knows three states apart: saved, latest changes not saved (the list from before is
+  intact), never saved. The window shows the last two while jobs would be lost, tries again every 20 seconds, and can keep the queue
+  in another folder (`queue_folder` in the settings). A failed write leaves the list and its backup byte for byte as they were.
 - **A file is replaced as a whole**, after the new one has reached the disk. If the checksum is wrong, the version before is used, and
   you are told. If that is damaged too, both are put aside, and the window starts with an empty list.
 - **Jobs from a newer version** are left alone.

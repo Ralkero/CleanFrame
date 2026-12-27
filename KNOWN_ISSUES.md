@@ -48,6 +48,21 @@
 
 ## Limits
 
+- **Damaged videos.** Whether a frame can be read is the decoder's word. A frame that it returns damaged but without an error
+  is a frame like any other. After an export, presence, order and time are checked for every frame, the picture itself for
+  eight of them.
+- **Scene cuts** are found by how different two frames are. A cut between two shots that look alike can be missed; then a run
+  of frames given to an engine may span it, and a stand-in for an unreadable frame may come from the other shot. The job's
+  report lists the cuts that were found.
+- **Reports of results from earlier versions** say *inconclusive* for what those versions did not write down (engine, model,
+  size, stand-ins). The results themselves are used as before.
+- **A result made with stand-in frames** is ignored by versions before 0.4.0-preview.3, which make it again.
+- **Two versions at once.** A window of an earlier version and one of this version that both start in the instant in which a
+  third window's queue is left behind can still both take its jobs.
+- **Export to a drive without hard links** on Linux systems too old for `renameat2` (FAT, some network storage): for an
+  instant a program that swaps the reserved, empty file for its own would lose that file. On Windows this cannot happen.
+- **A video that could not get its final name** stays in the folder under its working name; CleanFrame says which and does
+  not remove it later.
 - **Masks do not move.** Something that travels across the picture needs a painted area that covers its whole path.
 - **A background that is never visible has to be invented.** On a still shot with a permanent logo there is nothing to
   restore, and every engine guesses. The same goes for a camera that only moves along the line of the text. Look closely
@@ -76,6 +91,12 @@
   programs were using it, clear the area's results and preview again to have it chosen afresh.
 - **Areas that touch** are rendered again where both are active, once. Lock an area to prevent that; the other one is
   then blended over it.
+
+## Linux
+
+CleanFrame for Linux is not released. Its tests run on GitHub for information. Two of them fail there and were failing before
+this phase: `tests/test_components.py::test_remove` and `tests/test_setup.py::test_stop_and_continue`. Everything that phase 1.4D
+added or changed passes on Linux.
 
 ## Licence
 

@@ -2,7 +2,7 @@
 
 For whoever picks this up next, person or AI. Read this, then ARCHITECTURE.md and KNOWN_ISSUES.md.
 
-**As of 26 December 2026: Phases 0, 1, 1.2, 1.3 and 1.4 (A, B and C) are done. The new window is the one that opens.** 0.1.0 is on `main` and published at
+**As of 27 December 2026: Phases 0, 1, 1.2, 1.3 and 1.4 (A, B, C and D) are done. The new window is the one that opens.** 0.1.0 is on `main` and published at
 <https://github.com/Ralkero/CleanFrame>. Phase 1.2 (finished areas stay finished) and 1.3 (Windows app, installer, setup,
 releases) are on the branch `phase-1.3`, pushed but not merged. `0.3.0-beta.1` is ready to be tagged; nobody has tagged or
 published it. RELEASING.md has the steps.
@@ -11,6 +11,17 @@ Phase 1.4 is on `phase-1.4-ui` (audit and two prototypes), `phase-1.4b` (the new
 a part, lasting queue, many videos, 0.4.0-preview.2), which contains all branches before it. Pushed, not merged, not released. Start with
 [docs/ui/README.md](docs/ui/README.md) and [docs/ui/STATE.md](docs/ui/STATE.md); what was tested and how is in
 [docs/ui/TEST_RESULTS_1.4C.md](docs/ui/TEST_RESULTS_1.4C.md).
+
+Phase 1.4D is on `phase-1.4d` (0.4.0-preview.3), which continues `phase-1.4c`. It adds no feature. An outside audit of commit
+`e62e76e` named seven defects (CF-01 to CF-07): scene detection that wrapped around in 8-bit arithmetic, exports that could
+lose frames without a word, engines that were given other frames than asked for, two windows taking over the same abandoned
+jobs, a queue that could not be saved and said nothing, test isolation that links could walk around, and a moment in which an
+export could replace a file. All seven were reproduced, corrected and are held by tests that fail on the audited code. Every
+job now has a report. Pushed, not merged, not released. Read
+[docs/audits/PHASE_1_4D_INTEGRITY_AUDIT.md](docs/audits/PHASE_1_4D_INTEGRITY_AUDIT.md) (each finding),
+[docs/audits/PHASE_1_4D_BEHAVIOR_CHANGES.md](docs/audits/PHASE_1_4D_BEHAVIOR_CHANGES.md) (everything that behaves differently) and
+[docs/audits/PHASE_1_4D_VERIFICATION.md](docs/audits/PHASE_1_4D_VERIFICATION.md) (what was run, on what, and what was not).
+A second audit by somebody else is planned; nothing should be released before it.
 
 ## Goal
 
@@ -35,7 +46,15 @@ time. AMD GPUs come first: an RX 9070 XT, on Windows 11 and CachyOS. No cloud, n
 | Export of a part, exact to the frame and the sample | `test_range_export.py`, `test_range_window.py`, `packaging/acceptance.py` |
 | Queue after closing, crashes and damaged files; many videos; long jobs | `test_queue.py`, `test_batch.py`, `test_long_work.py` |
 | The finished app from the first film to the classic window and back, with real AI at 4K, 34 steps | `packaging/acceptance.py` |
-| Tests and tools cannot change a person's data | `test_isolation.py`, and a list of all files before and after |
+| Tests and tools cannot change a person's data | `test_isolation.py`, `test_isolation_links.py`, and a list of all files before and after |
+| Scene cuts found by arithmetic that cannot wrap around | `test_scene_math.py`, against a separate calculation in plain integers |
+| An export has every frame or says exactly which are missing; nothing is saved in between | `test_export_integrity.py`, `test_export_publish.py` with real processes |
+| Engines get the frames they ask for, or the stand-in is written down | `test_input_integrity.py` |
+| Two programs never take over the same abandoned job; a queue that cannot be saved says so | `test_queue_recovery.py` with real processes at a barrier, `test_queue_persistence.py` |
+| Every job has a report that says what was checked and what was not | `test_report.py` |
+| The seven audit findings stay corrected | `test_audit_findings.py` runs `tools/audit_repro.py`; on GitHub the new tests are also run against the audited code and must fail there |
+| A change in what CleanFrame paints is noticed | `test_visual_regression.py`, `tools/visual_regression.py`, [docs/VISUAL_REGRESSION.md](docs/VISUAL_REGRESSION.md) |
+| The tests on Linux | GitHub workflow `linux.yml`, Ubuntu, without a graphics card |
 | Installer, portable version, update, removal, on paths with spaces and foreign letters | `packaging/test_app.py`, here and on GitHub |
 | Setup with real downloads, stopped and continued; repair of damaged engines and models | By a program operating the packaged app, 24 December 2026 |
 | Installing and using it without Python, Git or Visual C++ libraries | GitHub workflow, in a bare Windows container, AI on the processor |
@@ -76,6 +95,7 @@ THIRD_PARTY_LICENSES.md.
 
 ## Next: a public beta
 
+0. The second audit of phase 1.4D, by somebody who did not write it. `tools/audit_repro.py` and the audit documents are made for that.
 1. A person uses the preview for real work, with real speakers. The findings decide what is fixed before anything else.
 2. Merge, tag and publish, if the user wants to. RELEASING.md has the steps.
 

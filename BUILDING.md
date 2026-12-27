@@ -23,7 +23,7 @@ Logs are in `build/logs`, test reports and pictures in `build/reports`.
 To keep an earlier build, or one that you are using, give the new one a folder of its own:
 
 ```powershell
-scripts/build_all.ps1 -To dist/CleanFrame-0.4.0-preview.2
+scripts/build_all.ps1 -To dist/CleanFrame-0.4.0-preview.3
 ```
 
 The scripts for single steps take it from the variable `CLEANFRAME_DIST`.

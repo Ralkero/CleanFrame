@@ -36,10 +36,16 @@ On Windows set `PYTHONUTF8=1` if you print file names.
 | `test_range_export.py`, `test_range_window.py`, `test_targets.py` | Exports of a part: every kind of sound, subtitles, chapters; names and places |
 | `test_queue.py`, `test_batch.py`, `test_long_work.py` | The queue after crashes and damage, many videos, time left, notifications |
 | `test_scenes.py` | Scene cuts and jumping between them |
-| `test_isolation.py` | That nothing here can change a person's data |
+| `test_isolation.py`, `test_isolation_links.py` | That nothing here can change a person's data, also through links, junctions, open folders and programs it starts |
+| `test_scene_math.py` | The difference between two pictures against a calculation in higher precision; old scene files |
+| `test_export_integrity.py`, `test_export_publish.py` | An export is complete or is not saved; recovery says what is missing; a name is never taken from another file |
+| `test_input_integrity.py` | Frames that stand in for unreadable ones: recorded, limited, refusable |
+| `test_queue_recovery.py`, `test_queue_persistence.py` | Real processes taking over a dead window's queue; a queue that cannot be written |
+| `test_report.py` | The report of a job: no check is called passed that did not run or was not written down |
+| `test_visual_regression.py` | Sixteen made-up scenes through the whole pipeline, see [docs/VISUAL_REGRESSION.md](docs/VISUAL_REGRESSION.md) |
 | `test_gpu.py` | Each engine on the GPU, and that ProPainter is steadier than LaMa |
 
-`python tools/test.py` runs them all in about a minute and a half, in parts at the same time. It fails if any test is missing, skipped
+`python tools/test.py` runs them all in about two minutes, in parts at the same time. It fails if any test is missing, skipped
 without a reason, or if a part ends early.
 
 The finished Windows files have their own tests, see [BUILDING.md](BUILDING.md).
@@ -61,6 +67,8 @@ Start it with `.venv\Scripts\python -m cleanframe`. How it is built: [docs/ui/FR
 | `tools/screenshots.py` | The pictures in the documents |
 | `tools/shaders.py` | Compiles the shaders. The results are in the repository, so this is only needed after a change |
 | `tools/measure.py` | Playing, sound, waveforms, exports, the queue, closing and the AI engines. `--src FOLDER` measures another version |
+| `tools/visual_regression.py` | Reconstructs scenes whose true picture is known and measures the result, see [docs/VISUAL_REGRESSION.md](docs/VISUAL_REGRESSION.md) |
+| `tools/audit_repro.py` | Shows each finding of the 1.4D audit, or that it is gone. `CLEANFRAME_SOURCE=<src of another version>` runs it, and any test, against that version |
 | `experiments/frontend/tools/bench.py` | Measures all four windows |
 
 To use the app's own AI engines instead of the ones in `.venv`, set `CLEANFRAME_MANAGED=1`.
@@ -94,6 +102,34 @@ home = isolated.enter(models=True)   # with the installed AI engine and models, 
 - Never try the protection on real data. `tests/test_isolation.py` does it on made-up profiles, and also fails if a script in
   `tools/`, `packaging/` or `experiments/frontend/tools/` runs CleanFrame without the helper.
 
+### What the guard sees, and what it does not
+
+`cleanframe.guard` is a net under tests, **not a security boundary**. It hears what Python reports before it opens or changes a
+file (audit events), and nothing else.
+
+It recognises a protected folder under another name: as written or as the place on disk the path leads to, with every symbolic
+link and Windows junction followed for the part that exists. So a link, a link to a link, a link to a folder above, a relative
+path, `\\?\C:\…`, a short 8.3 name, other upper and lower case where the system ignores it, a file that does not exist yet,
+and a path given relative to an open folder (`dir_fd`) all count. It also refuses to start a program whose environment leaves
+`CLEANFRAME_KEEP_OUT` out.
+
+It does **not** see:
+
+| What | Why | What stands in its place |
+|---|---|---|
+| A native library that writes by itself: Qt (`QSettings`, `QImage.save`, its caches), FFmpeg through PyAV, PyTorch, SQLite's journal | No Python call is made | Code that hands such a library a path calls `guard.check(path)` first; Qt's own files are moved by `tools/isolated.py`; the snapshot below |
+| Another program, or a child that was started in a way Python does not report | It is not this process | Children started through `subprocess`, `os.exec*`, `os.spawn*` and `os.posix_spawn` must carry the variable; the snapshot |
+| A second hard link to a protected file that lies outside the folder | Both names are the same file, and neither leads through the folder | The snapshot (the file's size and time change) |
+| A network share or another name for the same drive: `\\localhost\C$\…`, `subst`, a second mount, `\\?\GLOBALROOT\…`, `\\?\Volume{…}\…` | Nothing in the path says where it leads, and the last two are taken for devices | The snapshot |
+| A file that was opened before the folders were named, or a link that is put in place between the check and the use | The check is made once, at the call | Call `isolated.enter()` first; the snapshot |
+| Memory-mapped writes, and what the file system does by itself | Not reported | The snapshot |
+
+**The snapshot** is the second check and shares no code with the guard. `isolated.enter()` records name, size, time and rights of
+everything in the real data folders (installed engines and models are only listed by folder), and when the program ends it looks
+again. A difference is printed as `PROTECTED DATA CHANGED` with the names, and the program ends with exit code 3. It cannot
+tell *who* made the change: if you use your installed CleanFrame while a tool runs, that looks the same. It also cannot undo
+anything; it only makes sure that it is not missed.
+
 **What it cannot prevent:** Windows itself remembers the last files and folders of its file dialogs, in the registry of whoever is signed in
 (`Explorer\ComDlg32`). `pytest` and the tools never open those dialogs. `packaging/acceptance.py` does, because a person does, too: afterwards
 the names of its test films are in the lists that Windows offers in "Open" windows. CleanFrame's own data is not affected.
@@ -120,6 +156,15 @@ their size.
 ```
 
 `tools/watch.ps1 -Log <file>` shows its progress in a window if you redirect its output to a file.
+
+## Visual regression
+
+```powershell
+.venv\Scripts\python tools\visual_regression.py local\visual --suite routine
+```
+
+Sixteen made-up scenes, each engine, measured against the picture that is known to be right. What is measured, what is exact,
+where the allowed differences come from and what the suite cannot see: [docs/VISUAL_REGRESSION.md](docs/VISUAL_REGRESSION.md).
 
 ## Things that cost time to find
 
