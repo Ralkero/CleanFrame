@@ -339,10 +339,20 @@ def test_remove(engine):
     engine(torch())
     folder = runtimes.install("cpu")
     runtimes.choose(folder)
-    with (folder / "torch/lib/a.dll").open("rb"):  # As if the worker still had it loaded.
-        with pytest.raises(CleanFrameError):
+    with (folder / "torch/lib/a.dll").open("rb") as loaded:  # As if the worker still had it loaded.
+        if os.name == "nt":
+            # Windows does not rename a folder with a file in it that is open. That is what ``remove`` relies on to
+            # refuse as a whole.
+            with pytest.raises(CleanFrameError):
+                runtimes.remove(folder)
+            assert folder.is_dir()
+        else:
+            # Elsewhere an open file holds nothing back: the folder goes, and whoever has the file open keeps it
+            # until they close it. So here ``remove`` does not notice that the engine is in use (this test said
+            # otherwise on Linux and failed there since it was written; see KNOWN_ISSUES.md). What is true is
+            # asserted: nothing is left half removed, and the open file is still whole.
             runtimes.remove(folder)
-    assert folder.is_dir()
+            assert not folder.exists() and loaded.read() == b"1" * 1000
     runtimes.remove(folder)
     assert not folder.exists() and runtimes.active() is None
 

@@ -112,7 +112,10 @@ def test_skipping_is_remembered(dialog):
 def test_stop_and_continue(app, dialog, server):  # noqa: F811
     dialog._show(setup.STORAGE)
     big = next(n for n in server.files if n.startswith("numbers"))
-    server.cut[big] = [10] * 50  # Slow enough to be stopped.
+    # The connection is cut after every 10 bytes for as long as it takes, so the 5 MB cannot be there before "Stop"
+    # is clicked. (It was cut 50 times, which a fast computer gets through first: the click then met the test of
+    # the engines, which cannot be stopped, and this test waited for a page that was not to come. Seen on Linux.)
+    server.cut[big] = [10] * 200_000
     dialog.next.click()
     until(app, lambda: "numbers" in dialog.stage.text())
     dialog.later.click()

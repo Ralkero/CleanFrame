@@ -21,12 +21,14 @@ env:
   QT_QPA_PLATFORM: offscreen
   # The commit that the audit of phase 1.4D looked at.
   AUDITED: e62e76e32bb1a51dbcb6f962b4bfae6a407c31b1
+  # The commit that the second audit looked at (findings CF-08 to CF-14).
+  AUDITED_AGAIN: 427ebd2c53d9737747827ce0150f0bde24ebf505
 
 jobs:
   system:
     name: Tests that depend on the system
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, fetch-depth: 0 }
@@ -44,6 +46,13 @@ jobs:
           uv run --no-sync pytest -q -rs
           tests/test_isolation.py tests/test_isolation_links.py tests/test_export_publish.py
           tests/test_queue_recovery.py tests/test_targets.py tests/test_scene_math.py tests/test_audit_findings.py
+      - name: The second audit, CF-08 to CF-14
+        run: >
+          uv run --no-sync pytest -q -rs
+          tests/test_queue_durability.py tests/test_cache_policy.py tests/test_export_publication.py
+          tests/test_queue_identity.py tests/test_diagnostics_truth.py tests/test_timing_audit.py
+          tests/test_baseline_enforcement.py tests/test_review_paths.py tests/test_report.py tests/test_export_integrity.py
+          tests/test_range_export.py
       - name: Sixteen made-up scenes, exact checks and the recorded quality
         run: uv run --no-sync pytest -q -rs tests/test_visual_regression.py
       - name: The audited version shows the findings that are about this system
@@ -51,8 +60,13 @@ jobs:
           git worktree add --detach build/audited "$AUDITED"
           for finding in cf06 cf07; do
             echo "::group::$finding with the audited source"
-            if CLEANFRAME_SOURCE="$PWD/build/audited/src" uv run --no-sync python tools/audit_repro.py "$finding"; then
-              echo "::error::$finding did not show with the audited source"; exit 1
+            # 1 means that it showed. 0 means that it did not, and 2 that the reproduction could not run, which
+            # proves nothing either way.
+            code=0
+            CLEANFRAME_SOURCE="$PWD/build/audited/src" uv run --no-sync python tools/audit_repro.py "$finding" || code=$?
+            if [ "$code" != 1 ]; then
+              echo "::error::$finding ended with $code with the audited source; 1 (the finding shows) was expected"
+              exit 1
             fi
             echo "::endgroup::"
             echo "::group::$finding with this source"
@@ -63,8 +77,47 @@ jobs:
         run: |
           for file in tests/test_isolation_links.py tests/test_export_publish.py tests/test_queue_recovery.py \
                       tests/test_audit_findings.py; do
-            if CLEANFRAME_SOURCE="$PWD/build/audited/src" uv run --no-sync pytest -q -p no:cacheprovider "$file" > out.txt 2>&1; then
-              tail -5 out.txt; echo "::error::$file passes with the audited source"; exit 1
+            # 1 means that tests ran and failed. Anything else (0: all passed; 2 and up: they could not be run) is
+            # not what this step is for.
+            code=0
+            CLEANFRAME_SOURCE="$PWD/build/audited/src" uv run --no-sync pytest -q -p no:cacheprovider "$file" > out.txt 2>&1 || code=$?
+            if [ "$code" != 1 ]; then
+              tail -15 out.txt; echo "::error::$file ended with $code with the audited source; 1 (tests fail) was expected"
+              exit 1
+            fi
+            echo "$file with the audited source: $(tail -1 out.txt)"
+          done
+
+      - name: The version of the second audit shows its seven findings, and this one does not
+        run: |
+          git worktree add --detach build/audited-again "$AUDITED_AGAIN"
+          for finding in cf08 cf09 cf10 cf11 cf12 cf13 cf14; do
+            echo "::group::$finding with the audited source"
+            # 1 means that it showed. 0 means that it did not, and 2 that the reproduction could not run, which
+            # proves nothing either way.
+            code=0
+            CLEANFRAME_SOURCE="$PWD/build/audited-again/src" uv run --no-sync python tools/audit_repro.py "$finding" || code=$?
+            if [ "$code" != 1 ]; then
+              echo "::error::$finding ended with $code with the audited source; 1 (the finding shows) was expected"
+              exit 1
+            fi
+            echo "::endgroup::"
+            echo "::group::$finding with this source"
+            uv run --no-sync python tools/audit_repro.py "$finding"
+            echo "::endgroup::"
+          done
+      - name: The tests of the second audit fail with the version it looked at
+        run: |
+          for file in tests/test_queue_durability.py tests/test_cache_policy.py tests/test_export_publication.py \
+                      tests/test_queue_identity.py tests/test_diagnostics_truth.py tests/test_timing_audit.py \
+                      tests/test_baseline_enforcement.py; do
+            # 1 means that tests ran and failed. Anything else (0: all passed; 2 and up: they could not be run) is
+            # not what this step is for.
+            code=0
+            CLEANFRAME_SOURCE="$PWD/build/audited-again/src" uv run --no-sync pytest -q -p no:cacheprovider "$file" > out.txt 2>&1 || code=$?
+            if [ "$code" != 1 ]; then
+              tail -15 out.txt; echo "::error::$file ended with $code with the audited source; 1 (tests fail) was expected"
+              exit 1
             fi
             echo "$file with the audited source: $(tail -1 out.txt)"
           done
