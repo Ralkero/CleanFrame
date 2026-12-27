@@ -1,0 +1,36 @@
+{
+ "version": "0.4.0-preview.4",
+ "tests": {
+  "window": {
+   "outcome": "passed",
+   "seconds": 4.7
+  },
+  "basic_workflow": {
+   "outcome": "passed",
+   "seconds": 5.4
+  },
+  "new_window": {
+   "outcome": "passed",
+   "seconds": 12.9
+  },
+  "which_window": {
+   "outcome": "passed",
+   "seconds": 6.7
+  },
+  "sound": {
+   "outcome": "passed",
+   "seconds": 4.5
+  },
+  "worker_crash": {
+   "outcome": "passed",
+   "seconds": 5.4
+  }
+ },
+ "numbers": {
+  "first_start_s": 2.73,
+  "second_start_s": 1.08,
+  "new_first_start_s": 3.56,
+  "new_second_start_s": 1.58,
+  "sound": "Sound plays at 48000 samples a second through wasapi"
+ }
+}

@@ -1,0 +1,60 @@
+{
+ "version": "0.4.0-preview.4",
+ "tests": {
+  "ai_engine": {
+   "outcome": "passed",
+   "seconds": 95.1
+  },
+  "offline": {
+   "outcome": "passed",
+   "seconds": 48.6
+  }
+ },
+ "numbers": {
+  "self_test_with_empty_caches_s": 95.1,
+  "self_test": {
+   "gpu": "AMD Radeon RX 9070 XT",
+   "torch": "2.15.0+rocm10.2.0",
+   "problem": "",
+   "device": "cuda",
+   "engines": {
+    "opencv": {
+     "installed": true,
+     "ok": true,
+     "device": "cpu",
+     "load_seconds": 0.0,
+     "seconds": 0.01,
+     "gpu_memory_mb": 0,
+     "problem": ""
+    },
+    "lama": {
+     "installed": true,
+     "ok": true,
+     "device": "cuda",
+     "load_seconds": 2.1,
+     "seconds": 40.45,
+     "gpu_memory_mb": 577,
+     "problem": ""
+    },
+    "sttn": {
+     "installed": true,
+     "ok": true,
+     "device": "cuda",
+     "load_seconds": 0.16,
+     "seconds": 4.11,
+     "gpu_memory_mb": 1152,
+     "problem": ""
+    },
+    "propainter": {
+     "installed": true,
+     "ok": true,
+     "device": "cuda",
+     "load_seconds": 18.11,
+     "seconds": 18.3,
+     "gpu_memory_mb": 391,
+     "problem": ""
+    }
+   }
+  }
+ }
+}

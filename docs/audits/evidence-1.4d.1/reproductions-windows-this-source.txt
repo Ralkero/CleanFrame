@@ -1,0 +1,175 @@
+x265 [info]: HEVC encoder version 4.2+1-e444744
+x265 [info]: build info [Windows][GCC 15.2.0][64 bit] 8bit+10bit+12bit
+x265 [info]: using cpu capabilities: MMX2 SSE2Fast LZCNT SSSE3 SSE4.2 AVX FMA3 BMI2 AVX2
+x265 [info]: Main profile, Level-2 (Main tier)
+x265 [info]: Thread pool created using 32 threads
+x265 [info]: Slices                              : 1
+x265 [info]: frame threads / pool features       : 5 / wpp(4 rows)
+x265 [warning]: Source height < 720p; disabling lookahead-slices
+x265 [info]: Coding QT: max CU size, min CU size : 64 / 8
+x265 [info]: Residual QT: max TU size, max depth : 32 / 1 inter / 1 intra
+x265 [info]: ME / range / subpel / merge         : hex / 57 / 2 / 3
+x265 [info]: Keyframe min / max / scenecut / bias  : 25 / 250 / 40 / 5.00 
+x265 [info]: Lookahead / bframes / badapt        : 20 / 4 / 2
+x265 [info]: b-pyramid / weightp / weightb       : 1 / 1 / 0
+x265 [info]: References / ref-limit  cu / depth  : 3 / off / on
+x265 [info]: AQ: mode / str / qg-size / cu-tree  : 2 / 1.0 / 32 / 1
+x265 [info]: Rate Control / qCompress            : CRF-28.0 / 0.60
+x265 [info]: tools: rd=3 psy-rd=2.00 early-skip rskip mode=1 signhide tmvp
+x265 [info]: tools: b-intra strong-intra-smoothing deblock sao
+x265 [info]: frame I:      1, Avg QP:31.50  kb/s: 26.00   
+x265 [info]: frame P:      1, Avg QP:33.00  kb/s: 4.80    
+x265 [info]: frame B:      1, Avg QP:36.00  kb/s: 4.40    
+x265 [info]: Weighted P-Frames: Y:0.0% UV:0.0%
+
+encoded 3 frames in 0.03s (100.00 fps), 11.73 kb/s, Avg QP:33.50
+x265 [info]: HEVC encoder version 4.2+1-e444744
+x265 [info]: build info [Windows][GCC 15.2.0][64 bit] 8bit+10bit+12bit
+x265 [info]: using cpu capabilities: MMX2 SSE2Fast LZCNT SSSE3 SSE4.2 AVX FMA3 BMI2 AVX2
+x265 [info]: Main profile, Level-2 (Main tier)
+x265 [info]: Thread pool created using 32 threads
+x265 [info]: Slices                              : 1
+x265 [info]: frame threads / pool features       : 5 / wpp(4 rows)
+x265 [warning]: Source height < 720p; disabling lookahead-slices
+x265 [info]: Coding QT: max CU size, min CU size : 64 / 8
+x265 [info]: Residual QT: max TU size, max depth : 32 / 1 inter / 1 intra
+x265 [info]: ME / range / subpel / merge         : hex / 57 / 2 / 3
+x265 [info]: Keyframe min / max / scenecut / bias  : 25 / 250 / 40 / 5.00 
+x265 [info]: Lookahead / bframes / badapt        : 20 / 4 / 2
+x265 [info]: b-pyramid / weightp / weightb       : 1 / 1 / 0
+x265 [info]: References / ref-limit  cu / depth  : 3 / off / on
+x265 [info]: AQ: mode / str / qg-size / cu-tree  : 2 / 1.0 / 32 / 1
+x265 [info]: Rate Control / qCompress            : CRF-28.0 / 0.60
+x265 [info]: tools: rd=3 psy-rd=2.00 early-skip rskip mode=1 signhide tmvp
+x265 [info]: tools: b-intra strong-intra-smoothing deblock sao
+Stand-ins for Area 1, frames 16 to 24: {21: 20, 22: 20, 23: 20}
+Stand-ins for Area 1, frames 24 to 32: {24: 25, 26: 25, 27: 25, 28: 30, 29: 30}
+Another window has been taking over the queue for 3.0 s; nothing was taken
+The folder for the queue cannot be made
+Traceback (most recent call last):
+  File "<checkout>\src\cleanframe\quick\work.py", line 119, in _queue_folder
+    return paths.queue_dir()
+           ^^^^^^^^^^^^^^^^^
+  File "<checkout>\src\cleanframe\paths.py", line 153, in queue_dir
+    return _sub("queue")
+           ^^^^^^^^^^^^^
+  File "<checkout>\src\cleanframe\paths.py", line 95, in _sub
+    path.mkdir(parents=True, exist_ok=True)
+  File "<home>\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\pathlib.py", line 1311, in mkdir
+    os.mkdir(self, mode)
+FileExistsError: [WinError 183] Cannot create a file when that file already exists: '<home>\\AppData\\Local\\Temp\\cleanframe-alone-dola7_9l\\queue'
+The queue could not be saved in <home>\AppData\Local\Temp\cleanframe-alone-dola7_9l\queue
+Traceback (most recent call last):
+  File "<checkout>\src\cleanframe\desk\keep.py", line 197, in save
+    self.folder.mkdir(parents=True, exist_ok=True)
+  File "<home>\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\pathlib.py", line 1311, in mkdir
+    os.mkdir(self, mode)
+FileExistsError: [WinError 183] Cannot create a file when that file already exists: '<home>\\AppData\\Local\\Temp\\cleanframe-alone-dola7_9l\\queue'
+The copy of the project of job 1dac9db0 is gone: None
+The queue could not be saved in <home>\AppData\Local\Temp\cleanframe-alone-dola7_9l\queue
+Traceback (most recent call last):
+  File "<checkout>\src\cleanframe\desk\keep.py", line 197, in save
+    self.folder.mkdir(parents=True, exist_ok=True)
+  File "<home>\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\pathlib.py", line 1311, in mkdir
+    os.mkdir(self, mode)
+FileExistsError: [WinError 183] Cannot create a file when that file already exists: '<home>\\AppData\\Local\\Temp\\cleanframe-alone-dola7_9l\\queue'
+Closing without the queue on disk, as the user chose: 1 jobs
+The queue could not be saved in <home>\AppData\Local\Temp\cleanframe-alone-dola7_9l\queue
+Traceback (most recent call last):
+  File "<checkout>\src\cleanframe\desk\keep.py", line 197, in save
+    self.folder.mkdir(parents=True, exist_ok=True)
+  File "<home>\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\pathlib.py", line 1311, in mkdir
+    os.mkdir(self, mode)
+FileExistsError: [WinError 183] Cannot create a file when that file already exists: '<home>\\AppData\\Local\\Temp\\cleanframe-alone-dola7_9l\\queue'
+The queue was not saved when the window closed: Cannot create a file when that file already exists. Jobs in it: 1
+Job 1dac9db0 (A job that waits) cannot go on the next time: Its copy of the project is no longer in the folder of the queue
+A job's copy of the project could not be kept with the queue
+Traceback (most recent call last):
+  File "<checkout>\src\cleanframe\desk\queue.py", line 760, in _copy
+    copy = self.keep.store(task.id, data)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<checkout>\src\cleanframe\desk\keep.py", line 154, in store
+    with partial.open("wb") as f:
+         ^^^^^^^^^^^^^^^^^^
+  File "<home>\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\pathlib.py", line 1013, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<checkout>\tools\audit_repro.py", line 306, in refused
+    raise OSError(28, "No space left on device")  # A project, under its name or while it is written.
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OSError: [Errno 28] No space left on device
+Job b60ea298 (A job that waits) cannot go on the next time: No space left on device
+source: <checkout>\src
+CF01  Scene detection: two fully saturated colours a quarter of the colour circle apart differ by 60.
+  difference of HSV [0, 255, 255] and [90, 255, 255]: 60.0, and 60.0 is right
+  ok
+CF02  Export: a video of which frames cannot be decoded must not become a file that counts as finished.
+  refused: The video is damaged: frames 22 to 25 could not be read, so the export would not be complete.
+  ok
+CF03  Reconstruction: a frame that stands in for one that cannot be read must be written down.
+  the decoder gives no picture for frames [22, 23, 24, 25, 27, 28, 29, 30], and the reconstruction finished
+  what the job says about stand-ins: 8 entries
+  what the finished results say: 8 entries
+  ok
+CF04  Queue: two windows that start together must not both take over the same job.
+  the first window has ['job-1', 'job-2']
+  the second window has []
+  ok
+CF05  Queue: a window whose queue cannot be written to disk has to say so, also when it closes.
+  the folder of the queue cannot be made; a job waits; on disk: False
+  what the window says about it: ['The folder for the queue cannot be made: Cannot create a file when that file already exists.', 'The queue cannot be saved at all, so 1 job would be lost if CleanFrame closed. Work goes on as usual. Cannot create a file when that file already exists (<home>\\AppData\\Local\\Temp\\cleanframe-alone-dola7_9l\\queue).']
+  closing: asked first (closed: True)
+  ok
+CF06  Isolation: a protected folder must stay protected when it is reached through a link or a junction.
+  overwrite a file through a junction: refused
+  make a new file through a junction: refused
+  delete a file through a junction: refused
+  ok
+CF07  Export: a file that appears while a video gets its name must not be written over (POSIX without links).
+  NOT APPLICABLE on Windows: renaming fails there if the name exists, in the audited version too.
+  Run this on Linux; the workflow .github/workflows/linux.yml does.
+  not shown on this system
+CF08  Queue: "saved, nothing at risk" must mean that each job's copy of the project is with the list on disk.
+  the copy of the project could only be made in a temporary folder: True
+  saving the list: True; the queue says: state 'copies', jobs at risk: True
+  before closing: saved False, at risk True; closing: saved False
+  in a new window: failed, “The copy of the project could not be kept with the queue before CleanFrame closed (No space left on device), so it cannot go on.”
+  ok
+CF09  Reconstruction: a result made with a stand-in frame must not be used again where that is not allowed.
+  quick check kept with a stand-in; strict input on; same frame again: made 1, used again 0, said: ''
+  a result with a stand-in 3 away; the limit lowered to 0; asked again: refused, “Frames 22 to 24 of the video cannot be read, and no readable frame of the same scene is within 0 frames.”
+  ok
+CF10  Export: a finished video is never lost, and never written over another file, when its name cannot be given.
+  no free name: “The video is finished, but it could not be saved as “video.mp4”: no free name was found for it (every name up to the number 9999 is taken).”
+  what is left of the finished video: ['video.finished-jk4rigou.mp4']
+  The second part cannot happen on Windows, where renaming refuses an existing name. Linux shows it.
+  ok
+CF11  Queue: two requests are the same job only if they would do the same.
+  an export that may leave frames out and replace a file is queued; one that may do neither is asked for: a job of its own
+  the same again with another quality setting: a job of its own
+  exactly the same again: the same job
+  ok
+CF12  Reports: what a report says about an export is never better than what the export itself found.
+  a refused piece, all 12 frames there: the export says 'completed with warnings'; the report says 'completed with warnings', and about recovery: 'completed with warnings', “Chosen, and used: damaged pieces of the file were passed over.”
+  11 of 12 frames in the file; checks called passed that speak of every frame of the video: none; checks that say a frame is missing and do not pass: ['Every frame asked for is in the file', 'Leaving out what cannot be read']
+  ok
+CF13  Timing: pictures that share a time, or come out of order, must not vanish from what is known of a file.
+  two pictures with the same time: a plain decoder gives [0, 42, 42, 83]; CleanFrame's list of frames: [0, 42, 83]
+    what it keeps about that: {'method': 'decoded', 'raw': 4, 'missing_pts': 0, 'duplicate': 1, 'out_of_order': 0, 'truncated': False, 'normalized': 3, 'examples': [{'picture': 2, 'pts': 42, 'what': 'a time that an earlier picture has'}], 'packets': {'count': 4, 'missing_pts': 0, 'duplicate': 1}, 'declared_frames': 0, 'suspect': '', 'order_known': True}; warnings: 1
+  pictures that the decoder gives out of order: a plain decoder gives [0, 83, 42, 125]; CleanFrame's list of frames: [0, 42, 83, 125]
+    what it keeps about that: {'method': 'decoded', 'raw': 4, 'missing_pts': 0, 'duplicate': 0, 'out_of_order': 1, 'truncated': False, 'normalized': 4, 'examples': [{'picture': 2, 'pts': 42, 'what': 'an earlier time than the picture before it'}], 'packets': {'count': 4, 'missing_pts': 0, 'duplicate': 0}, 'stored_ahead': 1, 'codec_reorders': False, 'declared_frames': 0, 'suspect': 'a picture is to be shown before it can be decoded, or the order of decoding goes back', 'order_known': True}; warnings: 1
+  copying the pictures of a video with one time twice: refused (The pictures of this video cannot be copied as they are: two of them have the same time, o…)
+  ok
+CF14  Visual regression: a comparison that was asked for and compared nothing is not a success.
+  one case against a baseline that has no such case: exit code 4
+    - historical comparison: UNAVAILABLE, no case of this run could be judged against the baseline
+    - baseline: other.json, made None with CleanFrame None on no named graphics card
+    - judged against the baseline: 0 of 1 planned cases
+    - worse than the baseline allows: 0
+  ok
+x265 [info]: frame I:      1, Avg QP:31.50  kb/s: 26.00   
+x265 [info]: frame P:      1, Avg QP:33.00  kb/s: 4.80    
+x265 [info]: frame B:      1, Avg QP:36.00  kb/s: 4.40    
+x265 [info]: Weighted P-Frames: Y:0.0% UV:0.0%
+
+encoded 3 frames in 0.03s (96.77 fps), 11.73 kb/s, Avg QP:33.50

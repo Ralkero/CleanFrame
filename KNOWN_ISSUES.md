@@ -109,6 +109,11 @@
   without a seam. Overlapping frames are rendered and stored twice.
 - **The working resolution is chosen on an area's first preview**, from the graphics memory that is free then. If other
   programs were using it, clear the area's results and preview again to have it chosen afresh.
+- **What ProPainter produces depends on the free graphics memory too**, not only how fast it is. It is given as many frames
+  at a time as fit, and with fewer frames it sees less of what is behind a large area. Measured with a large logo on a
+  still shot at 1080p: 53 frames at a time in one run, 43 in another with about 3 GB in use by other programs, and a result
+  that is measurably worse (PSNR 17.3 against 16.8). Every version behaves like this; it was noticed when the visual
+  regression suite was run by day. Close programs that use the graphics card before a job that matters.
 - **Areas that touch** are rendered again where both are active, once. Lock an area to prevent that; the other one is
   then blended over it.
 

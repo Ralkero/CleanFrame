@@ -202,6 +202,16 @@ pixel, on the processor and on the graphics card. So the measured spread is zero
 statement about this computer and these library versions. It is not a promise that GPU inference is deterministic anywhere
 else, which is why the margin is not set to zero.
 
+**Free graphics memory.** Repeating a run gives the same pixels only while the engine is given the same number of frames
+per call, and ProPainter takes that number (and at 4K its working size) from the graphics memory that is free when the job
+starts. The extended baseline was made at night. Run by day during phase 1.4D.1, with about 3 GB of the card's memory held
+by other programs, 78 of 80 cases matched exactly and eight ProPainter cases ran with other settings; one of them
+(`big_logo` at 1080p: 43 frames per call instead of 53) was worse than allowed, and the run ended with 1. The
+audited version, run right after it under the same conditions, gave the same numbers as the new one. So: close programs
+that use the graphics card before comparing with this baseline, and read "judged, with settings that are not the same as
+in the baseline" in the summary before reading a regression as one. The cases are still judged, because a difference that
+nobody has explained should not pass as a success.
+
 **Windows against Linux.** The baseline of the tests suite was made on Windows. GitHub's Ubuntu machine, with other builds of
 OpenCV, FFmpeg and numpy, passes the comparison with the floor margins, and every exact rule (workflow `linux.yml`). The AI
 engines have not been run on a second computer; nobody knows yet how far their numbers move between graphics cards.

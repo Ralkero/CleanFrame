@@ -1,0 +1,790 @@
+{
+ "new-1": {
+  "version": "0.4.0-preview.4",
+  "source": "src",
+  "when": "2026-12-27 13:59",
+  "cache": {
+   "frames": 240,
+   "size": "1920x1080",
+   "making_the_results_ms": 5665.7,
+   "which_results_count": {
+    "median_ms": 6.106,
+    "fastest_ms": 5.269,
+    "slowest_ms": 6.674,
+    "runs": 40
+   },
+   "which_results_count_strict": {
+    "median_ms": 8.592,
+    "fastest_ms": 6.797,
+    "slowest_ms": 9.573,
+    "runs": 40
+   },
+   "showing_a_finished_frame": {
+    "median_ms": 114.101,
+    "fastest_ms": 109.475,
+    "slowest_ms": 153.11,
+    "runs": 15,
+    "frames_each_run": 24
+   },
+   "quick_check_of_one_frame": {
+    "median_ms": 168.704,
+    "fastest_ms": 136.847,
+    "slowest_ms": 195.632,
+    "runs": 12
+   }
+  },
+  "queue": {
+   "project_copy_bytes": 910,
+   "saving_the_list_with_1": {
+    "median_ms": 11.152,
+    "fastest_ms": 10.2,
+    "slowest_ms": 23.04,
+    "runs": 40
+   },
+   "adding_a_job_with_its_copy_of_the_project": {
+    "median_ms": 28.258,
+    "fastest_ms": 26.189,
+    "slowest_ms": 31.551,
+    "runs": 20
+   },
+   "saving_the_list_with_60": {
+    "median_ms": 21.665,
+    "fastest_ms": 19.049,
+    "slowest_ms": 25.626,
+    "runs": 40
+   },
+   "taking_over_60_jobs_after_a_crash": {
+    "median_ms": 103.221,
+    "fastest_ms": 99.437,
+    "slowest_ms": 115.539,
+    "runs": 8
+   },
+   "taking_over_60_jobs_in_the_format_before": {
+    "median_ms": 1284.042,
+    "fastest_ms": 1257.263,
+    "slowest_ms": 1303.957,
+    "runs": 8,
+    "format_of_the_lists": [
+     1
+    ]
+   }
+  },
+  "report": {
+   "frames": 200,
+   "frames_that_another_stood_in_for": 65,
+   "collecting_what_the_job_did": {
+    "median_ms": 1.933,
+    "fastest_ms": 1.834,
+    "slowest_ms": 2.095,
+    "runs": 20
+   },
+   "making_the_report": {
+    "median_ms": 0.02,
+    "fastest_ms": 0.019,
+    "slowest_ms": 0.068,
+    "runs": 30
+   },
+   "the_report_as_text": {
+    "median_ms": 0.091,
+    "fastest_ms": 0.089,
+    "slowest_ms": 0.169,
+    "runs": 30
+   },
+   "the_report_as_json": {
+    "median_ms": 0.922,
+    "fastest_ms": 0.896,
+    "slowest_ms": 1.114,
+    "runs": 30
+   },
+   "size_as_text_bytes": 9366,
+   "size_as_json_bytes": 32366,
+   "collecting_and_writing_the_uncut_lists": {
+    "median_ms": 3.965,
+    "fastest_ms": 3.596,
+    "slowest_ms": 5.341,
+    "runs": 20
+   },
+   "lists_cut_off_in_the_report": 2,
+   "uncut_lists_bytes": 12728,
+   "the_report_as_json_with_the_uncut_lists": {
+    "median_ms": 1.978,
+    "fastest_ms": 1.824,
+    "slowest_ms": 8.564,
+    "runs": 30
+   },
+   "size_as_json_with_them_bytes": 57980
+  }
+ },
+ "new-2": {
+  "version": "0.4.0-preview.4",
+  "source": "src",
+  "when": "2026-12-27 14:00",
+  "cache": {
+   "frames": 240,
+   "size": "1920x1080",
+   "making_the_results_ms": 5684.7,
+   "which_results_count": {
+    "median_ms": 6.492,
+    "fastest_ms": 4.649,
+    "slowest_ms": 8.125,
+    "runs": 40
+   },
+   "which_results_count_strict": {
+    "median_ms": 9.111,
+    "fastest_ms": 7.058,
+    "slowest_ms": 10.94,
+    "runs": 40
+   },
+   "showing_a_finished_frame": {
+    "median_ms": 116.289,
+    "fastest_ms": 111.514,
+    "slowest_ms": 139.8,
+    "runs": 15,
+    "frames_each_run": 24
+   },
+   "quick_check_of_one_frame": {
+    "median_ms": 147.28,
+    "fastest_ms": 131.474,
+    "slowest_ms": 188.402,
+    "runs": 12
+   }
+  },
+  "queue": {
+   "project_copy_bytes": 911,
+   "saving_the_list_with_1": {
+    "median_ms": 11.298,
+    "fastest_ms": 9.841,
+    "slowest_ms": 15.409,
+    "runs": 40
+   },
+   "adding_a_job_with_its_copy_of_the_project": {
+    "median_ms": 27.574,
+    "fastest_ms": 25.539,
+    "slowest_ms": 31.9,
+    "runs": 20
+   },
+   "saving_the_list_with_60": {
+    "median_ms": 22.08,
+    "fastest_ms": 19.699,
+    "slowest_ms": 29.062,
+    "runs": 40
+   },
+   "taking_over_60_jobs_after_a_crash": {
+    "median_ms": 102.882,
+    "fastest_ms": 96.355,
+    "slowest_ms": 112.471,
+    "runs": 8
+   },
+   "taking_over_60_jobs_in_the_format_before": {
+    "median_ms": 1252.32,
+    "fastest_ms": 1235.199,
+    "slowest_ms": 1294.841,
+    "runs": 8,
+    "format_of_the_lists": [
+     1
+    ]
+   }
+  },
+  "report": {
+   "frames": 200,
+   "frames_that_another_stood_in_for": 65,
+   "collecting_what_the_job_did": {
+    "median_ms": 2.056,
+    "fastest_ms": 1.914,
+    "slowest_ms": 3.069,
+    "runs": 20
+   },
+   "making_the_report": {
+    "median_ms": 0.02,
+    "fastest_ms": 0.019,
+    "slowest_ms": 0.067,
+    "runs": 30
+   },
+   "the_report_as_text": {
+    "median_ms": 0.182,
+    "fastest_ms": 0.113,
+    "slowest_ms": 0.207,
+    "runs": 30
+   },
+   "the_report_as_json": {
+    "median_ms": 0.981,
+    "fastest_ms": 0.911,
+    "slowest_ms": 1.808,
+    "runs": 30
+   },
+   "size_as_text_bytes": 9389,
+   "size_as_json_bytes": 32366,
+   "collecting_and_writing_the_uncut_lists": {
+    "median_ms": 5.087,
+    "fastest_ms": 3.913,
+    "slowest_ms": 6.165,
+    "runs": 20
+   },
+   "lists_cut_off_in_the_report": 2,
+   "uncut_lists_bytes": 12728,
+   "the_report_as_json_with_the_uncut_lists": {
+    "median_ms": 2.561,
+    "fastest_ms": 2.05,
+    "slowest_ms": 8.461,
+    "runs": 30
+   },
+   "size_as_json_with_them_bytes": 57980
+  }
+ },
+ "new-export": {
+  "version": "0.4.0-preview.4",
+  "source": "src",
+  "when": "2026-12-27 14:03",
+  "export": {
+   "frames": 480,
+   "size": "3840x2160",
+   "codec": "h264",
+   "the whole video": {
+    "seconds": [
+     22.46,
+     22.54,
+     22.86
+    ],
+    "of_which_checking_and_naming_s": [
+     2.6,
+     2.63,
+     2.65
+    ],
+    "frames": 480,
+    "mb": 29.5,
+    "peak_memory_mb": 2233
+   },
+   "a quarter of it": {
+    "seconds": [
+     6.84,
+     6.92,
+     6.97
+    ],
+    "of_which_checking_and_naming_s": [
+     1.09,
+     1.11,
+     1.12
+    ],
+    "frames": 120,
+    "mb": 7.4,
+    "peak_memory_mb": 2229
+   },
+   "memory_of_this_process_at_the_end_mb": 537
+  }
+ },
+ "new-memory-2": {
+  "version": "0.4.0-preview.4",
+  "source": "src",
+  "when": "2026-12-27 14:32",
+  "memory": {
+   "sttn 1080p": {
+    "frames": 48,
+    "seconds": 33.8,
+    "scale": 1.0,
+    "device": null,
+    "failed_calls": 0,
+    "peak_memory_mb": 3317,
+    "peak_graphics_memory_allocated_gb": 2.08,
+    "peak_graphics_memory_reserved_gb": 2.95
+   },
+   "propainter 4K": {
+    "frames": 24,
+    "seconds": 31.7,
+    "scale": 0.7,
+    "device": null,
+    "failed_calls": 0,
+    "peak_memory_mb": 3554,
+    "peak_graphics_memory_allocated_gb": 6.39,
+    "peak_graphics_memory_reserved_gb": 9.12
+   }
+  }
+ },
+ "new-memory": {
+  "version": "0.4.0-preview.4",
+  "source": "src",
+  "when": "2026-12-27 14:06",
+  "memory": {
+   "sttn 1080p": {
+    "frames": 48,
+    "seconds": 33.9,
+    "scale": 1.0,
+    "device": null,
+    "failed_calls": 0,
+    "peak_memory_mb": 3053,
+    "peak_graphics_memory_allocated_gb": 2.08,
+    "peak_graphics_memory_reserved_gb": 2.95
+   },
+   "propainter 4K": {
+    "frames": 24,
+    "seconds": 32.0,
+    "scale": 0.7,
+    "device": null,
+    "failed_calls": 0,
+    "peak_memory_mb": 3558,
+    "peak_graphics_memory_allocated_gb": 6.39,
+    "peak_graphics_memory_reserved_gb": 9.12
+   }
+  }
+ },
+ "old-1": {
+  "version": "0.4.0-preview.3",
+  "source": "build\\p14d1\\old\\src",
+  "when": "2026-12-27 13:58",
+  "cache": {
+   "frames": 240,
+   "size": "1920x1080",
+   "making_the_results_ms": 5837.3,
+   "which_results_count": {
+    "median_ms": 6.007,
+    "fastest_ms": 5.024,
+    "slowest_ms": 7.256,
+    "runs": 40
+   },
+   "which_results_count_strict": {
+    "median_ms": 6.615,
+    "fastest_ms": 5.823,
+    "slowest_ms": 9.387,
+    "runs": 40
+   },
+   "showing_a_finished_frame": {
+    "median_ms": 113.023,
+    "fastest_ms": 105.548,
+    "slowest_ms": 145.543,
+    "runs": 15,
+    "frames_each_run": 24
+   },
+   "quick_check_of_one_frame": {
+    "median_ms": 154.14,
+    "fastest_ms": 144.437,
+    "slowest_ms": 172.737,
+    "runs": 12
+   }
+  },
+  "queue": {
+   "project_copy_bytes": 912,
+   "saving_the_list_with_1": {
+    "median_ms": 10.473,
+    "fastest_ms": 9.715,
+    "slowest_ms": 12.604,
+    "runs": 40
+   },
+   "adding_a_job_with_its_copy_of_the_project": {
+    "median_ms": 21.37,
+    "fastest_ms": 19.064,
+    "slowest_ms": 36.809,
+    "runs": 20
+   },
+   "saving_the_list_with_60": {
+    "median_ms": 18.072,
+    "fastest_ms": 15.032,
+    "slowest_ms": 79.398,
+    "runs": 40
+   },
+   "taking_over_60_jobs_after_a_crash": {
+    "median_ms": 65.864,
+    "fastest_ms": 63.321,
+    "slowest_ms": 71.765,
+    "runs": 8
+   },
+   "lists_left_for_the_other_run": 8
+  },
+  "report": {
+   "frames": 200,
+   "frames_that_another_stood_in_for": 65,
+   "collecting_what_the_job_did": {
+    "median_ms": 2.013,
+    "fastest_ms": 1.825,
+    "slowest_ms": 2.981,
+    "runs": 20
+   },
+   "making_the_report": {
+    "median_ms": 0.019,
+    "fastest_ms": 0.018,
+    "slowest_ms": 0.081,
+    "runs": 30
+   },
+   "the_report_as_text": {
+    "median_ms": 0.085,
+    "fastest_ms": 0.083,
+    "slowest_ms": 0.145,
+    "runs": 30
+   },
+   "the_report_as_json": {
+    "median_ms": 0.872,
+    "fastest_ms": 0.838,
+    "slowest_ms": 1.251,
+    "runs": 30
+   },
+   "size_as_text_bytes": 9190,
+   "size_as_json_bytes": 29866,
+   "writing_the_uncut_lists_with_the_job": "not in this version"
+  }
+ },
+ "old-2": {
+  "version": "0.4.0-preview.3",
+  "source": "build\\p14d1\\old\\src",
+  "when": "2026-12-27 13:59",
+  "cache": {
+   "frames": 240,
+   "size": "1920x1080",
+   "making_the_results_ms": 5672.9,
+   "which_results_count": {
+    "median_ms": 6.304,
+    "fastest_ms": 5.079,
+    "slowest_ms": 6.704,
+    "runs": 40
+   },
+   "which_results_count_strict": {
+    "median_ms": 6.286,
+    "fastest_ms": 4.721,
+    "slowest_ms": 9.665,
+    "runs": 40
+   },
+   "showing_a_finished_frame": {
+    "median_ms": 108.603,
+    "fastest_ms": 105.279,
+    "slowest_ms": 138.811,
+    "runs": 15,
+    "frames_each_run": 24
+   },
+   "quick_check_of_one_frame": {
+    "median_ms": 153.549,
+    "fastest_ms": 135.331,
+    "slowest_ms": 178.545,
+    "runs": 12
+   }
+  },
+  "queue": {
+   "project_copy_bytes": 912,
+   "saving_the_list_with_1": {
+    "median_ms": 10.497,
+    "fastest_ms": 9.246,
+    "slowest_ms": 16.763,
+    "runs": 40
+   },
+   "adding_a_job_with_its_copy_of_the_project": {
+    "median_ms": 20.765,
+    "fastest_ms": 17.924,
+    "slowest_ms": 23.644,
+    "runs": 20
+   },
+   "saving_the_list_with_60": {
+    "median_ms": 17.769,
+    "fastest_ms": 15.544,
+    "slowest_ms": 20.285,
+    "runs": 40
+   },
+   "taking_over_60_jobs_after_a_crash": {
+    "median_ms": 71.577,
+    "fastest_ms": 68.135,
+    "slowest_ms": 77.434,
+    "runs": 8
+   },
+   "taking_over_60_jobs_in_the_format_before": "not in this version"
+  },
+  "report": {
+   "frames": 200,
+   "frames_that_another_stood_in_for": 65,
+   "collecting_what_the_job_did": {
+    "median_ms": 2.732,
+    "fastest_ms": 1.864,
+    "slowest_ms": 5.018,
+    "runs": 20
+   },
+   "making_the_report": {
+    "median_ms": 0.018,
+    "fastest_ms": 0.017,
+    "slowest_ms": 0.108,
+    "runs": 30
+   },
+   "the_report_as_text": {
+    "median_ms": 0.088,
+    "fastest_ms": 0.085,
+    "slowest_ms": 0.407,
+    "runs": 30
+   },
+   "the_report_as_json": {
+    "median_ms": 1.479,
+    "fastest_ms": 0.847,
+    "slowest_ms": 2.131,
+    "runs": 30
+   },
+   "size_as_text_bytes": 9167,
+   "size_as_json_bytes": 29866,
+   "writing_the_uncut_lists_with_the_job": "not in this version"
+  }
+ },
+ "old-export": {
+  "version": "0.4.0-preview.3",
+  "source": "build\\p14d1\\old\\src",
+  "when": "2026-12-27 14:00",
+  "export": {
+   "frames": 480,
+   "size": "3840x2160",
+   "codec": "h264",
+   "the whole video": {
+    "seconds": [
+     21.58,
+     21.6,
+     21.6
+    ],
+    "of_which_checking_and_naming_s": [
+     1.65,
+     1.7,
+     1.71
+    ],
+    "frames": 480,
+    "mb": 29.5,
+    "peak_memory_mb": 2226
+   },
+   "a quarter of it": {
+    "seconds": [
+     6.48,
+     6.56,
+     6.84
+    ],
+    "of_which_checking_and_naming_s": [
+     0.81,
+     0.82,
+     0.85
+    ],
+    "frames": 120,
+    "mb": 7.4,
+    "peak_memory_mb": 2239
+   },
+   "memory_of_this_process_at_the_end_mb": 531
+  }
+ },
+ "old-memory-2": {
+  "version": "0.4.0-preview.3",
+  "source": "build\\p14d1\\old\\src",
+  "when": "2026-12-27 14:31",
+  "memory": {
+   "sttn 1080p": {
+    "frames": 48,
+    "seconds": 33.9,
+    "scale": 1.0,
+    "device": null,
+    "failed_calls": 0,
+    "peak_memory_mb": 3097,
+    "peak_graphics_memory_allocated_gb": 2.08,
+    "peak_graphics_memory_reserved_gb": 2.95
+   },
+   "propainter 4K": {
+    "frames": 24,
+    "seconds": 31.9,
+    "scale": 0.7,
+    "device": null,
+    "failed_calls": 0,
+    "peak_memory_mb": 3555,
+    "peak_graphics_memory_allocated_gb": 6.39,
+    "peak_graphics_memory_reserved_gb": 9.12
+   }
+  }
+ },
+ "old-memory": {
+  "version": "0.4.0-preview.3",
+  "source": "build\\p14d1\\old\\src",
+  "when": "2026-12-27 14:05",
+  "memory": {
+   "sttn 1080p": {
+    "frames": 48,
+    "seconds": 33.9,
+    "scale": 1.0,
+    "device": null,
+    "failed_calls": 0,
+    "peak_memory_mb": 3351,
+    "peak_graphics_memory_allocated_gb": 2.08,
+    "peak_graphics_memory_reserved_gb": 2.95
+   },
+   "propainter 4K": {
+    "frames": 24,
+    "seconds": 42.7,
+    "scale": 0.7,
+    "device": null,
+    "failed_calls": 0,
+    "peak_memory_mb": 3552,
+    "peak_graphics_memory_allocated_gb": 6.39,
+    "peak_graphics_memory_reserved_gb": 9.12
+   }
+  }
+ },
+ "old-window": {
+  "clip": "4k24",
+  "starts_window_s": [
+   2.917,
+   1.82,
+   1.843,
+   1.839,
+   1.841,
+   1.827
+  ],
+  "starts_first_picture_s": [
+   3.932,
+   2.738,
+   2.741,
+   2.757,
+   2.736,
+   2.731
+  ],
+  "step_ms": [
+   131.86,
+   6.13,
+   5.6,
+   6.68,
+   6.92,
+   6.09,
+   5.52,
+   5.94,
+   5.75,
+   5.41,
+   5.52,
+   5.18,
+   6.2,
+   5.77,
+   4.99,
+   5.71,
+   5.86,
+   5.54,
+   5.66,
+   6.45,
+   5.94,
+   7.84,
+   7.01,
+   6.09,
+   6.41,
+   5.61,
+   6.31,
+   5.67,
+   5.75,
+   5.36
+  ],
+  "seek_ms": [
+   60.86,
+   118.3,
+   118.77,
+   110.09,
+   133.53,
+   133.85,
+   71.45,
+   27.75,
+   84.58,
+   87.92,
+   31.27,
+   89.28,
+   128.86,
+   77.95,
+   91.97,
+   151.02,
+   145.44,
+   85.16,
+   140.85,
+   140.95,
+   136.32,
+   129.8,
+   85.85,
+   85.57,
+   89.97,
+   91.02,
+   155.09,
+   35.99,
+   134.19,
+   53.41
+  ],
+  "at_idle": {
+   "vram_mb": 122,
+   "gpu_percent": 0.0,
+   "cpu_percent": 0.6,
+   "memory_mb": 759
+  }
+ },
+ "new-window": {
+  "clip": "4k24",
+  "starts_window_s": [
+   1.847,
+   1.845,
+   1.826,
+   1.839,
+   1.821,
+   1.836
+  ],
+  "starts_first_picture_s": [
+   2.788,
+   2.742,
+   2.721,
+   2.735,
+   2.733,
+   2.735
+  ],
+  "step_ms": [
+   134.65,
+   6.27,
+   5.28,
+   6.04,
+   6.81,
+   6.18,
+   5.89,
+   5.55,
+   5.27,
+   6.25,
+   4.97,
+   5.76,
+   5.45,
+   5.21,
+   5.25,
+   5.45,
+   6.15,
+   6.0,
+   5.5,
+   5.23,
+   5.28,
+   5.07,
+   5.96,
+   6.67,
+   5.78,
+   5.53,
+   5.57,
+   5.95,
+   6.63,
+   5.13
+  ],
+  "seek_ms": [
+   57.7,
+   115.04,
+   117.11,
+   103.29,
+   135.0,
+   127.87,
+   71.66,
+   25.92,
+   86.81,
+   98.29,
+   33.33,
+   88.66,
+   127.08,
+   75.24,
+   86.53,
+   144.81,
+   135.78,
+   77.23,
+   143.43,
+   150.13,
+   131.68,
+   125.71,
+   88.27,
+   89.3,
+   87.1,
+   94.37,
+   143.46,
+   32.85,
+   157.05,
+   53.82
+  ],
+  "at_idle": {
+   "vram_mb": 120,
+   "gpu_percent": 0.0,
+   "cpu_percent": 0.3,
+   "memory_mb": 769
+  }
+ }
+}

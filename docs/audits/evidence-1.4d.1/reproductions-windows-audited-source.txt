@@ -1,0 +1,54 @@
+A job's copy of the project could not be kept with the queue
+Traceback (most recent call last):
+  File "<checkout>\build\p14d1\old\src\cleanframe\desk\queue.py", line 443, in _copy
+    project._write(task.file)
+  File "<checkout>\build\p14d1\old\src\cleanframe\project.py", line 130, in _write
+    with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as z:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\zipfile\__init__.py", line 1336, in __init__
+    self.fp = io.open(file, filemode)
+              ^^^^^^^^^^^^^^^^^^^^^^^
+  File "<checkout>\tools\audit_repro.py", line 306, in refused
+    raise OSError(28, "No space left on device")  # A project, under its name or while it is written.
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OSError: [Errno 28] No space left on device
+Stand-ins for Area 1, frames 16 to 24: {21: 20, 22: 20, 23: 20}
+Stand-ins for Area 1, frames 24 to 32: {24: 25, 26: 25, 27: 25, 28: 30, 29: 30}
+source: <checkout>\build\p14d1\old\src
+CF08  Queue: "saved, nothing at risk" must mean that each job's copy of the project is with the list on disk.
+  the copy of the project could only be made in a temporary folder: True
+  saving the list: True; the queue says: state 'saved', jobs at risk: False
+  before closing: saved True, at risk False; closing: saved True
+  in a new window: failed, “Its copy of the project is gone, so it cannot go on.”
+  DEFECT: the queue was called saved with nothing at risk, and the job cannot go on after a restart
+CF09  Reconstruction: a result made with a stand-in frame must not be used again where that is not allowed.
+  quick check kept with a stand-in; strict input on; same frame again: made 0, used again 1, said: 'This frame was already finished.'
+  a result with a stand-in 3 away; the limit lowered to 0; asked again: made 0, used again 60
+  DEFECT: a quick check with a stand-in was used again although stand-ins are switched off; a result whose stand-in is farther away than now allowed was used again
+CF10  Export: a finished video is never lost, and never written over another file, when its name cannot be given.
+  no free name: “No free name was found for the exported file.”
+  what is left of the finished video: nothing
+  The second part cannot happen on Windows, where renaming refuses an existing name. Linux shows it.
+  DEFECT: the finished video was deleted when no name could be given
+CF11  Queue: two requests are the same job only if they would do the same.
+  an export that may leave frames out and replace a file is queued; one that may do neither is asked for: taken for the same job
+  the same again with another quality setting: taken for the same job
+  exactly the same again: the same job
+  DEFECT: a request without permissions was merged into one that has them; a request with another quality was merged
+CF12  Reports: what a report says about an export is never better than what the export itself found.
+  a refused piece, all 12 frames there: the export says 'completed with warnings'; the report says 'passed', and about recovery: 'passed', “Chosen, and not needed: every frame could be read.”
+  11 of 12 frames in the file; checks called passed that speak of every frame of the video: ['“Every frame is in the file”: 11 of 12 frames.']; checks that say a frame is missing and do not pass: ['Leaving out unreadable frames']
+  DEFECT: the report says passed where the export says completed with warnings; a check that every frame is in the file is called passed with a frame missing
+CF13  Timing: pictures that share a time, or come out of order, must not vanish from what is known of a file.
+  two pictures with the same time: a plain decoder gives [0, 42, 42, 83]; CleanFrame's list of frames: [0, 42, 83]
+    what it keeps about that: nothing; warnings: 0
+  pictures that the decoder gives out of order: a plain decoder gives [0, 83, 42, 125]; CleanFrame's list of frames: [0, 42, 83, 125]
+    what it keeps about that: nothing; warnings: 0
+  copying the pictures of a video with one time twice: “completed with warnings”, the record says 11 frames written, the file stores 12 pictures at 11 times; checks: {'frames': 'passed', 'order': 'passed', 'timing': 'passed', 'pictures': 'not applicable', 'size': 'passed', 'sound': 'not applicable', 'subtitles': 'not applicable', 'chapters': 'not applicable'}
+  DEFECT: two pictures with the same time left no trace; pictures that the decoder gives out of order left no trace; an export passed its checks with a picture more than its record says, at the time of another one
+CF14  Visual regression: a comparison that was asked for and compared nothing is not a success.
+  one case against a baseline that has no such case: exit code 0
+    - compared with a baseline: 0 (<home>\AppData\Local\Temp\cleanframe-cf14-11tkmupo\other.json)
+    - worse than the baseline allows: 0
+    - different from a baseline made on other hardware, not judged: 0
+  DEFECT: it ended as a success although nothing was compared

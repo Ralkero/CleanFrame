@@ -1,0 +1,38 @@
+{
+ "version": "0.4.0-preview.4",
+ "tests": {
+  "terminal": {
+   "outcome": "passed",
+   "seconds": 2.0
+  },
+  "export_from_terminal": {
+   "outcome": "passed",
+   "seconds": 3.7
+  },
+  "sound_first": {
+   "outcome": "passed",
+   "seconds": 1.2
+  },
+  "first_start": {
+   "outcome": "passed",
+   "seconds": 7.2
+  },
+  "about": {
+   "outcome": "passed",
+   "seconds": 2.1
+  },
+  "broken_install": {
+   "outcome": "passed",
+   "seconds": 3.8
+  },
+  "portable": {
+   "outcome": "passed",
+   "seconds": 13.1
+  },
+  "portable_read_only": {
+   "outcome": "passed",
+   "seconds": 4.9
+  }
+ },
+ "numbers": {}
+}

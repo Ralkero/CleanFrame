@@ -1,0 +1,858 @@
+[
+ {
+  "step": 1,
+  "what": "the new CleanFrame window is started, with its engine",
+  "state": "ok",
+  "part": "normal",
+  "version": "0.4.0-preview.4"
+ },
+ {
+  "step": 2,
+  "what": "controlled 4K footage is open",
+  "state": "ok",
+  "part": "normal",
+  "frames": 48,
+  "fps": 24.0
+ },
+ {
+  "step": 3,
+  "what": "three areas are painted, apart from each other",
+  "state": "ok",
+  "part": "normal",
+  "pixels": [
+   146160,
+   111888,
+   325920
+  ]
+ },
+ {
+  "step": 4,
+  "what": "a real AI preview was rendered on the graphics card",
+  "state": "ok",
+  "part": "normal",
+  "frames_made": 144,
+  "devices": [
+   "cuda"
+  ],
+  "gpu": {
+   "gpu": "AMD Radeon RX 9070 XT",
+   "cpu": "AMD Ryzen 9 5950X 16-Core Processor",
+   "system": "Windows 11 (build 26300), AMD64",
+   "ram_gb": 31.9,
+   "torch": "2.15.0+rocm10.2.0"
+  },
+  "seconds": 128.6,
+  "scale": 0.75
+ },
+ {
+  "step": 5,
+  "what": "the finished preview is used again: nothing is made a second time",
+  "state": "ok",
+  "part": "normal",
+  "said": "All selected areas are ready.",
+  "files": 5,
+  "frames_used_again": [
+   144
+  ]
+ },
+ {
+  "step": 6,
+  "what": "its report says what ran, on what, and at what size",
+  "state": "ok",
+  "part": "normal",
+  "report": "completed with warnings",
+  "checks": {
+   "job": "passed",
+   "input": "passed",
+   "engine": "passed",
+   "model": "passed",
+   "device": "passed",
+   "scale": "completed with warnings",
+   "memory": "completed with warnings",
+   "scenes": "passed",
+   "complete": "passed",
+   "stored": "not applicable"
+  },
+  "model": [
+   "ProPainter e6adeda03a6a075a"
+  ],
+  "lowest_size": 0.75,
+  "said": [
+   "Size the engines worked at: Area 3 at 75 % of its size (1440 \u00d7 416 instead of 1920 \u00d7 560), which CleanFrame chose to fit the memory.",
+   "Memory: An engine ran out of memory 1 time; area 3: size lowered from 80 % to 75 % to fit the memory."
+  ]
+ },
+ {
+  "step": 7,
+  "what": "a strict export of the whole video is saved, and every check of the file passed",
+  "state": "ok",
+  "part": "normal",
+  "report": "completed with warnings",
+  "checks": {
+   "job": "passed",
+   "input": "passed",
+   "engine": "passed",
+   "model": "passed",
+   "device": "passed",
+   "scale": "completed with warnings",
+   "memory": "completed with warnings",
+   "scenes": "passed",
+   "complete": "passed",
+   "stored": "passed",
+   "source": "passed",
+   "decoding": "passed",
+   "frames": "passed",
+   "order": "passed",
+   "timing": "passed",
+   "pictures": "passed",
+   "size": "passed",
+   "sound": "passed",
+   "subtitles": "not applicable",
+   "chapters": "not applicable",
+   "publication": "passed",
+   "recovery": "not applicable"
+  },
+  "evidence": {
+   "kind": "every frame",
+   "method": "decoded",
+   "pictures": 48
+  },
+  "megabytes": 3
+ },
+ {
+  "step": 8,
+  "what": "counted again with a plain decoder: as many pictures as the source, each once, at the same times",
+  "state": "ok",
+  "part": "normal",
+  "pictures": 48,
+  "stored": 48,
+  "largest_time_difference_ms": 0.0
+ },
+ {
+  "step": 9,
+  "what": "three jobs are queued",
+  "state": "ok",
+  "part": "unsaved",
+  "jobs": [
+   [
+    "rest",
+    "waiting"
+   ],
+   [
+    "export",
+    "waiting"
+   ],
+   [
+    "export",
+    "waiting"
+   ]
+  ]
+ },
+ {
+  "step": 10,
+  "what": "the folder takes the list of jobs and not their copies of the project",
+  "state": "ok",
+  "part": "unsaved",
+  "list_on_disk": 3,
+  "copies_on_disk": [],
+  "why": [
+   "No space left on device"
+  ]
+ },
+ {
+  "step": 11,
+  "what": "the window says that the work is not saved, and whose",
+  "state": "ok",
+  "part": "unsaved",
+  "said": "The list of jobs is saved, but the copy of the project of \u201cClean the whole video\u201d, \u201cExport \u201c20 first.mp4\u201d\u201d, \u201cExport \u201c20 second.mp4\u201d, 0:00.41 \u2013 0:01.25\u201d could not be kept with it. That is needed to go on after a restart, so 3 jobs would be lost if CleanFrame closed. Work goes on as usual, and saving is tried again every few seconds. No space left on device (<checkout>\\build\\p14d1\\walk\\home-unsaved\\queue).",
+  "short": "Queue not saved"
+ },
+ {
+  "step": 12,
+  "what": "closing asks first, names the jobs, and 'Go back' keeps the window open",
+  "state": "ok",
+  "part": "unsaved",
+  "asked": [
+   3,
+   "No space left on device (<checkout>\\build\\p14d1\\walk\\home-unsaved\\queue)",
+   "the copy of the project of \u201cClean the whole video\u201d, \u201cExport \u201c20 first.mp4\u201d\u201d, \u201cExport \u201c20 second.mp4\u201d, 0:00.41 \u2013 0:01.25\u201d could not be kept with it."
+  ]
+ },
+ {
+  "step": 13,
+  "what": "the folder takes files again",
+  "state": "ok",
+  "part": "unsaved"
+ },
+ {
+  "step": 14,
+  "what": "saving again works, and the warning ends",
+  "state": "ok",
+  "part": "unsaved",
+  "said": "The queue is saved."
+ },
+ {
+  "step": 15,
+  "what": "each job's copy of the project is on disk: whole, with the checksum the list names, and loadable",
+  "state": "ok",
+  "part": "unsaved",
+  "copies": [
+   "6b4ddc8c.cleanframe",
+   "b616f236.cleanframe",
+   "44def0af.cleanframe"
+  ]
+ },
+ {
+  "step": 16,
+  "what": "now the window closes without a question",
+  "state": "ok",
+  "part": "unsaved"
+ },
+ {
+  "step": 17,
+  "what": "the closed window's temporary folder is gone",
+  "state": "ok",
+  "part": "restored",
+  "removed_here": false,
+  "folder": "cleanframe-eh37mvay"
+ },
+ {
+  "step": 18,
+  "what": "CleanFrame is started again, as a new program",
+  "state": "ok",
+  "part": "restored",
+  "process": 45256
+ },
+ {
+  "step": 19,
+  "what": "the three jobs are back as they were queued, and nothing started by itself",
+  "state": "ok",
+  "part": "restored",
+  "jobs": [
+   [
+    "6b4ddc8c",
+    "rest",
+    "waiting"
+   ],
+   [
+    "b616f236",
+    "export",
+    "waiting"
+   ],
+   [
+    "44def0af",
+    "export",
+    "waiting"
+   ]
+  ]
+ },
+ {
+  "step": 20,
+  "what": "'Go on' runs them to the end, and the videos are whole",
+  "state": "ok",
+  "part": "restored",
+  "jobs": [
+   [
+    "rest",
+    "done"
+   ],
+   [
+    "export",
+    "done"
+   ],
+   [
+    "export",
+    "done"
+   ]
+  ]
+ },
+ {
+  "step": 21,
+  "what": "a quick check of a frame that cannot be read is made from a frame beside it",
+  "state": "ok",
+  "part": "policy",
+  "pairs": [
+   [
+    26,
+    25
+   ],
+   [
+    27,
+    25
+   ],
+   [
+    28,
+    25
+   ],
+   [
+    29,
+    25
+   ]
+  ],
+  "listed_as_made_that_way": 4
+ },
+ {
+  "step": 22,
+  "what": "'Only from frames that can be read' is switched on",
+  "state": "ok",
+  "part": "policy"
+ },
+ {
+  "step": 23,
+  "what": "the same frame is asked for again",
+  "state": "ok",
+  "part": "policy"
+ },
+ {
+  "step": 24,
+  "what": "the quick check made with a stand-in is refused: the job fails, and it is not shown as a result",
+  "state": "ok",
+  "part": "policy",
+  "said": "Frames 27 to 30 of the video cannot be read.",
+  "kept_out": {
+   "stand_in": [
+    27
+   ]
+  }
+ },
+ {
+  "step": 25,
+  "what": "back to the usual way",
+  "state": "ok",
+  "part": "policy"
+ },
+ {
+  "step": 26,
+  "what": "the whole video is reconstructed; some frames stood in from more than one frame away",
+  "state": "ok",
+  "part": "policy",
+  "stand_ins": 41,
+  "farthest": 4
+ },
+ {
+  "step": 27,
+  "what": "the distance a stand-in may have is lowered to 1",
+  "state": "ok",
+  "part": "policy"
+ },
+ {
+  "step": 28,
+  "what": "the same is asked for again, without 'render again'",
+  "state": "ok",
+  "part": "policy"
+ },
+ {
+  "step": 29,
+  "what": "the results made from farther away are not used: the job says so and makes nothing from them",
+  "state": "ok",
+  "part": "policy",
+  "said": "Frames 23 to 25 of the video cannot be read, and no readable frame of the same scene is within 1 frame.",
+  "hint": "\u201cArea 1\u201d needs them to reconstruct frames 1 to 25. The file may be damaged. A frame from farther away can stand in if you raise \u201cBridge unreadable frames\u201d under Processing, which may show as a jump.",
+  "kept_out": "{'distance': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, "
+ },
+ {
+  "step": 30,
+  "what": "results that never had a stand-in are still used: nothing is made again there, no file is touched",
+  "state": "ok",
+  "part": "policy",
+  "frames_used_again": 32,
+  "files": 12,
+  "said": "Done in 18 s. Press C to compare with the original. \u26a0 41 frames of the video could not be read, so the nearest readable frame stood in while reconstructing (frames 22 to 25, 27 to 30, 42 to 45, 47 to 50, 64, 82 to 85 and 5 more places for \u201cArea 1\u201d; at most 4 frames away). The result there may be less steady.",
+  "pictures": 32
+ },
+ {
+  "step": 31,
+  "what": "the same export twice is one job; with 'leave out what cannot be read' it is asked for once more",
+  "state": "ok",
+  "part": "exports",
+  "jobs": 2
+ },
+ {
+  "step": 32,
+  "what": "they stay two jobs, each with its own setting and its own name",
+  "state": "ok",
+  "part": "exports",
+  "names": [
+   "31 same name.mp4",
+   "31 same name (2).mp4"
+  ]
+ },
+ {
+  "step": 33,
+  "what": "with leave to replace a file it is a third job, and the leave is not handed to the others",
+  "state": "ok",
+  "part": "exports",
+  "jobs": [
+   [
+    "31 same name.mp4",
+    false,
+    false
+   ],
+   [
+    "31 same name (2).mp4",
+    false,
+    true
+   ],
+   [
+    "31 same name (3).mp4",
+    false,
+    false
+   ]
+  ]
+ },
+ {
+  "step": 34,
+  "what": "another quality and another codec are jobs of their own",
+  "state": "ok",
+  "part": "exports",
+  "jobs": 5
+ },
+ {
+  "step": 35,
+  "what": "damaged footage is exported the strict way",
+  "state": "ok",
+  "part": "exports"
+ },
+ {
+  "step": 36,
+  "what": "it is refused: the frames are named, the checks say what failed, the file that was there is as it was",
+  "state": "ok",
+  "part": "exports",
+  "said": "The video is damaged: frames 22 to 25 could not be read, so the export would not be complete.",
+  "checks": {
+   "job": "failed",
+   "reconstruction": "not applicable",
+   "source": "failed",
+   "decoding": "not performed",
+   "frames": "not performed",
+   "order": "not performed",
+   "timing": "not performed",
+   "pictures": "not performed",
+   "size": "not performed",
+   "sound": "not performed",
+   "subtitles": "not performed",
+   "chapters": "not performed",
+   "publication": "not performed",
+   "recovery": "not applicable"
+  }
+ },
+ {
+  "step": 37,
+  "what": "asked for, the export leaves out what cannot be read and is saved",
+  "state": "ok",
+  "part": "exports",
+  "file": "35 damaged.mp4",
+  "notes": [
+   "8 frames of the source could not be read and are not in the file: frames 22 to 25, 27 to 30.",
+   "The frames that are there were checked against the source: they are in order and at their times."
+  ]
+ },
+ {
+  "step": 38,
+  "what": "the engine's record, the window, the list of jobs and the saved JSON say the same",
+  "state": "ok",
+  "part": "exports",
+  "report": "completed with warnings",
+  "row": [
+   "Saved with frames missing"
+  ]
+ },
+ {
+  "step": 39,
+  "what": "frames that are missing are nowhere called present",
+  "state": "ok",
+  "part": "exports",
+  "missing": [
+   [
+    21,
+    25
+   ],
+   [
+    26,
+    30
+   ]
+  ],
+  "pictures_in_the_file": 52,
+  "said": "52 of 60 frames asked for. Frames 22 to 25, 27 to 30 could not be read and are not in the file."
+ },
+ {
+  "step": 40,
+  "what": "a piece of the file that the decoder refused is told in the record, the window, the text and the JSON",
+  "state": "ok",
+  "part": "exports",
+  "pieces": 1,
+  "missing": [
+   [
+    23,
+    24
+   ]
+  ],
+  "said": "1 damaged piece of the file was refused by the decoder.",
+  "recovery": "Chosen, and used: 1 frame of the source could not be read and is not in the file: frame 24; damaged pieces of the file were passed over."
+ },
+ {
+  "step": 41,
+  "what": "while the export is written, another program takes its name",
+  "state": "ok",
+  "part": "publication",
+  "other_program": "claimed",
+  "asked_for": "film.mp4",
+  "saved_as": "film (2).mp4"
+ },
+ {
+  "step": 42,
+  "what": "the other program's file is as it was, and the video is beside it under a numbered name",
+  "state": "ok",
+  "part": "publication",
+  "record": {
+   "state": "published",
+   "name": "film (2).mp4",
+   "asked": "film.mp4",
+   "later": false
+  }
+ },
+ {
+  "step": 43,
+  "what": "where a file system lacks the usual single steps, the name is still taken without replacing",
+  "state": "ok",
+  "part": "publication",
+  "found": {
+   "no hard links": {
+    "saved_as": "43 theirs (2).mp4",
+    "whole": true,
+    "theirs_unchanged": true,
+    "left_over": []
+   },
+   "no hard links and no exclusive rename": {
+    "saved_as": "43 theirs (2).mp4",
+    "whole": true,
+    "theirs_unchanged": true,
+    "left_over": []
+   }
+  },
+  "how": "the production function _publish, in this process; the same cases run as tests on Linux in CI, where os.rename can be taken away as well"
+ },
+ {
+  "step": 44,
+  "what": "the finished video is not lost: it is kept beside the name, and the job says how to save it",
+  "state": "ok",
+  "part": "publication",
+  "said": "The video is finished, but it could not be saved as \u201clocked.mp4\u201d: Access is denied.",
+  "kept": "locked.finished-gmlu0maf.mp4",
+  "checks": {
+   "job": "failed",
+   "input": "passed",
+   "engine": "passed",
+   "model": "not applicable",
+   "device": "passed",
+   "scale": "passed",
+   "memory": "passed",
+   "scenes": "not applicable",
+   "complete": "passed",
+   "stored": "passed",
+   "source": "passed",
+   "decoding": "passed",
+   "frames": "passed",
+   "order": "passed",
+   "timing": "passed",
+   "pictures": "passed",
+   "size": "passed",
+   "sound": "passed",
+   "subtitles": "not applicable",
+   "chapters": "not applicable",
+   "publication": "failed",
+   "recovery": "not applicable"
+  }
+ },
+ {
+  "step": 45,
+  "what": "after closing and starting again the job still has its finished video, and offers to save it",
+  "state": "ok",
+  "part": "kept",
+  "said": "The video is finished, but it could not be saved as \u201clocked.mp4\u201d: Access is denied."
+ },
+ {
+  "step": 46,
+  "what": "'Save elsewhere' puts it in another folder: the same video, nothing made again",
+  "state": "ok",
+  "part": "kept",
+  "saved_as": "46 another folder\\wanted.mp4",
+  "record": {
+   "state": "published",
+   "name": "wanted.mp4",
+   "asked": "wanted.mp4",
+   "later": true
+  }
+ },
+ {
+  "step": 47,
+  "what": "the report of a healthy job: passed, and each check says what it rests on",
+  "state": "ok",
+  "part": "reports",
+  "checks": {
+   "job": "passed",
+   "input": "passed",
+   "engine": "passed",
+   "model": "not applicable",
+   "device": "passed",
+   "scale": "passed",
+   "memory": "passed",
+   "scenes": "not applicable",
+   "complete": "passed",
+   "stored": "not applicable",
+   "source": "passed",
+   "decoding": "passed",
+   "frames": "passed",
+   "order": "passed",
+   "timing": "passed",
+   "pictures": "passed",
+   "size": "passed",
+   "sound": "passed",
+   "subtitles": "not applicable",
+   "chapters": "not applicable",
+   "publication": "passed",
+   "recovery": "not applicable"
+  },
+  "order": "The time of every frame of the file was looked at: each has one of its own. Every picture of the file was decoded for this, and they came in that order."
+ },
+ {
+  "step": 48,
+  "what": "the report of a recovered job: completed with warnings, with what was left out",
+  "state": "ok",
+  "part": "reports",
+  "missing": 65,
+  "checks": {
+   "job": "passed",
+   "input": "completed with warnings",
+   "engine": "passed",
+   "model": "passed",
+   "device": "passed",
+   "scale": "passed",
+   "memory": "passed",
+   "scenes": "passed",
+   "complete": "passed",
+   "stored": "passed",
+   "source": "completed with warnings",
+   "decoding": "passed",
+   "frames": "passed",
+   "order": "passed",
+   "timing": "passed",
+   "pictures": "passed",
+   "size": "passed",
+   "sound": "passed",
+   "subtitles": "not applicable",
+   "chapters": "not applicable",
+   "publication": "passed",
+   "recovery": "completed with warnings"
+  }
+ },
+ {
+  "step": 49,
+  "what": "the report of a failed job: failed, with the reason, and no check of a file that was never made",
+  "state": "ok",
+  "part": "reports",
+  "said": "The video is damaged: frames 22 to 25 could not be read, so the export would not be complete.",
+  "checks": {
+   "job": "failed",
+   "reconstruction": "not performed",
+   "source": "failed",
+   "decoding": "not performed",
+   "frames": "not performed",
+   "order": "not performed",
+   "timing": "not performed",
+   "pictures": "not performed",
+   "size": "not performed",
+   "sound": "not performed",
+   "subtitles": "not performed",
+   "chapters": "not performed",
+   "publication": "not performed",
+   "recovery": "not applicable"
+  }
+ },
+ {
+  "step": 50,
+  "what": "a report with more than 60 exceptional records: the first 60 are shown, the count is true, and the whole list is kept beside the queue",
+  "state": "ok",
+  "part": "reports",
+  "records": 65,
+  "shown": 60,
+  "whole_list": "6173d644.records"
+ },
+ {
+  "step": 51,
+  "what": "reports are saved as text and as JSON",
+  "state": "ok",
+  "part": "reports",
+  "text_characters": 9772,
+  "json_records": 65
+ },
+ {
+  "step": 52,
+  "what": "what a person reads and what a program reads say the same, for all three",
+  "state": "ok",
+  "part": "reports",
+  "compared": [
+   "window",
+   "text",
+   "JSON",
+   "the export's own record"
+  ]
+ },
+ {
+  "step": 53,
+  "what": "visual regression against a baseline that fits: every case is judged, and the run ends with 0",
+  "state": "ok",
+  "part": "regression",
+  "said": "- historical comparison: passed, all 2 cases were judged against the baseline",
+  "result": "RESULT 0: ended well"
+ },
+ {
+  "step": 54,
+  "what": "the same against baselines that do not fit: none of its cases, and only one of two",
+  "state": "ok",
+  "part": "regression",
+  "exit_codes": [
+   4,
+   3
+  ],
+  "said": [
+   "- historical comparison: UNAVAILABLE, no case of this run could be judged against the baseline",
+   "- historical comparison: INCOMPLETE, 1 of 2 cases were judged"
+  ]
+ },
+ {
+  "step": 55,
+  "what": "neither ends with 0 or is called passed, whatever is allowed on the command line",
+  "state": "ok",
+  "part": "regression",
+  "exit_codes": [
+   4,
+   3,
+   4
+  ],
+  "said": [
+   "- historical comparison: UNAVAILABLE, no case of this run could be judged against the baseline",
+   "- historical comparison: INCOMPLETE, 1 of 2 cases were judged",
+   "- historical comparison: UNAVAILABLE, no case of this run could be judged against the baseline"
+  ]
+ },
+ {
+  "step": 56,
+  "what": "a project saved by phase 1.4D opens, with its areas",
+  "state": "ok",
+  "part": "compatible",
+  "areas": [
+   "Logo",
+   "Clock",
+   "Banner"
+  ],
+  "made_by": "VERSION 0.4.0-preview.3 from <checkout>\\build\\p14d1\\old\\src\\cleanframe"
+ },
+ {
+  "step": 57,
+  "what": "its finished results are used as they are: nothing is made again, no file is touched",
+  "state": "ok",
+  "part": "compatible",
+  "files": 33,
+  "frames_used_again": 144
+ },
+ {
+  "step": 58,
+  "what": "results of a version before 0.4.0-preview.3 do not say how they were made: they are used as ever, the report says that nothing is recorded for them; under 'Only from frames that can be read' they are kept out and not touched, and a result goes only when the job has made that stretch again",
+  "state": "ok",
+  "part": "compatible",
+  "made_by": "VERSION 0.4.0-preview.2 from <checkout>\\build\\p14d\\old\\src\\cleanframe",
+  "usual_way_made_again": 0,
+  "without_record": 5,
+  "untouched_while_kept_out": true,
+  "strict_made_again": 36,
+  "replaced_by_a_new_result_for_the_same_frames": 6,
+  "old_results_left_as_they_were": 27,
+  "states": [
+   "done",
+   "done"
+  ]
+ },
+ {
+  "step": 59,
+  "what": "the classic window is started",
+  "state": "ok",
+  "part": "classic",
+  "title": "CleanFrame"
+ },
+ {
+  "step": 60,
+  "what": "what both windows share holds here too: an export does not replace a file without leave, tells what the engine tells on its way without an error, and is called what its record says",
+  "state": "ok",
+  "part": "classic",
+  "saved_as": "60 classic (2).mp4",
+  "called": "Saved with frames missing",
+  "news_on_the_way": [
+   "area",
+   "busy",
+   "finished",
+   "id",
+   "note",
+   "partial",
+   "validated"
+  ],
+  "said": []
+ },
+ {
+  "step": 61,
+  "what": "the packaged preview starts by itself, outside the checkout: its window and its engine",
+  "state": "ok",
+  "part": "packaged",
+  "version": "0.4.0-preview.4",
+  "app": "<checkout>\\dist\\CleanFrame-0.4.0-preview.4\\CleanFrame",
+  "window_stayed_open_seconds": 12
+ },
+ {
+  "step": 62,
+  "what": "the packaged preview does real AI work on the graphics card, without the source: a strict export, the same again beside it and not over it, a refusal, a recovery",
+  "state": "ok",
+  "part": "packaged",
+  "version": "0.4.0-preview.4",
+  "its_results_say": [
+   [
+    "0.4.0-preview.4",
+    "lama",
+    "cuda"
+   ]
+  ],
+  "results": 8,
+  "it_says_of_itself": [
+   "gpu AMD Radeon RX 9070 XT",
+   "gpu_arch gfx1201",
+   "lama cuda ready"
+  ],
+  "second_export_saved_as": "62 packaged (2).mp4",
+  "frames_recovered": 52,
+  "refusal": [
+   "x265 [info]: Thread pool created using 32 threads"
+  ],
+  "codes": [
+   0,
+   0,
+   1,
+   0
+  ]
+ },
+ {
+  "step": 63,
+  "what": "the real CleanFrame data of this computer is as it was",
+  "state": "ok",
+  "part": "check",
+  "protected": 1,
+  "changed": [],
+  "note": "also compared when each part ended; a difference ends a part with exit code 3"
+ },
+ {
+  "step": 64,
+  "what": "every regression suite ran to its end",
+  "state": "ok",
+  "part": "check",
+  "said": "1363 passed, 59 skipped of 1422, 0 parts with problems, 223 s",
+  "file": "tests-final-2.txt"
+ }
+]
