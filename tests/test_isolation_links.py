@@ -58,8 +58,8 @@ def alias(request, person, tmp_path):  # noqa: F811
         return any_link(second, away / "three")
     if kind == "parent":  # A link to the folder above, and the rest of the path as it is.
         return any_link(person.parent, away / "above") / person.name
-    if kind == "relative":
-        return Path(os.path.relpath(person / "results" / ".." / ".", Path.cwd()))
+    if kind == "relative":  # From where the program is started: see ``started_in``.
+        return Path(os.path.relpath(person / "results" / ".." / ".", away))
     if kind == "upper case":
         if not WINDOWS:
             pytest.skip("names in another case are other files on this system")
@@ -101,7 +101,8 @@ print("went on")
 def test_no_change_through_another_name(person, tmp_path, alias, attempt):  # noqa: F811
     (tmp_path / "mine").write_text("x")
     before, picture = contents(person), isolated.Snapshot([person])
-    done = program(PROGRAM.format(alias=str(alias), out=str(tmp_path), attempt=attempt), person, tmp_path)
+    done = program(PROGRAM.format(alias=str(alias), out=str(tmp_path), attempt=attempt), person, tmp_path,
+                   cwd=tmp_path / "away")
     assert done.returncode and "went on" not in done.stdout and "Trespass" in done.stderr, done.stderr[-600:]
     assert contents(person) == before and picture.changes() == []
     assert "tried to change real data" in (tmp_path / "report.txt").read_text()
@@ -190,7 +191,7 @@ print("went on")
     if "spawnve" in start and not WINDOWS:
         # There this is a copy of the program that then becomes the new one. The copy is what is refused, so the
         # program that asked goes on, without the other one ever having started.
-        assert "went on" in done.stdout and "Trespass" in done.stderr
+        assert "went on" in done.stdout and "cleanframe.guard: os.exec" in done.stderr
     else:
         assert done.returncode and "went on" not in done.stdout and "Trespass" in done.stderr, done.stderr[-600:]
     assert "without CLEANFRAME_KEEP_OUT" in done.stderr and contents(person) == before

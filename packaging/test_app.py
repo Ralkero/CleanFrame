@@ -452,8 +452,10 @@ class Tests:
         w = self.world()
         del w.env["CLEANFRAME_SILENT"]  # Really through Windows, 80 dB below full volume.
         w.home.mkdir()
-        (w.home / "settings.ini").write_text("[setup]\nseen=test\n[updates]\nauto=false\n[quick]\nvolume=0.01\n",
-                                             "utf-8")
+        (w.home / "settings.ini").write_text("[setup]\nseen=test\n[updates]\nauto=false\n[quick]\nvolume=0.01\n"
+                                             "loop=video\n", "utf-8")
+        # ``loop=video``: the clip lasts under two seconds. Without repeating, a slow computer reaches its end
+        # before the log has been read, and then there is nothing left to pause.
         with NewWindow(w, self.app, self.clip) as win:
             win.find("Picture")
             until(lambda: any((w.home / "waveforms").rglob("*")), 30, "the waveform")

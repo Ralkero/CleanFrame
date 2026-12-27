@@ -31,7 +31,7 @@ def contents(folder: Path) -> dict:
             for p in folder.rglob("*")}
 
 
-def program(code: str, person: Path, tmp_path: Path, **more) -> subprocess.CompletedProcess:
+def program(code: str, person: Path, tmp_path: Path, cwd: Path | None = None, **more) -> subprocess.CompletedProcess:
     # PYTHONPATH: the program has to use the same source as this run, which CLEANFRAME_SOURCE can change.
     profile = str(person.parent if os.name == "nt" else person.parents[2])
     env = {**os.environ, "CLEANFRAME_KEEP_OUT": str(person), "USERPROFILE": profile, "XDG_DATA_HOME": "",
@@ -39,7 +39,7 @@ def program(code: str, person: Path, tmp_path: Path, **more) -> subprocess.Compl
            "HOME": profile, "CLEANFRAME_KEEP_OUT_REPORT": str(tmp_path / "report.txt"), **more}
     env = {k: v for k, v in env.items() if v}
     return subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60,
-                          encoding="utf-8")
+                          encoding="utf-8", cwd=cwd)
 
 
 def test_this_very_run_is_isolated():
