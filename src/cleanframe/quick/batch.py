@@ -239,7 +239,8 @@ class Batch(QObject):
             picture, shows = self._open[1].frame(frame), "original"
             if project and cleaned:
                 match = Resolution(project.document, project.defaults(), len(e.index), e.info.fingerprint, Library(),
-                                   self._shapes, project_id=project.id)
+                                   self._shapes, project_id=project.id,
+                           strict=project.process.strict_input)
                 compositor = Compositor(match.pieces, on_damage=lambda _p: None)
                 if compositor.state(frame)[0]:
                     picture, shows = compositor.apply(picture, frame).frame, "cleaned"

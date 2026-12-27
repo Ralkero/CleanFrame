@@ -65,6 +65,16 @@ class Entry:
     last: int
     neighbours: str  # Tag of the other areas that were masked nearby.
     size: int
+    stood_in: int = 0  # How many frames the engine was given another picture for. The head says which.
+
+
+def named(path: Path) -> Entry:
+    """What the name of a ``.run`` file says. ``ValueError`` if it is not one."""
+    start, stop, first, last, neighbours, size, *more = path.name[:-4].split("-")
+    if len(more) > 1 or (more and not (more[0][:1] == "s" and more[0][1:].isdigit())):
+        raise ValueError(path.name)
+    return Entry(path, Window(int(start), int(stop)), int(first), int(last), neighbours, int(size),
+                 int(more[0][1:]) if more else 0)
 
 
 def replace_file(source: Path, target: Path) -> None:
@@ -129,10 +139,8 @@ class RunStore:
             if not item.name.endswith(".run"):
                 continue
             try:
-                start, stop, first, last, neighbours, size = item.name[:-4].split("-")
+                entry = named(Path(item.path))
                 stat = item.stat()
-                entry = Entry(Path(item.path), Window(int(start), int(stop)), int(first), int(last), neighbours,
-                              int(size))
             except (ValueError, OSError):
                 continue
             (good.append((stat.st_mtime_ns, entry)) if stat.st_size == entry.size else bad.append(entry.path))
@@ -144,7 +152,9 @@ class RunStore:
         head = json.dumps({"format": FORMAT, "lengths": [len(b) for b in blobs], "sums": [zlib.crc32(b) for b in blobs],
                            "count": len(pixels[0]), **info}).encode()
         size = 12 + len(head) + sum(map(len, blobs))
-        name = f"{window.start:08d}-{window.stop:08d}-{first:08d}-{last:08d}-{neighbours}-{size}.run"
+        # In the name as well, so that such runs can be told apart without opening every file.
+        mark = f"-s{len(info['stood_in'])}" if info.get("stood_in") else ""
+        name = f"{window.start:08d}-{window.stop:08d}-{first:08d}-{last:08d}-{neighbours}-{size}{mark}.run"
         partial = self.folder / f"{window.start:08d}.{os.getpid()}.part"
         try:
             check_space(self.folder, size)
@@ -161,9 +171,9 @@ class RunStore:
             if exc.errno == errno.ENOSPC:
                 raise DiskFull(self.folder, shutil.disk_usage(self.folder).free) from exc
             raise
-        entry = Entry(self.folder / name, window, first, last, neighbours, size)
+        entry = Entry(self.folder / name, window, first, last, neighbours, size, len(info.get("stood_in") or ()))
         # A forced repeat replaces the same run, only now that the new one is safe.
-        prefix = name.rsplit("-", 1)[0] + "-"
+        prefix = f"{window.start:08d}-{window.stop:08d}-{first:08d}-{last:08d}-{neighbours}-"
         for old in self.folder.glob(prefix + "*.run"):
             if old.name != name:
                 delete(old)

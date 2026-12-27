@@ -215,7 +215,8 @@ class Worker:
         """Finish ``ranges``, for all areas or the ids in ``areas``. See ``Job.run`` for ``force`` and ``quick``."""
         _, _, _, job = self._job(message, report)
         done = job.run([tuple(r) for r in message["ranges"]], areas=message.get("areas"),
-                       force=message.get("force", False), quick=message.get("quick", False))
+                       force=message.get("force", False), quick=message.get("quick", False),
+                       only=message.get("only"))
         log.info("Reconstruct %s: %s", message["ranges"], {k: v for k, v in asdict(done).items() if k != "log"})
         engine = self.engines.loaded()
         return {"summary": asdict(done), "recipes": sorted(job.found.recipes()),

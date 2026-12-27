@@ -36,7 +36,7 @@ from ..models import CATALOG
 from .plan import Rect, Window, weight, windows_for
 from .scenes import Scenes
 from .shape import Region, ShapeCache, bits_digest
-from .store import Damaged, Entry, Library, RunStore
+from .store import Damaged, Entry, Library, RunStore, named
 
 ALGORITHM = 4  # Raise when the same inputs would give different pixels, so old results are not mixed with new ones.
 
@@ -85,6 +85,8 @@ class Piece:
     damaged: list[Path] = field(default_factory=list)
     lost: list[tuple[int, int]] = field(default_factory=list)  # Frames that damaged files covered.
     blocked: dict[str, int] = field(default_factory=dict)  # Touching areas that old results did not know about.
+    strict: bool = False  # Results for which another frame stood in for one that could not be read are not used.
+    refused: list[tuple[int, int]] = field(default_factory=list)  # Frames of such results. They stay on disk.
     _starts: list[Window] = field(default_factory=list)
 
     @property
@@ -145,7 +147,7 @@ class Piece:
     def look_up(self, cuts: list[int], bad: set[Path] = frozenset()) -> None:
         """Find the usable results, and from them the frames that are finished."""
         self.ready = np.zeros(self.total, bool)
-        self.blocked, self.lost, self.runs = {}, [], {}
+        self.blocked, self.lost, self.runs, self.refused = {}, [], {}, []
         recipe = self.store.recipe()
         self.sizing = recipe["sizing"] if recipe else self.sizing
         entries, cut_short = self.store.entries()
@@ -160,6 +162,9 @@ class Piece:
                     if entry.path in bad:
                         raise Damaged(entry.path)
                     if first >= last or not self.fits(self.store, entry):
+                        continue
+                    if self.strict and entry.stood_in:
+                        self.refused.append((entry.first, entry.last))
                         continue
                 except Damaged:
                     self.damaged.append(entry.path)
@@ -213,8 +218,8 @@ class Piece:
 
 
 def _frames(path: Path) -> tuple[int, int]:
-    _, _, first, last, _, _ = path.name[:-4].split("-")
-    return int(first), int(last)
+    entry = named(path)
+    return entry.first, entry.last
 
 
 def _merge(spans) -> list[tuple[int, int]]:
@@ -264,7 +269,8 @@ class Resolution:
 
     def __init__(self, document: MaskDocument | list[StaticMask], defaults: AreaSettings, total: int, fingerprint: str,
                  library: Library, shapes: ShapeCache, *, project_id: str = "",
-                 bad: set[Path] = frozenset()) -> None:
+                 bad: set[Path] = frozenset(), strict: bool = False) -> None:
+        """``strict``: see ``Piece.strict``."""
         self.bad = bad  # Files that turned out to be damaged when they were read.
         self.total, self.library, self.fingerprint, self.project_id = total, library, fingerprint, project_id
         self.scenes = Scenes(library.video(fingerprint), total)
@@ -301,7 +307,7 @@ class Resolution:
                 light = StaticMask(layer.name, layer.start, layer.stop, layer.enabled, layer.visible, layer.locked,
                                    layer.settings, layer.id)
                 self.pieces.append(Piece(light, settings, region, recipe, library.store(fingerprint, recipe), drafts,
-                                         near, total, shapes.paint(layer)))
+                                         near, total, shapes.paint(layer), strict=strict))
         self.look_up()
 
     def look_up(self, pieces: list[Piece] | None = None) -> None:
@@ -311,6 +317,21 @@ class Resolution:
 
     def active(self) -> list[Piece]:
         return [p for p in self.pieces if p.area.enabled]
+
+    def stood_in(self, start: int = 0, stop: int | None = None) -> list[dict]:
+        """Every frame in the results now in use for which another one stood in, as the results themselves say."""
+        out = []
+        for p in self.pieces:
+            for window, entry in sorted(p.runs.items()):
+                if entry.stood_in and window.start < (self.total if stop is None else stop) and start < window.stop:
+                    try:
+                        head = p.store.head(entry)
+                    except Damaged:
+                        continue
+                    out += [{"area": p.area.name, "area_id": p.area.id, "window": [window.start, window.stop],
+                             "requested": i, "actual": k, "distance": abs(i - k),
+                             "reason": head.get("stood_reason", "")} for i, k in head.get("stood_in", ())]
+        return out
 
     def recipes(self) -> set[str]:
         return {p.recipe for p in self.pieces}

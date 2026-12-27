@@ -34,6 +34,7 @@ class Found:
     by_area: dict[str, list[tuple[int, int, int]]] = field(default_factory=dict)
     error: str = ""
     number: int = 0  # Which question this answers.
+    stood_in: list[dict] = field(default_factory=list)  # See ``Resolution.stood_in``. Read from the results.
 
     def missing(self, start: int, stop: int) -> list[str]:
         """Names of the active areas that are not finished between these frames."""
@@ -130,7 +131,8 @@ class Results(QThread):
     def _look(self, project: Project) -> Found:
         total = project.document.n_frames
         match = Resolution(project.document, project.defaults(), total, project.source["fingerprint"], Library(),
-                           self._shapes, project_id=project.id, bad=set(self.bad))
+                           self._shapes, project_id=project.id, bad=set(self.bad),
+                           strict=project.process.strict_input)
         out = Found(Compositor(match.pieces, on_damage=self._on_damage), {a.id: a for a in match.areas()},
                     match.recipes())
         need, have, some = np.zeros(total, np.int16), np.zeros(total, np.int16), np.zeros(total, bool)
@@ -146,6 +148,7 @@ class Results(QThread):
                 some |= a.some
         out.overall = np.where(need == 0, 0, np.where(~some, NOTHING, np.where(have < need, PART, FULL)))
         out.coverage = levels(out.overall)
+        out.stood_in = match.stood_in()
         return out
 
     def _on_damage(self, path: Path) -> None:

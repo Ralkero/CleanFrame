@@ -35,6 +35,9 @@ class ProcessSettings:
     window: int = 0  # 0 lets CleanFrame decide.
     vram_limit_gb: float = 0.0  # 0 means no limit beyond what is free.
     ram_limit_gb: float = 0.0
+    # Frames that cannot be read while reconstructing. See pipeline/integrity.py.
+    strict_input: bool = False  # Refuse to let another frame stand in, and do not use results made that way.
+    stand_in_limit: int = 5  # Otherwise: how many frames away a stand-in may be.
 
 
 @dataclass

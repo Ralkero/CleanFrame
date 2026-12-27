@@ -182,12 +182,16 @@ Rectangle {
                     }
                     Field { Layout.fillWidth: true; label: "Card memory"; tip: "The most graphics memory to use. Less leaves room for other programs, and may lower the working resolution of large areas."; from: 0; to: 24; step: 1; unit: " GB"; zero: "No limit"; value: studio.media.limits.vram_limit_gb; usual: 0; onEdited: v => studio.limit("vram_limit_gb", v); onReset: studio.limit("vram_limit_gb", 0) }
                     Field { Layout.fillWidth: true; label: "Memory"; tip: "The most main memory to use for frames."; from: 0; to: 64; step: 1; unit: " GB"; zero: "No limit"; value: studio.media.limits.ram_limit_gb; usual: 0; onEdited: v => studio.limit("ram_limit_gb", v); onReset: studio.limit("ram_limit_gb", 0) }
+                    Check { text: "Only from frames that can be read"; tip: "For damaged videos. Normally, when a frame cannot be read, the nearest readable one stands in for it while the frames around it are reconstructed, and you are told. With this, that part is not reconstructed at all, and results made that way are not used."; on: studio.media.limits.strict_input; onFlipped: on => studio.limit("strict_input", on) }
+                    Field { Layout.fillWidth: true; visible: !studio.media.limits.strict_input; label: "Bridge unreadable frames"; tip: "How far away a readable frame may be to stand in for one that cannot be read. The engines look closely at the five frames before and after each one, so up to 5 changes little. More can show as a jump."; from: 0; to: 120; step: 1; unit: " frames"; zero: "None"; value: studio.media.limits.stand_in_limit; usual: 5; onEdited: v => studio.limit("stand_in_limit", v); onReset: studio.limit("stand_in_limit", 5) }
                 }
                 Section {
                     key: "info"; title: "Results"; note: studio.jobs.coverage.text
                     Told { Layout.fillWidth: true; text: area.about.split("\n").slice(1).join("\n") || "Not cleaned yet."; wrapMode: Text.Wrap; color: Theme.c.text2; font.pixelSize: Theme.sizeSmall; lineHeight: 1.25 }
                     Meter { Layout.fillWidth: true; value: studio.jobs.coverage.share; tint: Theme.c.done }
                     Told { Layout.fillWidth: true; text: "Whole project: " + studio.jobs.coverage.text.toLowerCase(); color: Theme.c.text3; font.pixelSize: Theme.sizeSmall }
+                    Told { Layout.fillWidth: true; visible: text !== ""; text: studio.jobs.coverage.stood; wrapMode: Text.Wrap; color: Theme.c.warn; font.pixelSize: Theme.sizeSmall; lineHeight: 1.25 }
+                    TextButton { visible: studio.jobs.coverage.stood !== ""; command: "render.stood"; text: "Reconstruct those again"; glyph: "" }
                     RowLayout { TextButton { command: "clear.area"; text: "Clear results…"; glyph: "" } TextButton { command: "storage"; text: "Storage…"; glyph: "" } }
                 }
             }

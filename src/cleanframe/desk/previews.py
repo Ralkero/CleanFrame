@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ..media import FrameIndex
+from ..pipeline.integrity import stood
 
 Range = tuple[int, int]
 
@@ -59,6 +60,8 @@ def report(reply: dict, quick: bool, loops: bool = True) -> str:
         if s["frames_reused"]:
             text += f"{s['frames_reused']} finished frames were reused and {s['frames_rendered']} rendered."
         text = f"{text.rstrip()}{repeats} Press C to compare with the original."
+    if told := stood(s.get("stand_ins") or []):
+        text += f" ⚠ {told}"
     if s["scale"] < 1:
         text += (f" The area is large, so it was rebuilt at {s['scale']:.0%} resolution to fit in memory "
                  "and may look softer. If other programs were using the graphics card, close them, clear this "
@@ -92,4 +95,6 @@ def exported(reply: dict, clock) -> str:
                    f"{summary['frames_rendered']:,} were rendered.")
     if "again" in (sound := reply.get("sound", "")):  # Everything else is as it should be, so no need to say it.
         detail += f"\n{sound}"
+    if told := stood(summary.get("stand_ins") or []):
+        detail += f"\n⚠ {told}"
     return detail + ("\n\n" + "\n".join(reply["notes"]) if reply["notes"] else "")

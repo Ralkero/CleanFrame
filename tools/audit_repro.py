@@ -70,7 +70,40 @@ def cf02(folder: Path) -> str:
     return "an export that is short of frames was saved as finished"
 
 
-FINDINGS = {"cf01": cf01, "cf02": cf02}
+def cf03(folder: Path) -> str:
+    """Reconstruction: a frame that stands in for one that cannot be read must be written down."""
+    import av
+
+    from cleanframe.masks import MaskDocument
+    from cleanframe.media import probe
+    from cleanframe.pipeline.reconstruct import Engines, Job
+    from cleanframe.project import ExportSettings, ProcessSettings, Project, RefineSettings
+
+    source = _damaged(folder)
+    info, index = probe(source)
+    with av.open(str(source)) as c:
+        there = {index.lookup(f.pts) for f in c.decode(c.streams.video[0])}
+    gone = sorted(set(range(len(index))) - there)
+    doc = MaskDocument(info.width, info.height, len(index))
+    doc.rectangle(40, 40, 90, 70)
+    project = Project(info.identity(), (info.width, info.height), doc, RefineSettings(2, 2),
+                      ProcessSettings(backend="opencv", device="cpu"), ExportSettings())
+    job = Job(project, info, index, Engines(), lambda *_a: None)
+    summary = job.run([(0, len(index))])
+    told = getattr(summary, "stand_ins", None)
+    piece = job.found.pieces[0]
+    kept = [pair for entry in piece.runs.values() for pair in piece.store.head(entry).get("stood_in", [])]
+    print(f"  the decoder gives no picture for frames {[i + 1 for i in gone]}, and the reconstruction finished")
+    print(f"  what the job says about stand-ins: {None if told is None else len(told)} entries")
+    print(f"  what the finished results say: {len(kept)} entries")
+    if not gone:
+        raise RuntimeError("the test video lost no frames, so this shows nothing")
+    if not told or {e['requested'] for e in told} != set(gone) or {i for i, _ in kept} != set(gone):
+        return "other frames stood in for unreadable ones, and nothing says which"
+    return ""
+
+
+FINDINGS = {"cf01": cf01, "cf02": cf02, "cf03": cf03}
 
 
 def main(argv: list[str]) -> int:

@@ -97,7 +97,8 @@ class Studio(QObject):
         self.session: Session | None = None
         self.project_id, self.project_path = "", None
         self._opened_format, self._extra, self._dirty = 0, {}, False
-        self.limits = {"device": "auto", "vram_limit_gb": 0.0, "ram_limit_gb": 0.0}
+        self.limits = {"device": "auto", "vram_limit_gb": 0.0, "ram_limit_gb": 0.0, "strict_input": False,
+                       "stand_in_limit": 5}
         self.encoders: list[str] | None = None
         self.releases: list | None = None
         self.new_version = ""
@@ -770,10 +771,14 @@ class Studio(QObject):
     @Slot(str, "QVariant")
     def limit(self, name: str, value) -> None:
         """Where and with how much memory to work. Finished results stay valid."""
+        if name in ("stand_in_limit",):
+            value = int(value)
         if self.limits.get(name) != value:
             self.limits[name] = value
             self.touch()
             self.opened.emit()
+            if name == "strict_input":  # Decides which finished results count.
+                self.work.check()
 
     @Slot()
     def resetColors(self) -> None:  # noqa: N802

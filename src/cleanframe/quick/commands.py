@@ -201,6 +201,9 @@ class Commands(QObject):
         add("clean", "Clean the whole video", g, lambda: work.start("rest"), icon="film", why=why,
             words="render remaining rest everything")
         add("preview.watch", "Watch the last preview", g, work.watch, icon="play", why=no_preview)
+        add("render.stood", "Reconstruct again where frames could not be read", g, work.again_stood,
+            icon="refresh-cw", why=lambda: busy() or ("" if work.found.stood_in else "No result was made that way"),
+            words="stand-in damaged unreadable retry")
         add("clear.area here", "Clear selected area's results here…", g, lambda: work.clear("area here"),
             icon="trash-2", why=lambda: busy() or locked())
         add("clear.area", "Clear all results of the selected area…", g, lambda: work.clear("area"), icon="trash-2",

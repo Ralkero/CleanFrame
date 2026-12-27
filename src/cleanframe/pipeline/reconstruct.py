@@ -22,6 +22,7 @@ from ..media import FrameIndex, FrameReader, MediaInfo, YuvCodec
 from ..media.color import planes, to_planar
 from ..project import Project
 from .course import Course, render_cost, render_kind
+from .integrity import UNREAD, InputError, spans, stand_ins, words
 from .plan import Rect, Window, reach
 from .resolve import Piece, Resolution, runs_of
 from .scenes import walk
@@ -69,6 +70,9 @@ class Summary:
     seconds: dict = field(default_factory=lambda: dict.fromkeys(
         ("lookup", "verify", "scan", "load_model", "decode", "inference", "save"), 0.0))
     log: list = field(default_factory=list)  # One entry per run rendered: area, start, stop.
+    # Frames an engine needed that could not be read, and which frame it was given for each. Those of results that
+    # were made earlier and used again are here too, with ``made`` saying which is which.
+    stand_ins: list = field(default_factory=list)
     message: str = ""
 
 
@@ -154,18 +158,22 @@ class Job:
         self.event = getattr(report, "event", lambda **_kw: None)
         self._first: tuple | None = None  # A result that was made while settling the run length.
         self._strict = False
+        self._stood: dict[tuple[int, Window], dict[int, int]] = {}  # Stand-ins of the runs inferred in this job.
         self.limits: dict[tuple, int] = {}  # Longest run that fits in memory, by engine, size and scale.
         with self._timed("lookup"):
             self.found = Resolution(project.document, project.defaults(), len(index), info.fingerprint, self.library,
-                                    shapes or ShapeCache(), project_id=project.id)
+                                    shapes or ShapeCache(), project_id=project.id,
+                                    strict=project.process.strict_input)
 
     def _timed(self, name: str) -> _Clock:
         return _Clock(self.summary.seconds, name)
 
     def run(self, ranges: list[tuple[int, int]], *, areas: list[str] | None = None, force: bool = False,
-            quick: bool = False) -> Summary:
+            quick: bool = False, only: list[tuple[int, int]] | None = None) -> Summary:
         """Make sure every range is finished. ``force`` repeats finished runs, and ``quick`` makes a disposable
-        check of single frames from little context."""
+        check of single frames from little context. ``only``: of the finished runs, repeat just those that begin and
+        end at these frames, and leave the ones that overlap them alone."""
+        self._only = None if only is None else {tuple(w) for w in only}
         if self.found.empty:
             raise CleanFrameError(f"“{self.found.empty[0]}” is so thin that nothing is left of it after shrinking.",
                                   "Raise “Expand area” for it, or switch the area off.")
@@ -209,9 +217,18 @@ class Job:
                 spent += own
             with self._timed("lookup"):
                 self.found.look_up()
+            now = {(area, a, b) for area, a, b in s.log}
+            s.stand_ins = [{**e, "made": "now" if (e["area_id"], *e["window"]) in now else "earlier"}
+                           for a, b in ranges for e in self.found.stood_in(a, b)
+                           if areas is None or e["area_id"] in areas]
+            s.stand_ins = [e for n, e in enumerate(s.stand_ins) if e not in s.stand_ins[:n]]
             for p in pieces:
                 here = wanted & p.ready
-                old = before[id(p)] & here if not force else np.zeros_like(here)
+                old = before[id(p)] & here
+                if force:  # Whatever was made again is not counted as used again.
+                    for area, a, b in s.log:
+                        if area == p.area.id:
+                            old[a:b] = False
                 s.frames_reused += int(np.count_nonzero(old))
                 s.frames_rendered += int(np.count_nonzero(here & ~old))
             s.scale = min((self._scale(p, wanted) for p, windows in todo if windows), default=1.0)
@@ -245,7 +262,8 @@ class Job:
             if piece.sizing is None:
                 piece.sizing = self._sizing(piece)
         # Until it is known what is missing, expect that everything has to be made that is not ready yet.
-        self._expect([(p, sum(int(np.count_nonzero(~p.ready[a:b] | force)) for a, b in ranges)) for p in pieces])
+        self._expect([(p, sum(int(np.count_nonzero(~p.ready[a:b] | (force and self._only is None)))
+                              for a, b in ranges)) for p in pieces])
         self._scan([p for p in pieces if p.temporal], ranges)
         with self._timed("lookup"):
             self.found.look_up(pieces)
@@ -265,7 +283,8 @@ class Job:
                 for path in piece.damaged:
                     set_aside(path)
                 piece.look_up(self.found.cuts)
-            missing = [w for w in windows if force or w not in piece.runs]
+            again = [w for w in windows if force and (self._only is None or (w.start, w.stop) in self._only)]
+            missing = [w for w in windows if w in again or w not in piece.runs]
             self.summary.runs_reused += len(windows) - len(missing)
             self.summary.runs_rendered += len(missing)
             todo.append((piece, missing))
@@ -429,7 +448,7 @@ class Job:
                 pixels = [piece.region.extract(result[i - window.start]) for i in range(first, last)]
                 tag, near = piece.surroundings(window)
                 store.write(window, first, pixels, tag, {"near": near, "scale": scale, "device": device,
-                                                         "area": name})
+                                                         "area": name, **self._provenance(piece, window)})
             self.summary.log.append([piece.area.id, window.start, window.stop])
             done += n
             self.event(area=piece.area.id, finished=[first, last])
@@ -478,8 +497,8 @@ class Job:
     def _infer_window(self, engine: Backend, piece: Piece, window: Window, crops: dict[int, np.ndarray], scale: float,
                       tick: Callable[[float], None]) -> tuple[np.ndarray, float]:
         with self._timed("decode"):
-            self._read(piece.region.rect, window, crops)
-        frames = np.stack([crops[i] for i in range(window.start, window.stop)])
+            stood = self._stood[id(piece), window] = self._read(piece, window, crops)
+        frames = np.stack([crops[stood.get(i, i)] for i in range(window.start, window.stop)])
         masks = np.zeros(frames.shape[:3], bool)
         a, b = piece.span(window)
         if a < b:
@@ -490,21 +509,46 @@ class Job:
         self.lowest = scale
         return self._infer(engine, frames, masks, scale, tick), self.lowest
 
-    def _read(self, r: Rect, window: Window, crops: dict[int, np.ndarray]) -> None:
+    def _provenance(self, piece: Piece, window: Window) -> dict:
+        """What a result has to say about how it was made, beyond its pixels."""
+        stood = self._stood.get((id(piece), window))
+        return {"stood_in": sorted(map(list, stood.items())), "stood_reason": UNREAD} if stood else {}
+
+    def _read(self, piece: Piece, window: Window, crops: dict[int, np.ndarray]) -> dict[int, int]:
+        """Put the pictures of a run into ``crops``. A damaged file can leave frames out. Returns which other frame
+        stands in for each of those, so that the others keep their places. ``crops`` only ever holds real ones."""
+        r = piece.region.rect
         missing = [i for i in range(window.start, window.stop) if i not in crops]
         if not missing:
-            return
+            return {}
         for i, frame in self.reader.frames(missing[0], window.stop):
             frame = to_planar(frame)
             rgb = YuvCodec.for_frame(frame).crop_rgb(planes(frame), r.x, r.y, r.w, r.h)
             crops[i] = np.rint(rgb * 255).astype(np.uint8)
-        # A damaged file can skip frames; stand in the nearest one so timing is unaffected.
-        for i in missing:
-            if i not in crops:
-                near = min(crops, key=lambda k: abs(k - i), default=None)
-                if near is None:
-                    raise CleanFrameError("This part of the video could not be decoded.", "The file may be damaged.")
-                crops[i] = crops[near]
+        gone = [i for i in missing if i not in crops]
+        if not gone:
+            return {}
+        process, name, said = self.project.process, piece.area.name, words(spans(gone))
+        details = {"area": name, "area_id": piece.area.id, "window": [window.start, window.stop],
+                   "unread": spans(gone), "reason": UNREAD, "strict_input": process.strict_input,
+                   "stand_in_limit": process.stand_in_limit}
+        needed = (f"“{name}” needs {'it' if len(gone) == 1 else 'them'} to reconstruct frames {window.start + 1} to "
+                  f"{window.stop}.")
+        if process.strict_input:
+            raise InputError(f"{said.capitalize()} of the video cannot be read.",
+                             f"{needed} The file may be damaged. Nothing was made from other frames in their place, "
+                             "because “Only from frames that can be read” is on under Processing.", details)
+        have = [i for i in crops if window.start <= i < window.stop]
+        stood, lost = stand_ins(gone, have, self.found.scenes.cuts(), process.stand_in_limit)
+        if lost:
+            limit = process.stand_in_limit
+            raise InputError(
+                f"{words(spans(lost)).capitalize()} of the video cannot be read, and no readable frame of the same "
+                f"scene is within {limit} frame{'s' * (limit != 1)}.",
+                f"{needed} The file may be damaged. A frame from farther away can stand in if you raise “Bridge "
+                "unreadable frames” under Processing, which may show as a jump.", {**details, "lost": spans(lost)})
+        log.warning("Stand-ins for %s, frames %d to %d: %s", name, window.start, window.stop, stood)
+        return stood
 
     def _infer(self, engine: Backend, frames: np.ndarray, masks: np.ndarray, scale: float, tick) -> np.ndarray:
         n = len(frames)
@@ -581,9 +625,13 @@ class Job:
                 "scale", sizing.scale), lambda f, n=n: self.report("Checking this frame", (n + f) / len(todo)))
             tag, near = piece.surroundings(window)
             piece.drafts.write(window, i, [piece.region.extract(result[i - lo])], tag,
-                               {"near": near, "scale": scale, "device": device, "area": piece.area.name})
+                               {"near": near, "scale": scale, "device": device, "area": piece.area.name,
+                                **self._provenance(piece, window)})
             s.scale = min(s.scale, scale)
             s.log.append([piece.area.id, lo, hi])
+            s.stand_ins += [{"area": piece.area.name, "area_id": piece.area.id, "window": [lo, hi], "requested": k,
+                             "actual": near, "distance": abs(k - near), "reason": UNREAD, "made": "now"}
+                            for k, near in sorted(self._stood[id(piece), window].items())]
         s.frames_rendered, s.frames_reused = len(todo), len(pieces) - len(todo)
         s.message = "" if todo else "This frame was already finished."
         self.report("Checking this frame", 1.0)

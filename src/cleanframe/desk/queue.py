@@ -113,6 +113,7 @@ class Task:
     target: str = ""
     clean: bool = True
     replace: bool = False  # Whether the user agreed to replace a file that already has the name.
+    only: list | None = None  # With ``force``: repeat just the runs from and to these frames.
     recover: bool = False  # An export may leave out frames that cannot be read. Chosen for this one job only.
     details: dict = field(default_factory=dict)  # More about a failure, as the worker sent it.
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
@@ -536,7 +537,8 @@ class Queue(QObject):
                 range=task.ranges[0] if task.ranges else None, replace=task.replace, recover=task.recover, **calls))
         else:
             asked.append(self.engine.request("reconstruct", project=str(task.file), ranges=task.ranges,
-                                             areas=task.areas, force=task.force, quick=task.quick, **calls))
+                                             areas=task.areas, force=task.force, quick=task.quick, only=task.only,
+                                             **calls))
         self.changed.emit()
 
     def _status(self, task: Task, message: dict) -> None:

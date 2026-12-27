@@ -867,7 +867,7 @@ class Work(QObject):
         """What is finished, in numbers."""
         found = self.found
         if found.overall is None or not len(found.overall):
-            return {"need": 0, "have": 0, "share": 0.0, "text": "Nothing to clean yet", "short": ""}
+            return {"need": 0, "have": 0, "share": 0.0, "text": "Nothing to clean yet", "short": "", "stood": ""}
         need, have = int((found.overall > 0).sum()), int((found.overall == FULL).sum())
         text = "Nothing to clean yet" if not need else "All finished" if need == have else \
             f"{have:,} of {need:,} frames finished"
@@ -876,7 +876,26 @@ class Work(QObject):
         short = f"{100 * have // need}% finished" if need else ""
         if part and not have:
             short = f"{100 * part // need}% partly done"
-        return {"need": need, "have": have, "share": have / need if need else 0.0, "text": text, "short": short}
+        return {"need": need, "have": have, "share": have / need if need else 0.0, "text": text, "short": short,
+                "stood": previews.stood(found.stood_in)}
+
+    def again_stood(self) -> None:
+        """Reconstruct again only the runs for which another frame stood in for one that could not be read.
+        Everything else stays as it is."""
+        stood = self.found.stood_in
+        if not stood:
+            return self.s.say("No result here was made with a stand-in frame.")
+        ranges = sorted({tuple(e["window"]) for e in stood})
+        merged = [list(ranges[0])]
+        for a, b in ranges[1:]:
+            if a <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], b)
+            else:
+                merged.append([a, b])
+        n = len({(e["area_id"], e["requested"]) for e in stood})
+        self._add(Task("again", f"Reconstruct again where {n} frame{'s' * (n != 1)} could not be read",
+                       self.s.project_id, Path(self.s.info.path).name, areas=sorted({e["area_id"] for e in stood}),
+                       ranges=[tuple(r) for r in merged], force=True, only=[list(r) for r in ranges]))
 
     tasks = Property("QVariantList", _tasks, notify=queueChanged)
     waiting = Property(int, lambda s: len(s.queue.waiting()), notify=queueChanged)

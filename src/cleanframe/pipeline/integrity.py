@@ -9,6 +9,7 @@ Each check ends in one of the states below. A check that did not run is never ca
 
 from __future__ import annotations
 
+import bisect
 from dataclasses import dataclass, field
 
 from ..errors import MediaError
@@ -141,5 +142,57 @@ def summary(report: dict) -> list[str]:
     return out
 
 
+# -- frames that an engine needs and the video does not give
+# The engines that look at several frames fill each one from the five before and the five after it, and from a few
+# far ones (NEIGHBOURS in backends/propainter.py and sttn.py). A stand-in that is at most five frames away is
+# therefore a picture the engine looks at closely for that frame in any case. One from farther away would be shown to
+# it as a close neighbour although it is not one, with nothing moving in between.
+STAND_IN_LIMIT = 5
+UNREAD = "the video gave no picture for this frame"
+
+
+class InputError(MediaError):
+    """Frames that a reconstruction needs cannot be read. ``details`` says which."""
+
+    def __init__(self, message: str, hint: str = "", details: dict | None = None) -> None:
+        super().__init__(message, hint)
+        self.details = details or {}
+
+
+def stand_ins(gone: list[int], have: list[int], cuts: list[int], limit: int) -> tuple[dict[int, int], list[int]]:
+    """For each frame that is not there, the nearest one that is: in the same scene and at most ``limit`` away.
+    Of two that are equally near, the earlier one. Returns them, and the frames for which there is none.
+
+    ``cuts``: the first frame of every scene that is known. A cut that was not found cannot be respected."""
+    have, found, lost = sorted(have), {}, []
+    for i in gone:
+        at = bisect.bisect_right(cuts, i)
+        low, high = (cuts[at - 1] if at else 0), (cuts[at] if at < len(cuts) else i + limit + 1)
+        close = have[bisect.bisect_left(have, i - limit) : bisect.bisect_right(have, i + limit)]
+        near = [k for k in close if low <= k < high]
+        if near:
+            found[i] = min(near, key=lambda k: (abs(k - i), k))
+        else:
+            lost.append(i)
+    return found, lost
+
+
+def stood(entries: list[dict]) -> str:
+    """Stand-ins in a sentence, or nothing."""
+    if not entries:
+        return ""
+    by: dict[str, set[int]] = {}
+    for e in entries:
+        by.setdefault(e["area"], set()).add(e["requested"])
+    n = len({(e["area"], e["requested"]) for e in entries})
+    where = "; ".join(f"{words(spans(sorted(frames)))} for “{area}”" for area, frames in by.items())
+    far = max(e["distance"] for e in entries)
+    return (f"{n} frame{'s' * (n != 1)} of the video could not be read, so the nearest readable frame stood in "
+            f"while reconstructing ({where}; at most {far} frame{'s' * (far != 1)} away). The result there may be "
+            "less steady.")
+
+
 __all__ = ["CHECKS", "FAILED", "INCONCLUSIVE", "NOT_APPLICABLE", "NOT_PERFORMED", "PASSED", "RECOVER", "STRICT",
-           "WARNINGS", "Frames", "IntegrityError", "spans", "summary", "words"]
+           "WARNINGS", "Frames", "InputError", "IntegrityError", "STAND_IN_LIMIT", "UNREAD", "spans", "stand_ins",
+           "stood",
+           "summary", "words"]

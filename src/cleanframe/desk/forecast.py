@@ -57,7 +57,8 @@ def workload(ask: Ask, devices: Iterable[str], speeds: Speeds, shapes: ShapeCach
 
     if ask.clean:
         match = Resolution(project.document, project.defaults(), project.document.n_frames,
-                           project.source["fingerprint"], Library(), shapes or ShapeCache(), project_id=project.id)
+                           project.source["fingerprint"], Library(), shapes or ShapeCache(), project_id=project.id,
+                           strict=project.process.strict_input)
         for p in match.active():
             if ask.areas is not None and p.area.id not in ask.areas:
                 continue
