@@ -781,7 +781,7 @@ class Studio(QObject):
             self.limits[name] = value
             self.touch()
             self.opened.emit()
-            if name == "strict_input":  # Decides which finished results count.
+            if name in ("strict_input", "stand_in_limit"):  # They decide which finished results count.
                 self.work.check()
 
     @Slot()

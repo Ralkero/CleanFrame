@@ -59,6 +59,15 @@ class Compositor:
         here = [p.ready[i] or p.has_draft(i) for p in self.pieces if p.active(i)]
         return any(here), all(here)
 
+    def covers(self, i: int, earlier: Compositor) -> bool:
+        """Whether everything that ``earlier`` blended into frame ``i`` may still be blended in now. If not, a picture
+        that was prepared with it shows a result that has been withdrawn since, for instance because the rules for
+        unreadable frames changed, and must not be shown as the cleaned frame any more."""
+        mine = {(p.area.id, p.recipe, p.region.rect) for p in self.pieces
+                if p.active(i) and (p.ready[i] or p.has_draft(i))}
+        return all((p.area.id, p.recipe, p.region.rect) in mine for p in earlier.pieces
+                   if p.active(i) and (p.ready[i] or p.has_draft(i)))
+
     def apply(self, frame: av.VideoFrame, i: int, *, keep_originals: bool = False) -> Composite:
         """Blend the results in. Samples outside the blended pixels are bit-identical to the original.
 

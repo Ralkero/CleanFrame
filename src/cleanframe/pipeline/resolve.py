@@ -41,6 +41,11 @@ from .store import Damaged, Entry, Library, RunStore, named
 ALGORITHM = 4  # Raise when the same inputs would give different pixels, so old results are not mixed with new ones.
 
 
+def policy(process) -> dict:
+    """The rules for unreadable frames of a project's processing settings, as ``Resolution`` takes them."""
+    return {"strict": bool(process.strict_input), "limit": int(process.stand_in_limit)}
+
+
 def recipe_key(region: Region, settings: AreaSettings) -> str:
     engine = BACKENDS[settings.backend]
     weights = CATALOG[engine.model_id].identity if engine.model_id else ""
@@ -87,7 +92,9 @@ class Piece:
     lost: list[tuple[int, int]] = field(default_factory=list)  # Frames that damaged files covered.
     blocked: dict[str, int] = field(default_factory=dict)  # Touching areas that old results did not know about.
     strict: bool = False  # Results for which another frame stood in for one that could not be read are not used.
-    refused: list[tuple[int, int]] = field(default_factory=list)  # Frames of such results. They stay on disk.
+    limit: int | None = None  # How far away a frame that stood in may have been. None: as far as it was.
+    refused: list[tuple[int, int]] = field(default_factory=list)  # Frames of results the rules keep out. They stay.
+    reasons: dict[str, list[tuple[int, int]]] = field(default_factory=dict)  # The same, by the rule. See ``admits``.
     _starts: list[Window] = field(default_factory=list)
 
     @property
@@ -145,10 +152,46 @@ class Piece:
             self.blocked[name] = self.blocked.get(name, 0) + 1
         return not missing
 
+    def admits(self, store: RunStore, entry: Entry, cuts: list[int]) -> str:
+        """May this result be used under the rules for unreadable frames that apply now? Returns why not, or nothing.
+        The one place that decides it, for finished runs and for quick checks of single frames alike, in the window
+        and in the engine. It goes by what the result itself wrote down, not by the settings it was made with: one
+        that was allowed a stand-in 6 frames away and needed one 2 away is as good as it is. Raises ``Damaged``.
+
+        ``stand_in``   another frame stood in, and "only from frames that can be read" is on.
+        ``unverified`` that is on, and the result is from a version before 0.4.0-preview.3, which let the frame
+                       before stand in without writing it down. It may be clean; nobody can say.
+        ``distance``   a frame stood in from farther away than is allowed now.
+        ``scene``      a frame stood in from the other side of a scene cut that is known now.
+        ``record``     the result says that frames stood in, and not readably which.
+
+        A locked area is no exception, as it was none before: locking protects it from changes to the areas around
+        it, not from these rules, or a locked area would be called made only from frames that could be read."""
+        if not (self.strict or entry.stood_in):
+            return ""
+        head = store.head(entry)
+        stood = head.get("stood_in") or []
+        if not entry.stood_in and not stood:
+            return "" if "app" in head else "unverified"
+        if self.strict:
+            return "stand_in"
+        if not isinstance(stood, list) or len(stood) != entry.stood_in or not all(
+                isinstance(pair, list) and len(pair) == 2 and all(type(k) is int for k in pair) for pair in stood):
+            return "record"
+        if self.limit is not None and any(abs(i - k) > self.limit for i, k in stood):
+            return "distance"
+        if any(min(i, k) < c <= max(i, k) for i, k in stood for c in cuts):
+            return "scene"
+        return ""
+
+    def _refuse(self, why: str, entry: Entry) -> None:
+        self.refused.append((entry.first, entry.last))
+        self.reasons.setdefault(why, []).append((entry.first, entry.last))
+
     def look_up(self, cuts: list[int], bad: set[Path] = frozenset()) -> None:
         """Find the usable results, and from them the frames that are finished."""
         self.ready = np.zeros(self.total, bool)
-        self.blocked, self.lost, self.runs, self.refused = {}, [], {}, []
+        self.blocked, self.lost, self.runs, self.refused, self.reasons = {}, [], {}, [], {}
         recipe = self.store.recipe()
         self.sizing = recipe["sizing"] if recipe else self.sizing
         self.planned = recipe.get("planned") if recipe else self.planned
@@ -165,8 +208,8 @@ class Piece:
                         raise Damaged(entry.path)
                     if first >= last or not self.fits(self.store, entry):
                         continue
-                    if self.strict and entry.stood_in:
-                        self.refused.append((entry.first, entry.last))
+                    if why := self.admits(self.store, entry, cuts):
+                        self._refuse(why, entry)
                         continue
                 except Damaged:
                     self.damaged.append(entry.path)
@@ -192,8 +235,12 @@ class Piece:
         self.quick = []
         for entry in self.drafts.entries()[0]:
             try:
-                if self.fits(self.drafts, entry):
-                    self.quick.append(entry)
+                if not self.fits(self.drafts, entry):
+                    continue
+                if why := self.admits(self.drafts, entry, cuts):  # The same rules as for finished runs.
+                    self._refuse(why, entry)
+                    continue
+                self.quick.append(entry)
             except Damaged:
                 continue
 
@@ -271,8 +318,9 @@ class Resolution:
 
     def __init__(self, document: MaskDocument | list[StaticMask], defaults: AreaSettings, total: int, fingerprint: str,
                  library: Library, shapes: ShapeCache, *, project_id: str = "",
-                 bad: set[Path] = frozenset(), strict: bool = False) -> None:
-        """``strict``: see ``Piece.strict``."""
+                 bad: set[Path] = frozenset(), strict: bool = False, limit: int | None = None) -> None:
+        """``strict``, ``limit``: the rules for unreadable frames, see ``Piece.admits``. Whoever looks results up
+        for a project gives both from its settings (``policy``), so that all of them see the same results."""
         self.bad = bad  # Files that turned out to be damaged when they were read.
         self.total, self.library, self.fingerprint, self.project_id = total, library, fingerprint, project_id
         self.scenes = Scenes(library.video(fingerprint), total)
@@ -309,7 +357,7 @@ class Resolution:
                 light = StaticMask(layer.name, layer.start, layer.stop, layer.enabled, layer.visible, layer.locked,
                                    layer.settings, layer.id)
                 self.pieces.append(Piece(light, settings, region, recipe, library.store(fingerprint, recipe), drafts,
-                                         near, total, shapes.paint(layer), strict=strict))
+                                         near, total, shapes.paint(layer), strict=strict, limit=limit))
         self.look_up()
 
     def look_up(self, pieces: list[Piece] | None = None) -> None:
@@ -333,6 +381,19 @@ class Resolution:
                     out += [{"area": p.area.name, "area_id": p.area.id, "window": [window.start, window.stop],
                              "requested": i, "actual": k, "distance": abs(i - k),
                              "reason": head.get("stood_reason", "")} for i, k in head.get("stood_in", ())]
+        return out
+
+    def kept_out(self, start: int = 0, stop: int | None = None) -> dict[str, list[int]]:
+        """The frames of active areas whose results the rules for unreadable frames keep out, by rule (see
+        ``Piece.admits``). Only frames that are not finished because of it: where another result does the job, there
+        is nothing to tell."""
+        stop, out = self.total if stop is None else stop, {}
+        for p in self.active():
+            for why, spans in p.reasons.items():
+                frames = {i for a, b in spans for i in range(max(a, start, p.area.start), min(b, stop, p.area.stop))
+                          if not p.ready[i] and not p.has_draft(i)}
+                if frames:
+                    out[why] = sorted(frames | set(out.get(why, ())))
         return out
 
     def recipes(self) -> set[str]:
@@ -372,4 +433,4 @@ def _changed(state: AreaState, before: dict | None) -> str:
     return "its paint and settings changed" if different else "its paint changed"
 
 
-__all__ = ["ALGORITHM", "AreaState", "Piece", "Rect", "Resolution", "recipe_key", "runs_of"]
+__all__ = ["ALGORITHM", "AreaState", "Piece", "Rect", "Resolution", "policy", "recipe_key", "runs_of"]

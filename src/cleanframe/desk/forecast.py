@@ -14,7 +14,7 @@ from PySide6.QtCore import QObject, Signal
 from ..backends.registry import BACKENDS
 from ..errors import CleanFrameError
 from ..pipeline.course import render_kind
-from ..pipeline.resolve import Resolution
+from ..pipeline.resolve import Resolution, policy
 from ..pipeline.shape import ShapeCache
 from ..pipeline.speeds import Speeds
 from ..pipeline.store import Library
@@ -58,7 +58,7 @@ def workload(ask: Ask, devices: Iterable[str], speeds: Speeds, shapes: ShapeCach
     if ask.clean:
         match = Resolution(project.document, project.defaults(), project.document.n_frames,
                            project.source["fingerprint"], Library(), shapes or ShapeCache(), project_id=project.id,
-                           strict=project.process.strict_input)
+                           **policy(project.process))
         for p in match.active():
             if ask.areas is not None and p.area.id not in ask.areas:
                 continue

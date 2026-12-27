@@ -17,6 +17,7 @@ from ..pipeline.integrity import (
     CHECKS,
     FAILED,
     INCONCLUSIVE,
+    KEPT_OUT,
     NOT_APPLICABLE,
     NOT_PERFORMED,
     PASSED,
@@ -401,7 +402,11 @@ def text(report: dict) -> str:
                     f"    Frames: {a['frames_ready']:,} of {a['frames_wanted']:,} finished; times out of memory: "
                     f"{a['retries']}; frames another frame stood in for: "
                     f"{_spans(a['stood_in_frames']) if a['frames_stood_in'] else 'none'}"]
-            if a["frames_refused"]:
+            if a.get("refused"):  # Since 0.4.0-preview.4: by the rule that kept them out.
+                out += [f"    Results not used ({r['count']:,} frame{'s' * (r['count'] != 1)}: "
+                        f"{_spans(r['frames'])}), because {KEPT_OUT.get(why, why)}. They are kept."
+                        for why, r in a["refused"].items()]
+            elif a["frames_refused"]:
                 out.append(f"    Not used, because another frame stood in and that is switched off: "
                            f"{_spans(a['frames_refused'])}")
         c = rec["counted"]

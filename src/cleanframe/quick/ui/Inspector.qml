@@ -191,6 +191,7 @@ Rectangle {
                     Meter { Layout.fillWidth: true; value: studio.jobs.coverage.share; tint: Theme.c.done }
                     Told { Layout.fillWidth: true; text: "Whole project: " + studio.jobs.coverage.text.toLowerCase(); color: Theme.c.text3; font.pixelSize: Theme.sizeSmall }
                     Told { Layout.fillWidth: true; visible: text !== ""; text: studio.jobs.coverage.stood; wrapMode: Text.Wrap; color: Theme.c.warn; font.pixelSize: Theme.sizeSmall; lineHeight: 1.25 }
+                    Told { objectName: "results kept out"; Layout.fillWidth: true; visible: text !== ""; text: studio.jobs.coverage.kept_out; wrapMode: Text.Wrap; color: Theme.c.warn; font.pixelSize: Theme.sizeSmall; lineHeight: 1.25 }
                     TextButton { visible: studio.jobs.coverage.stood !== ""; command: "render.stood"; text: "Reconstruct those again"; glyph: "" }
                     RowLayout { TextButton { command: "clear.area"; text: "Clear results…"; glyph: "" } TextButton { command: "storage"; text: "Storage…"; glyph: "" } }
                 }

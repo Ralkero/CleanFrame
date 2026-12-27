@@ -192,17 +192,19 @@ class Player(QThread):
         Each frame has its place in stream time, and ``clock`` says when that is. See ``sound.py``."""
         index = reader.index
         heard = self.sound is not None and self.sound.state == "ok"  # Then the clock has to stay as it is.
-        ahead: deque[tuple[float, Future]] = deque()
+        ahead: deque[tuple[float, int, Compositor | None, Future]] = deque()
 
         def show_next() -> bool:
             """False if something else was asked for meanwhile."""
-            at, ready = ahead.popleft()
+            at, i, used, ready = ahead.popleft()
             shown = ready.result()
             if not self._wait(clock.due(at)):
                 return False
             with self._wake:
-                busy = self._pending > self.BACKLOG
-            if busy:
+                busy, now = self._pending > self.BACKLOG, self._compositor
+            # Prepared with results that have been withdrawn since: not shown. The next ones are made without them.
+            stale = used is not None and used is not now and (now is None or not now.covers(i, used))
+            if busy or stale:
                 self.skipped += 1
             else:
                 self._send(shown)
@@ -231,7 +233,9 @@ class Player(QThread):
                         if late > 1.0:  # Decoding itself cannot keep up; carry on from here instead of skipping all.
                             clock.begin(now - at)
                         continue
-                    ahead.append((at, pool.submit(self._ready, i, frame, True)))
+                    with self._wake:
+                        used = self._compositor
+                    ahead.append((at, i, used, pool.submit(self.prepare, i, frame, used, True)))
                     if len(ahead) >= self.AHEAD and not show_next():
                         return
                 if loop is None:

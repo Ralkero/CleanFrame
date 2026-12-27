@@ -13,7 +13,7 @@ from PySide6.QtCore import QThread, Signal
 from ..errors import CleanFrameError
 from ..masks import StaticMask
 from ..pipeline.composite import Compositor
-from ..pipeline.resolve import AreaState, Resolution, runs_of
+from ..pipeline.resolve import AreaState, Resolution, policy, runs_of
 from ..pipeline.shape import ShapeCache
 from ..pipeline.store import Library
 from ..project import Project
@@ -35,6 +35,7 @@ class Found:
     error: str = ""
     number: int = 0  # Which question this answers.
     stood_in: list[dict] = field(default_factory=list)  # See ``Resolution.stood_in``. Read from the results.
+    kept_out: dict[str, list[int]] = field(default_factory=dict)  # See ``Resolution.kept_out``.
 
     def missing(self, start: int, stop: int) -> list[str]:
         """Names of the active areas that are not finished between these frames."""
@@ -132,7 +133,7 @@ class Results(QThread):
         total = project.document.n_frames
         match = Resolution(project.document, project.defaults(), total, project.source["fingerprint"], Library(),
                            self._shapes, project_id=project.id, bad=set(self.bad),
-                           strict=project.process.strict_input)
+                           **policy(project.process))
         out = Found(Compositor(match.pieces, on_damage=self._on_damage), {a.id: a for a in match.areas()},
                     match.recipes())
         need, have, some = np.zeros(total, np.int16), np.zeros(total, np.int16), np.zeros(total, bool)
@@ -149,6 +150,7 @@ class Results(QThread):
         out.overall = np.where(need == 0, 0, np.where(~some, NOTHING, np.where(have < need, PART, FULL)))
         out.coverage = levels(out.overall)
         out.stood_in = match.stood_in()
+        out.kept_out = match.kept_out()
         return out
 
     def _on_damage(self, path: Path) -> None:

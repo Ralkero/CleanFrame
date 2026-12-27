@@ -39,6 +39,7 @@ from ..desk.results import FULL, PART, Found, Results
 from ..desk.words import clock
 from ..media.writer import ENCODERS, KEEP, QUALITY_LABELS
 from ..pipeline.export import estimate_size
+from ..pipeline.integrity import kept_out_text
 from ..project import ExportSettings
 from .canvas import BUSY
 from .canvas import FAILED as BROKEN
@@ -993,7 +994,8 @@ class Work(QObject):
         """What is finished, in numbers."""
         found = self.found
         if found.overall is None or not len(found.overall):
-            return {"need": 0, "have": 0, "share": 0.0, "text": "Nothing to clean yet", "short": "", "stood": ""}
+            return {"need": 0, "have": 0, "share": 0.0, "text": "Nothing to clean yet", "short": "", "stood": "",
+                    "kept_out": ""}
         need, have = int((found.overall > 0).sum()), int((found.overall == FULL).sum())
         text = "Nothing to clean yet" if not need else "All finished" if need == have else \
             f"{have:,} of {need:,} frames finished"
@@ -1003,7 +1005,7 @@ class Work(QObject):
         if part and not have:
             short = f"{100 * part // need}% partly done"
         return {"need": need, "have": have, "share": have / need if need else 0.0, "text": text, "short": short,
-                "stood": previews.stood(found.stood_in)}
+                "stood": previews.stood(found.stood_in), "kept_out": kept_out_text(found.kept_out)}
 
     def again_stood(self) -> None:
         """Reconstruct again only the runs for which another frame stood in for one that could not be read.

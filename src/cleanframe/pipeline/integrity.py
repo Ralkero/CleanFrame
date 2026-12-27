@@ -192,7 +192,22 @@ def stood(entries: list[dict]) -> str:
             "less steady.")
 
 
-__all__ = ["CHECKS", "FAILED", "INCONCLUSIVE", "NOT_APPLICABLE", "NOT_PERFORMED", "PASSED", "RECOVER", "STRICT",
-           "WARNINGS", "Frames", "InputError", "IntegrityError", "STAND_IN_LIMIT", "UNREAD", "spans", "stand_ins",
-           "stood",
-           "summary", "words"]
+KEPT_OUT = {  # Why results are not used, for people. The results stay where they are.
+    "stand_in": "another frame stood in for one that could not be read, and “Only from frames that can be read” is on",
+    "unverified": "they were made by a version before 0.4.0-preview.3, which did not write down whether another frame "
+                  "stood in, and “Only from frames that can be read” is on",
+    "distance": "a frame stood in from farther away than “Bridge unreadable frames” allows now",
+    "scene": "a frame of another scene stood in, across a cut that was found since",
+    "record": "they say that frames stood in, and what they say about it cannot be read",
+}
+
+
+def kept_out_text(frames: dict[str, list[int]]) -> str:
+    """``resolve.Resolution.kept_out`` in sentences, or nothing."""
+    return " ".join(f"Finished results for {words(spans(found))} are not used: {KEPT_OUT.get(why, why)}."
+                    for why, found in frames.items())
+
+
+__all__ = ["CHECKS", "FAILED", "INCONCLUSIVE", "KEPT_OUT", "NOT_APPLICABLE", "NOT_PERFORMED", "PASSED", "RECOVER",
+           "STRICT", "WARNINGS", "Frames", "InputError", "IntegrityError", "STAND_IN_LIMIT", "UNREAD", "kept_out_text",
+           "spans", "stand_ins", "stood", "summary", "words"]

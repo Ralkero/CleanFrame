@@ -25,7 +25,7 @@ from ..project import Project
 from .course import Course, render_cost, render_kind
 from .integrity import UNREAD, InputError, spans, stand_ins, words
 from .plan import Rect, Window, reach
-from .resolve import Piece, Resolution, runs_of
+from .resolve import Piece, Resolution, policy, runs_of
 from .scenes import walk
 from .shape import ShapeCache
 from .store import Library, check_space, delete, set_aside
@@ -186,7 +186,7 @@ class Job:
         with self._timed("lookup"):
             self.found = Resolution(project.document, project.defaults(), len(index), info.fingerprint, self.library,
                                     shapes or ShapeCache(), project_id=project.id,
-                                    strict=project.process.strict_input)
+                                    **policy(project.process))
 
     def _timed(self, name: str) -> _Clock:
         return _Clock(self.summary.seconds, name)

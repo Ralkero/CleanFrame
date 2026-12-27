@@ -99,6 +99,11 @@ def area(piece, ranges: list[tuple[int, int]], made_now: set[tuple[int, int]], p
         "frames_ready": int(np.count_nonzero(wanted & piece.ready)) if piece.ready is not None else 0,
         "frames_refused": spans([i for a, b in piece.refused for i in range(max(a, 0), min(b, piece.total))
                                  if wanted[i]])[:MOST],
+        # The same by the rule that kept them out, see ``Piece.admits``. With the number of frames, since the list
+        # of spans is cut off.
+        "refused": {why: {"frames": spans(found)[:MOST], "count": len(found)} for why, found in (
+            (why, sorted({i for a, b in where for i in range(max(a, 0), min(b, piece.total)) if wanted[i]}))
+            for why, where in sorted(piece.reasons.items())) if found},
         "damaged_files_set_aside": len(piece.damaged)}
 
 

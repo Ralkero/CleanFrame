@@ -23,7 +23,7 @@ from ..media import FrameReader, probe
 from ..media.color import shrunk_rgb
 from ..media.writer import ENCODERS, QUALITY_LABELS
 from ..pipeline.composite import Compositor
-from ..pipeline.resolve import Resolution
+from ..pipeline.resolve import Resolution, policy
 from ..pipeline.shape import ShapeCache
 from ..pipeline.store import Library
 from ..project import ExportSettings, Project
@@ -240,7 +240,7 @@ class Batch(QObject):
             if project and cleaned:
                 match = Resolution(project.document, project.defaults(), len(e.index), e.info.fingerprint, Library(),
                                    self._shapes, project_id=project.id,
-                           strict=project.process.strict_input)
+                           **policy(project.process))
                 compositor = Compositor(match.pieces, on_damage=lambda _p: None)
                 if compositor.state(frame)[0]:
                     picture, shows = compositor.apply(picture, frame).frame, "cleaned"

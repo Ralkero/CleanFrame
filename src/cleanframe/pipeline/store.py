@@ -111,6 +111,13 @@ def check_space(folder: Path, need: int = 0) -> None:
         raise DiskFull(folder, free)
 
 
+# What results say about themselves, for every ``RunStore`` of this process: deciding which results may be used
+# reads it for many of them, again after every change to the project. A result is found again by its name, its date
+# and its size, so one that was made anew is read anew.
+_HEADS: dict[Path, tuple[tuple[int, int], tuple[dict, int]]] = {}
+_HEADS_MOST = 20000
+
+
 class RunStore:
     """The runs of one recipe."""
 
@@ -178,6 +185,7 @@ class RunStore:
             if old.name != name:
                 delete(old)
         self._heads.pop(entry.path, None)
+        _HEADS.pop(entry.path, None)
         return entry
 
     def head(self, entry: Entry) -> dict:
@@ -186,6 +194,11 @@ class RunStore:
     def _head(self, entry: Entry) -> tuple[dict, int]:
         if entry.path not in self._heads:
             try:
+                made = entry.path.stat()
+                stamp = (made.st_mtime_ns, made.st_size)
+                if (known := _HEADS.get(entry.path)) and known[0] == stamp:
+                    self._heads[entry.path] = known[1]
+                    return known[1]
                 with entry.path.open("rb") as f:
                     start = f.read(12)
                     length, checksum = struct.unpack("<II", start[4:])
@@ -193,6 +206,9 @@ class RunStore:
                 if start[:4] != MAGIC or zlib.crc32(raw) != checksum:
                     raise Damaged(entry.path)
                 self._heads[entry.path] = json.loads(raw), 12 + length
+                if len(_HEADS) >= _HEADS_MOST:
+                    _HEADS.clear()
+                _HEADS[entry.path] = stamp, self._heads[entry.path]
             except (OSError, struct.error, ValueError) as exc:
                 raise Damaged(entry.path) from exc
         return self._heads[entry.path]
