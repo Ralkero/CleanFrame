@@ -12,7 +12,7 @@ import json
 import time
 
 from .. import __version__
-from ..backends.registry import BACKENDS
+from ..backends.registry import BACKENDS, PRESETS
 from ..pipeline.integrity import (
     CHECKS,
     FAILED,
@@ -40,6 +40,12 @@ NOT_RECORDED = "not recorded"
 
 def _engine(backend_id: str) -> str:
     return BACKENDS[backend_id].name if backend_id in BACKENDS else backend_id or NOT_RECORDED
+
+
+def _preset(backend_id: str) -> str:
+    """The quality setting as the window names it, with the engine it stands for."""
+    label = next((p.label for p in PRESETS if p.backend == backend_id), None)
+    return f"{label} ({_engine(backend_id)})" if label else _engine(backend_id)
 
 
 def _span(seconds: float) -> str:
@@ -297,7 +303,8 @@ def _export_checks(task, export: dict | None, add) -> None:
 def brief(report: dict) -> list[str]:
     """What a person wants to know first, in a few lines."""
     job, lines = report["job"], []
-    took = f" It took {_span(job['seconds_worked'])}." if job["seconds_worked"] >= 1 else ""
+    took = f" It took {_span(job['seconds_worked'])}." if job["seconds_worked"] >= 1 else \
+        " It took under a second." if job["seconds_worked"] > 0 else ""
     lines.append({"done": "Finished.", "failed": "Failed.", "stopped": "Stopped before it was finished.",
                   "interrupted": "Interrupted before it was finished.", "waiting": "Not started yet."}.get(
         job["state"], "Running.") + took)
@@ -347,7 +354,7 @@ def text(report: dict) -> str:
     out += ["", "WHAT WAS ASKED FOR", f"  Video: {job['video'] or src.get('name', NOT_RECORDED)}",
             f"  Frames: {_spans(job['ranges'])}" if job["ranges"] else "  Frames: the whole video",
             f"  Areas: {', '.join(job['areas']) or 'none'}",
-            f"  Engines: {', '.join(_engine(e) for e in job['engines_asked']) or 'none'}"]
+            f"  Quality setting: {', '.join(_preset(e) for e in job['engines_asked']) or 'none'}"]
     if job["render_again"]:
         out.append("  Finished results were to be made again.")
     if job["kind"] == "export":
