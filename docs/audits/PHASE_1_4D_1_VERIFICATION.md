@@ -488,9 +488,10 @@ Result of the last run, with the build described above: **64 of 64 steps shown, 
 
 ## Linux and GitHub
 
-Results for commit `3be727d`, which contains every change to code, tests, tools and workflows of this phase. The commits
-after it add these documents and the evidence files, and their runs can only be listed in the report that accompanies
-this phase and on GitHub, not in a document that is part of them.
+Results for commit `53764e4`, the last commit that changes anything but these documents (Linux run 52177628175,
+Windows run 52177627969). The run of `3be727d`, before the two corrections of tests described below, had the same
+counts in every job. A commit that only brings this paragraph up to date follows it; its run can only be listed in
+the report that accompanies this phase and on GitHub, not in a document that is part of it.
 
 | Workflow | Job | Required | Result | What ran |
 |---|---|---|---|---|
@@ -528,7 +529,8 @@ the bare word, so the clip never repeated, and the test passed only where "Pause
 On that run the machine was slower. This was reproduced here on purpose (the old setting, with "Pause" looked for after
 3 seconds: the same failure), and corrected in the test: the setting is written as the app writes it, and "Pause" is
 looked for only after more than the clip's length on every computer, so the repeat is really tested and the result no
-longer depends on speed. Nothing in the app was wrong or changed.
+longer depends on speed. Nothing in the app was wrong or changed. With the corrected test the job passed on the next
+commit (`53764e4`): `sound` in 6.5 s, 15 of 15.
 
 The Linux workflow does not allow a failure anywhere in its required job. The whole suite also runs there in a second job
 "for information", which is allowed to fail without failing the workflow; it is listed here with its real result and not

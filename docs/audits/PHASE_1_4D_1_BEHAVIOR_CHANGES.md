@@ -235,7 +235,7 @@ Nothing else. No kind of video, mask, engine, preset, format or export that work
 
 ## Files
 
-`git diff --stat 427ebd2c53d9737747827ce0150f0bde24ebf505` at the commit that adds this document: 87 files changed, 14288 insertions(+), 406 deletions(-).
+`git diff --stat 427ebd2c53d9737747827ce0150f0bde24ebf505` at the commit that adds this document: 87 files changed, 14290 insertions(+), 406 deletions(-).
 No file was moved or deleted.
 
 | File | | Lines added | Lines removed |
@@ -249,7 +249,7 @@ No file was moved or deleted.
 | `docs/audits/PHASE_1_4D_1_BEHAVIOR_CHANGES.md` | added | 359 | 0 |
 | `docs/audits/PHASE_1_4D_1_CORRECTIVE_AUDIT.md` | added | 505 | 0 |
 | `docs/audits/PHASE_1_4D_1_PATH_COVERAGE.md` | added | 183 | 0 |
-| `docs/audits/PHASE_1_4D_1_VERIFICATION.md` | added | 573 | 0 |
+| `docs/audits/PHASE_1_4D_1_VERIFICATION.md` | added | 575 | 0 |
 | `docs/audits/evidence-1.4d.1/packaged-app-a.json` | added | 36 | 0 |
 | `docs/audits/evidence-1.4d.1/packaged-app-b.json` | added | 38 | 0 |
 | `docs/audits/evidence-1.4d.1/packaged-app-d.json` | added | 60 | 0 |
