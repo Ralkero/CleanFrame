@@ -572,7 +572,8 @@ def packaged() -> None:
                   "--recover")
     frames = len(probe(short)[1]) if short.is_file() else 0
     step(25, "the packaged preview, without the source: a strict export, a refusal, a recovery",
-         __import__("cleanframe").__version__ in version and good.returncode == 0 and len(probe(whole)[1]) == 60 and refused and
+         __import__("cleanframe").__version__ in version and good.returncode == 0 and len(probe(whole)[1]) == 60 and
+         refused and
          recover.returncode == 0 and frames == 52, version=version, app=str(A.app),
          refusal=[x for x in (strict.stdout + strict.stderr).splitlines() if "could not be read" in x][:1],
          frames_recovered=frames)

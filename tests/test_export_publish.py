@@ -131,14 +131,23 @@ def test_a_reserved_name_that_was_swapped_is_left_alone(tmp_path, monkeypatch):
     limit("reserve", monkeypatch.setattr)
     real, done = os.lstat, []
 
-    def lstat(path, *a, **k):
-        # Only once the empty file is there: others ask about the name before, to see where it leads.
-        if not done and Path(os.fsdecode(path)).name == "a.mp4" and os.path.exists(path):
+    def swap(path) -> None:
+        if not done and os.path.exists(path):
             done.append(1)
             os.unlink(path)
             Path(path).write_text("theirs")
+
+    def lstat(path, *a, **k):
+        # Only once the empty file is there: others ask about the name before, to see where it leads.
+        if Path(os.fsdecode(path)).name == "a.mp4":
+            swap(path)
         return real(path, *a, **k)
 
+    # Since 1.4D.1 the name is not held by an empty file that is looked at again: the video is copied into the file
+    # that was made under the name, through its handle. The same swap, at the moment that exists there: after the
+    # bytes are written and before the name is looked at for the last time.
+    synced = os.fsync
+    monkeypatch.setattr(os, "fsync", lambda handle: (swap(tmp_path / "a.mp4"), synced(handle))[1])
     monkeypatch.setattr(os, "lstat", lstat)
     assert _publish(part(tmp_path), tmp_path / "a.mp4", False).name == "a (2).mp4" and done
     assert everything(tmp_path) == {"a.mp4": b"theirs", "a (2).mp4": b"new"}
@@ -146,17 +155,27 @@ def test_a_reserved_name_that_was_swapped_is_left_alone(tmp_path, monkeypatch):
 
 @pytest.mark.skipif(WINDOWS, reason="Windows takes a name in one step and has no reserving")
 def test_a_reserved_name_is_given_back_when_moving_fails(tmp_path, monkeypatch):
+    """Up to 0.4.0-preview.3 the name was held by an empty file, the video was renamed onto it, and the empty file
+    was removed by its name if that failed. Since 1.4D.1 (CF-10) nothing is renamed onto a name and nothing is
+    removed by a name, because either could hit a file that another program put there in between. The video is
+    copied into the file that was made; if that fails, the file is emptied through its handle and the name is left.
+    So this test no longer asks that nothing stays behind. It asks what can still be promised: the failure is told,
+    the finished video is whole where it was, and what has the name holds nothing of it."""
     limit("reserve", monkeypatch.setattr)
     (tmp_path / "other.txt").write_text("other")
     new = part(tmp_path)
 
-    def rename(a, b, **k):
+    def refuse(*a, **k):
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr(os, "rename", rename)
-    with pytest.raises(PermissionError):
+    monkeypatch.setattr(os, "rename", refuse)  # Where the version before moved the video.
+    monkeypatch.setattr(os, "fsync", refuse)  # Where this one finishes its copy.
+    with pytest.raises(OSError) as caught:
         _publish(new, tmp_path / "a.mp4", False)
-    assert everything(tmp_path) == {"other.txt": b"other", new.name: b"new"}, "no empty a.mp4 stays behind"
+    assert caught.value.errno == 13
+    left = everything(tmp_path)
+    assert left.pop("a.mp4", b"") == b"", "an empty file may have the name; a part of the video never"
+    assert left == {"other.txt": b"other", new.name: b"new"}
 
 
 @pytest.mark.skipif(WINDOWS, reason="Windows has one way, see the next test")

@@ -233,7 +233,8 @@ def test_c08_c09_c23_file_systems_without_the_usual_steps(tmp_path, patching, mi
 
         patching.setattr(exporter, "_link", refuse)
     copying = exporter._copy_new
-    patching.setattr(exporter, "_copy_new", lambda *a: (used.append("copy"), copying(*a))[1])
+    # Counted when it has made the file: a name that is taken is refused by it too, and tried with a number.
+    patching.setattr(exporter, "_copy_new", lambda *a: (copying(*a), used.append("copy"))[0])
     (tmp_path / "a.mp4").write_bytes(THEIRS)
     assert _publish(part(tmp_path), tmp_path / "a.mp4", False).name == "a (2).mp4"
     assert everything(tmp_path) == {"a.mp4": THEIRS, "a (2).mp4": ours()}
@@ -557,7 +558,11 @@ def export_that_dies(video, target: Path, where: str) -> int:  # noqa: F811
             exporter._publish = lambda *a: (real(*a), os._exit(7))
         elif where == "before tidying":   # Named by a second name; the first one is still there.
             exporter._rename_new = lambda *a: False
-            exporter._discard = lambda *a: os._exit(7)
+            link, discard, named = exporter._link, exporter._discard, []
+            # Only the tidying after the video got the name it was to have. The same two steps happen once before,
+            # when the checked file is renamed from ".exporting-" to ".finished-".
+            exporter._link = lambda a, b: (link(a, b), ".finished-" in Path(b).name or named.append(1))[0]
+            exporter._discard = lambda *a: os._exit(7) if named else discard(*a)
         import json
         info, index = probe(Path({str(video)!r}))
         exporter.export(info, index, None, Path({str(target)!r}), ExportSettings(), lambda *a: None, replace=False,
