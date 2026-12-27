@@ -44,6 +44,8 @@ jobs:
           uv run --no-sync pytest -q -rs
           tests/test_isolation.py tests/test_isolation_links.py tests/test_export_publish.py
           tests/test_queue_recovery.py tests/test_targets.py tests/test_scene_math.py
+      - name: Sixteen made-up scenes, exact checks and the recorded quality
+        run: uv run --no-sync pytest -q -rs tests/test_visual_regression.py
       - name: The audited version shows the findings that are about this system
         run: |
           git worktree add --detach build/audited "$AUDITED"
