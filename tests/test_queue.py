@@ -90,6 +90,7 @@ def end_without_a_word(q):
     data["owner"] = {"pid": 999999, "started": 1.0}
     q.keep.file.write_text(json.dumps(data), "utf-8")
     q.held = "gone"
+    q.keep.release()  # What the system does when a process ends.
     q.keep = None
 
 

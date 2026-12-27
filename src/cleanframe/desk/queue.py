@@ -265,6 +265,7 @@ class Queue(QObject):
             elif task.state == WAITING and not task.hold:
                 task.hold = RESTORED
         self.keep.save([to_data(t) for t in self.tasks], closed=True)
+        self.keep.release()
         self.keep = None  # From now on the file may belong to another window.
 
     def ready(self) -> list[Task]:

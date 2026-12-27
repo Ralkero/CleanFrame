@@ -103,7 +103,39 @@ def cf03(folder: Path) -> str:
     return ""
 
 
-FINDINGS = {"cf01": cf01, "cf02": cf02, "cf03": cf03}
+def cf04(folder: Path) -> str:
+    """Queue: two windows that start together must not both take over the same job."""
+    import multiprocessing
+
+    sys.path.insert(0, str(isolated.ROOT))
+    from tests.queue_actors import window
+    from tests.test_queue_recovery import write
+
+    ctx = multiprocessing.get_context("spawn")
+    write(folder / "queue", "old", ["job-1", "job-2"])
+    said, paused, go_on, stay = ctx.Queue(), ctx.Event(), ctx.Event(), ctx.Event()
+    first = ctx.Process(target=window, args=(str(folder / "queue"), "first", said),
+                        kwargs={"pause": "claimed", "paused": paused, "go_on": go_on, "stay": stay})
+    second = ctx.Process(target=window, args=(str(folder / "queue"), "second", said), kwargs={"stay": stay})
+    first.start()
+    if not paused.wait(30):
+        raise RuntimeError("the first window never came to take the list")
+    second.start()
+    answers = [said.get(timeout=40)]
+    go_on.set()
+    answers.append(said.get(timeout=40))
+    stay.set()
+    for p in (first, second):
+        p.join(20)
+    for a in sorted(answers, key=lambda a: a["name"]):
+        print(f"  the {a['name']} window has {a['tasks']}")
+    held = [i for a in answers for i in a["tasks"]]
+    if sorted(held) != ["job-1", "job-2"]:
+        return "the same jobs are in two windows" if len(held) > 2 else "jobs were lost"
+    return ""
+
+
+FINDINGS = {"cf01": cf01, "cf02": cf02, "cf03": cf03, "cf04": cf04}
 
 
 def main(argv: list[str]) -> int:
