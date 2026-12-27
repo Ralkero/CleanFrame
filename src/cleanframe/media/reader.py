@@ -19,6 +19,8 @@ class FrameReader:
         ending everything. Only for an export that the user allowed to leave frames out."""
         self.info = info
         self.tolerant, self.damaged = tolerant, 0
+        # Pictures that were passed over because they came without a time, or with one that is none of the video's.
+        self.untimed = self.strangers = 0
         self.threads = threads
         self.index = index
         self._container = None
@@ -82,9 +84,12 @@ class FrameReader:
         try:
             for frame in self._pictures(container, stream):
                 if frame.pts is None:
+                    self.untimed += 1
                     continue
                 i = self.index.lookup(frame.pts)
-                if i is not None:
+                if i is None:
+                    self.strangers += 1
+                else:
                     yield i, frame
         except av.FFmpegError as exc:
             raise MediaError(

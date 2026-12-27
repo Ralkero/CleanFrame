@@ -16,7 +16,7 @@ from PySide6.QtCore import QObject, QTimer
 from PySide6.QtGui import QAction, QGuiApplication, QWindow
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
-from ..desk import taskbar
+from ..desk import previews, taskbar
 from ..desk.awake import Awake
 from ..desk.queue import DONE, FAILED, PAUSED, RUNNING, STOPPING, Task
 
@@ -158,7 +158,10 @@ class Attention(QObject):
                 self.tell("A job did not work", f"{task.title}\n{task.error}", self._queue, bad=True)
         elif task.state == DONE and self.s.prefs.get("notify") == "job" and task.kind != "frame" and \
                 not (self.s.work.queue.last_of_round()):
-            self.tell("Finished", task.title, self._reveal(task))
+            short = previews.qualified(task.reply) if task.kind == "export" else ""
+            self.tell("Finished, with warnings" if short else "Finished",
+                      f"{task.title}. {short}." if short else task.title,
+                      self._queue if short else self._reveal(task), bad=bool(short))
 
     def _emptied(self, tasks: list[Task]) -> None:
         """Nothing is left to do."""
@@ -175,8 +178,15 @@ class Attention(QObject):
             text = f"{len(done)} of {len(tasks)} jobs are done" + (f", {len(failed)} did not work." if failed else ".")
         if exports and len(tasks) > 1:
             text += f" {len(exports)} video{'s were' if len(exports) > 1 else ' was'} saved."
-        self.tell("Everything is finished" if len(tasks) > 1 else "Finished", text,
-                  self._reveal(exports[-1]) if exports and not failed else self._queue, sound=True)
+        # As the queue says it, from each export's own record: saved with frames missing, or with warnings.
+        short = [t for t in exports if previews.qualified(t.reply)]
+        if short and len(tasks) == 1:
+            text += f". {previews.qualified(short[0].reply)}."
+        elif short:
+            text += f" {len(short)} of them {'has' if len(short) == 1 else 'have'} warnings; the queue says which."
+        title = "Everything is finished" if len(tasks) > 1 else "Finished, with warnings" if short else "Finished"
+        self.tell(title, text, self._reveal(exports[-1]) if exports and not failed and not short else self._queue,
+                  bad=bool(short), sound=True)
 
     def _queue(self) -> None:
         self.show()

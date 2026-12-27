@@ -671,3 +671,28 @@ def test_b12_the_window_takes_the_result_away_at_once(desk, damaged):  # noqa: F
         d.s.limit(name, back)
         shown(True)
         assert work.coverage["have"] == full and work.coverage["kept_out"] == ""
+
+
+# -- found by the review of this phase
+def test_b10_a_limit_of_zero_does_not_take_results_that_cannot_say(make_project, film):  # noqa: F811
+    """"No stand-in at all" without strict input is the same promise for a result of an earlier version: it cannot
+    say whether a frame stood in, so it is not used as one that had none."""
+    project, info, index = make(make_project, film)
+    first = go(project, info, index, engine())
+    assert as_before_preview_3(first)
+    project.process.stand_in_limit = 0
+    piece = look(project, info).pieces[0]
+    assert not piece.ready.any() and set(piece.reasons) == {"unverified"}
+    project.process.stand_in_limit = 1
+    assert look(project, info).pieces[0].ready.all(), "with a stand-in allowed they are used as ever"
+
+
+def test_b19_a_quick_check_with_a_stand_in_is_listed_while_it_is_shown(make_project, film, lose):  # noqa: F811
+    """What is on the screen came from another frame, and the list of such results said nothing of it."""
+    project, info, index = make(make_project, film)
+    lose(index, [41, 42, 43])
+    go(project, info, index, engine(), (41, 42), quick=True)
+    found = look(project, info)
+    assert found.pieces[0].has_draft(41)
+    listed = found.stood_in()
+    assert 41 in {e["requested"] for e in listed} and all(e["quick"] and e["distance"] >= 1 for e in listed)

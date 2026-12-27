@@ -23,7 +23,7 @@ import av
 import numpy as np
 
 from .. import guard
-from ..errors import CleanFrameError, MediaError
+from ..errors import Cancelled, CleanFrameError, MediaError
 from ..media import FrameIndex, FrameReader, MediaInfo, planar_format, probe
 from ..media import cut as cutting
 from ..media.color import planes, to_planar
@@ -91,7 +91,7 @@ def estimate_size(info: MediaInfo, frames: int, quality: str, share: float = 1.0
 
 def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, target: Path,
            settings: ExportSettings, report: Report, span: tuple[int, int] | None = None, *,
-           replace: bool = True, began: Callable[[Path], None] = lambda _path: None,
+           replace: bool = False, began: Callable[[Path], None] = lambda _path: None,
            recover: bool = False, finished: Callable[[Path, dict], None] = lambda _path, _result: None
            ) -> ExportResult:
     """Encode the video with results blended in. The target appears only once it has been checked.
@@ -197,7 +197,10 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
     finally:
         if not whole:
             _discard(partial)
-    report("Checking the result", 1.0)
+    try:
+        report("Checking the result", 1.0)
+    except Cancelled:
+        pass  # The video is saved under its name. A stop that comes now has nothing left to stop.
     return result(target, target)
 
 
@@ -453,6 +456,10 @@ def publish_kept(kept: Path, target: Path, replace: bool, report: Report, *, exp
         if moved:
             _discard(moved)
         raise _unpublished(exc, kept, target, {}) from exc
+    except BaseException:  # Stopped while copying. The copy is this call's own and unfinished; the video stays kept.
+        if moved:
+            _discard(moved)
+        raise
     if moved:
         _discard(kept)  # The video is where it was wanted. The copy that was kept is not needed any more.
     report("Saving the finished video", 1.0)
@@ -657,7 +664,11 @@ def _encode_part(info: MediaInfo, index: FrameIndex, cut: Cut, compositor: Compo
                 fill(index.time(i) - index.time(cut.start) + 0.1)
                 if wrote.frames % 4 == 0:
                     wrote.tell(report, "Exporting", min(1.0, wrote.frames / (cut.stop - cut.start)))
+            # What the reader passed over on its way, as an export of the whole video counts it. (The reader begins
+            # a little before the part, so one of these may lie just before it.)
             wrote.map.damaged += reader.damaged
+            wrote.map.untimed += reader.untimed
+            wrote.map.strangers += reader.strangers
             if writer is None:
                 raise MediaError("No frames could be read from this part of the video.", "The file may be damaged.")
             wrote.map.end()
@@ -681,6 +692,7 @@ def _copy_all(info: MediaInfo, index: FrameIndex, partial: Path, settings: Expor
     ok = False
     shown: list[int] = []  # Pictures are stored in another order than they are shown.
     seen: set[int] = set()
+    wrote.map.copied = True
     early: list[av.Packet] = []
     step = max(1, int(np.median(np.diff(index.pts)))) if len(index) > 1 else 1
     with open_input(info.path) as source:
@@ -755,7 +767,9 @@ def _validate(partial: Path, info: MediaInfo, index: FrameIndex, wrote: _Written
     """Read the new file and compare it with what should be in it. Raises if anything is off. Returns what was
     looked at, in words and as a report with a state for each check."""
     frames, checks = wrote.map, {}
-    made, new = probe(partial)
+    # ``verify``: the order in which the new file's pictures are shown is established, by decoding them where its
+    # list of pictures cannot say (any codec that stores them in another order, which is most).
+    made, new = probe(partial, verify=True)
     source = np.asarray(frames.written, np.int64)
 
     def fail(check: str, detail: str) -> IntegrityError:
@@ -769,6 +783,10 @@ def _validate(partial: Path, info: MediaInfo, index: FrameIndex, wrote: _Written
     audit = new.audit
     if audit["truncated"]:
         raise fail("frames", "The new file breaks off before its end.")
+    # A copy stores what the video stores, piece for piece, so it is held to the video's own list; anything that
+    # was encoded here has one piece for each frame.
+    theirs = index.audit.get("packets") if kept and frames.expected == len(index) else None
+    stored = theirs["count"] if theirs else len(source)
     if audit["raw"] != len(source) or audit["missing_pts"]:
         odd = [f"{n} {what}" for n, what in ((audit["duplicate"], "at a time that another one has"),
                                              (audit["missing_pts"], "without a time")) if n]
@@ -777,7 +795,7 @@ def _validate(partial: Path, info: MediaInfo, index: FrameIndex, wrote: _Written
     # The file's own list of what it stores. A decoder may pass over a picture that is stored twice, and the file
     # is still not the one that was written.
     listed = audit.get("packets") or {}
-    if listed and (listed["count"] != len(source) or listed["duplicate"] or listed["missing_pts"]):
+    if listed and (listed["count"] != stored or listed["duplicate"] or (listed["missing_pts"] and not theirs)):
         odd = [f"{n} {what}" for n, what in ((listed["duplicate"], "at a time that another one has"),
                                              (listed["missing_pts"], "without a time")) if n]
         raise fail("frames", f"{len(source)} frames were written and the file stores {listed['count']} pictures"
@@ -791,6 +809,8 @@ def _validate(partial: Path, info: MediaInfo, index: FrameIndex, wrote: _Written
     checked = [f"{len(source):,} frames"]
     if audit["duplicate"] or audit["out_of_order"] or (len(new) > 1 and not (np.diff(new.pts) > 0).all()):
         raise fail("order", "Two frames of the file have the same time, or are in the wrong order.")
+    if not audit.get("order_known"):
+        raise fail("order", "The order in which the pictures of the file are shown could not be established.")
     checks["order"] = PASSED
     # Each frame is as far from the first one as it is in the source, whichever frames are missing between them.
     tolerance = float(max(index.time_base, new.time_base, Fraction(1, 1000))) * 1.01

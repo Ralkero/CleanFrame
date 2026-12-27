@@ -164,7 +164,7 @@ def memory(folder: Path) -> dict:
             rebuilt = time.perf_counter() - began
             began = time.perf_counter()
             saved = export(info, index, Compositor(job.found.pieces, strict=True), folder / f"{engine}.mp4",
-                           project.export, lambda *a, **k: None)
+                           project.export, lambda *a, **k: None, replace=True)
             written = time.perf_counter() - began
         finally:
             stop.set()

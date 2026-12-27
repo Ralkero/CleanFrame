@@ -141,6 +141,9 @@ class Task:
     clean: bool = True
     replace: bool = False  # Whether the user agreed to replace a file that already has the name.
     only: list | None = None  # With ``force``: repeat just the runs from and to these frames.
+    # An export that was given a number because another job has its name: the name and the leave to replace that
+    # were asked for. Empty for every other job, and once the job is sent somewhere else.
+    asked: dict = field(default_factory=dict)
     recover: bool = False  # An export may leave out frames that cannot be read. Chosen for this one job only.
     details: dict = field(default_factory=dict)  # More about a failure, as the worker sent it.
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
@@ -196,7 +199,8 @@ def to_data(task: Task) -> dict:
     out["took"] = round(task.worked(), 1)
     out["overall"] = round(task.overall, 4)
     if "summary" in task.reply:
-        out["reply"] = {**task.reply, "summary": {k: v for k, v in task.reply["summary"].items() if k != "log"}}
+        out["reply"] = {**task.reply,
+                        "summary": {k: v for k, v in (task.reply["summary"] or {}).items() if k != "log"}}
     return out
 
 
@@ -208,12 +212,19 @@ def from_data(data: dict, folder: Path) -> Task:
     if task.state not in (WAITING, RUNNING, PAUSED, STOPPING, *OVER) or task.kind not in KINDS or \
             not re.fullmatch(r"[0-9a-f]{4,32}", task.id) or not isinstance(task.source, dict) or \
             not isinstance(task.snapshot, dict) or not isinstance(task.loose, str) or \
-            not isinstance(task.finished, dict):
+            not isinstance(task.finished, dict) or not isinstance(task.asked, dict):
         raise ValueError(f"{task.kind} {task.state}")
     task.file = folder / name_of(task.id, task.snapshot)
     if task.state in (RUNNING, PAUSED, STOPPING):  # Its window ended without a word.
         task.state = INTERRUPTED
         task.error = "CleanFrame ended while this was running."
+    if task.state == INTERRUPTED:
+        task.hint = ("The pictures that were finished are used again. The video file has to be written from its start."
+                     if task.phase == "file" else "Going on uses everything that was finished.")
+        # First of all, and whatever has become of the job's copy of the project: a video that was finished is
+        # either under its name by now (then the job is done) or kept (then it waits for a name).
+        _left_over(task)
+        task.partial = ""
     if task.state != DONE and not task.lost and (why := _unusable(task)):
         kept = Path(task.finished.get("file") or "-")
         if task.state == FAILED and kept.is_file():
@@ -235,11 +246,6 @@ def from_data(data: dict, folder: Path) -> Task:
                         exc_info=True)
     if task.state == WAITING and not task.hold:
         task.hold = RESTORED
-    if task.state == INTERRUPTED:
-        task.hint = ("The pictures that were finished are used again. The video file has to be written from its start."
-                     if task.phase == "file" else "Going on uses everything that was finished.")
-        _left_over(task)
-        task.partial = ""
     if task.finished and not Path(task.finished.get("file", "")).is_file() and task.state != DONE:
         task.finished = {}  # It is not there any more, so there is nothing to save; the export is made again.
     return task
@@ -249,29 +255,49 @@ def _left_over(task: Task) -> None:
     """An export was being written when its window ended. A file that was still being written is of no use and
     is removed. One that was complete and checked is another matter: it is the finished video, and it is kept,
     or it turns out that it had got its name already."""
-    partial, done = Path(task.partial) if task.partial else None, task.finished
-    if not done.get("file"):
+    partial = Path(task.partial) if task.partial else None
+    if not task.finished.get("file"):
         if partial and ".exporting-" in partial.name:  # Only what this job itself began, and never finished.
             partial.unlink(missing_ok=True)
         return
-    kept, result = Path(done["file"]), done.get("result") or {}
+    _became(task, "CleanFrame ended")
+
+
+def _became(task: Task, ended: str) -> str:
+    """A job ended without saying what became of a video that it had finished and checked (``task.finished``): the
+    window closed, the engine stopped, or the job was stopped at that moment. Look: "done" if the video has its name
+    (the job is then a finished one), "kept" if it is still there and waits for a name (a failed one that can be
+    saved), nothing if it is gone. The one place that decides this."""
+    from ..pipeline import integrity
+
+    done = task.finished
+    kept, result = Path(done["file"]), dict(done.get("result") or {})
     placed = _placed(kept, Path(task.target), done.get("expect") or {}) if task.target else None
-    if placed:  # It was saved, and CleanFrame ended before it could say so.
+    if placed:  # It was saved, and what ran it could not say so any more.
         with contextlib.suppress(OSError):
             if kept.is_file() and os.path.samefile(kept, placed):
                 kept.unlink()  # A second name of the same file, left over from naming it.
-        task.state, task.error, task.hint, task.overall = DONE, "", "", 1.0
+        if isinstance(result.get("integrity"), dict):  # The record of the checks, with what is known now.
+            result["integrity"] = integrity.published(result["integrity"], placed.name, Path(task.target).name)
+        task.state, task.error, task.hint, task.overall, task.details = DONE, "", "", 1.0, {}
         task.reply = {**result, "path": str(placed), "notes": [
-            *(result.get("notes") or []), "CleanFrame ended right after this video was saved, so its report has "
-                                          "only what the export itself checked."], "diagnostics": None}
+            *(result.get("notes") or []), f"{ended} right after this video was saved, so its report has only what "
+                                          "the export itself checked."],
+            "summary": done.get("summary"), "diagnostics": done.get("diagnostics")}
         task.finished = {}
-    elif kept.is_file():
+        return "done"
+    if kept.is_file():
         task.state, task.hold = FAILED, ""
-        task.error = (f"The video is finished, but CleanFrame ended before it was saved as "
-                      f"“{Path(task.target).name}”.")
+        task.error = f"The video is finished, but {ended} before it was saved as “{Path(task.target).name}”."
         task.hint = (f"It is complete and was kept in the same folder as “{kept.name}”. Try again to save it, or "
                      "save it elsewhere. Nothing has to be reconstructed or encoded again.")
-        task.details = {"kept": str(kept), "target": task.target, "publication": True}
+        task.details = {"kept": str(kept), "target": task.target, "publication": True, "reason": ended}
+        if isinstance(result.get("integrity"), dict):  # Its checks stand; that it has no name is one more.
+            result["integrity"] = integrity.unpublished(result["integrity"], kept.name, ended)
+            task.finished = {**done, "result": result}
+        return "kept"
+    task.finished = {}
+    return ""
 
 
 def _placed(kept: Path, target: Path, expect: dict) -> Path | None:
@@ -317,7 +343,7 @@ def _unusable(task: Task) -> str:
     return ""
 
 
-IDENTITY = 1  # Raised whenever what goes into ``basis_of`` or ``identity`` changes: older ones are then unknown.
+IDENTITY = 2  # Raised whenever what goes into ``basis_of`` or ``identity`` changes: older ones are then unknown.
 
 
 def _sum(what) -> str:
@@ -325,37 +351,48 @@ def _sum(what) -> str:
 
 
 def basis_of(task: Task, project: Project) -> str:
-    """Everything in the project that decides what this job makes, and nothing else: the paint and the protection of
-    each area it works on, in their order, how and when each is repaired, the settings for reconstructing (which
-    engine and device, and what happens to frames that cannot be read), and for an export how it is encoded. Values
-    that were never set count as what they stand for, so leaving a setting alone and choosing its usual value are
-    the same. Names, colours, locks, hidden paint, markers and the like are not in it: they change no pixel."""
+    """Everything in the project that decides what this job makes: the paint and the protection of every area that
+    is in use, in their order, how and when each is repaired, whether it is locked, which of them the job works on,
+    the settings for reconstructing (which engine and device, and what happens to frames that cannot be read), and
+    for an export how it is encoded. Values that were never set count as what they stand for, so leaving a setting
+    alone and choosing its usual value are the same.
+
+    Every area, not only the job's own: what is removed next to an area is part of what the engine is given for it
+    (``reconstruct``: the neighbours' holes), and a lock decides which finished results an area may use. So a job
+    for one area is another job once an area beside it is painted, and this errs on that side for areas that are
+    far apart: a second job is added where one might have done. Names, colours, hidden paint, markers and the like
+    are not in it."""
     doc = project.document
     cleans = task.kind != "export" or task.clean
     # ``project.settings_of``: what the job's copy of the project will say once the engine has loaded it.
-    areas = [[x.fingerprint(), asdict(project.settings_of(x)), int(x.start), int(x.stop)] for x in doc.used_layers()
-             if task.areas is None or x.id in task.areas] if cleans else []
+    areas = [[x.fingerprint(), asdict(project.settings_of(x)), int(x.start), int(x.stop), bool(x.locked),
+              task.areas is None or x.id in task.areas] for x in doc.used_layers()] if cleans else []
     return _sum({"format": IDENTITY, "frame": [doc.width, doc.height, doc.n_frames], "areas": areas,
                  "process": asdict(project.process) if cleans else None,
                  "export": asdict(project.export) if task.kind == "export" else None})
 
 
-def identity(task: Task) -> str:
+def identity(task: Task, as_named: bool = False) -> str:
     """What a job is asked to do, in a form that two jobs share only if they would do the same and may do the same:
     the same kind of work on the same video with the same project content (``basis``), for the same frames, repeating
     the same finished work, and for an export to the same place, with the same leave to replace a file there and to
     leave out frames that cannot be read. Empty if that cannot be said of this job.
 
-    Not in it: the title, when it was added, how far it is, what it reported, and whatever else only describes."""
+    Not in it: the title, when it was added, how far it is, what it reported, and whatever else only describes.
+
+    ``as_named``: for the name the export has now, not the one that was asked for (they differ for an export that
+    was given a number because another job had its name)."""
     if not task.basis:
         return ""
     export = task.kind == "export"
+    asked = {} if as_named else task.asked
     return _sum({"format": IDENTITY, "kind": task.kind, "project": task.project_id, "basis": task.basis,
                  "source": [task.source.get(k) for k in ("fingerprint", "path", "size", "mtime_ns")],
                  "ranges": _merged(task.ranges), "force": bool(task.force),
                  "only": sorted([int(a), int(b)] for a, b in task.only) if task.force and task.only else None,
-                 "target": targets.key(task.target) if export else None,
-                 "clean": bool(task.clean) if export else None, "replace": bool(task.replace) if export else None,
+                 "target": (asked.get("target") or targets.key(task.target)) if export else None,
+                 "clean": bool(task.clean) if export else None,
+                 "replace": bool(asked.get("replace", task.replace)) if export else None,
                  "recover": bool(task.recover) if export else None})
 
 
@@ -663,8 +700,10 @@ class Queue(QObject):
         """The same request, if it is still to be done: one that would do the same and may do the same, see
         ``identity``. A job of which that cannot be said is nobody's twin."""
         mine = identity(task)
-        return next((t for t in self.tasks if t.state not in OVER and t is not task and identity(t) == mine),
-                    None) if mine else None
+        # A job that was given a number is the request for the name that was asked for, and also the one for the
+        # name it has now: asked for under either, it is this job.
+        return next((t for t in self.tasks if t.state not in OVER and t is not task
+                     and mine in (identity(t), identity(t, as_named=True))), None) if mine else None
 
     def add(self, task: Task, project: Project) -> Task:
         """Returns the task, or the one that was already queued for the same thing. An export whose name another one
@@ -680,6 +719,8 @@ class Queue(QObject):
                 self.next()
             return twin
         if task.kind == "export" and targets.key(task.target) in self.targets():
+            # What was asked for stays what makes this job the same as another: asked for again, it is this one.
+            task.asked = {"target": targets.key(task.target), "replace": bool(task.replace)}
             task.target = str(targets.free(Path(task.target), self.targets()))
             task.title = f"Export “{Path(task.target).name}”" + task.title.partition("”")[2]
             task.replace = False
@@ -736,8 +777,8 @@ class Queue(QObject):
         if task.kind == "export" and task.file and task.file.exists():
             project.export = Project.load(task.file).export
         new = Task(task.kind, task.title, task.project_id, task.video, areas=task.areas, ranges=list(task.ranges),
-                   force=task.force, target=task.target, clean=task.clean, project_file=task.project_file,
-                   need=task.need)
+                   force=task.force, only=list(task.only) if task.only else None, target=task.target,
+                   clean=task.clean, project_file=task.project_file, need=task.need)
         return self.add(new, project)
 
     def relink(self, source: dict) -> int:
@@ -762,7 +803,7 @@ class Queue(QObject):
 
     def redirect(self, task: Task, target: str, replace: bool) -> None:
         """Save an export somewhere else."""
-        task.target, task.replace = target, replace
+        task.target, task.replace, task.asked = target, replace, {}
         task.title = f"Export “{Path(target).name}”" + task.title.partition("”")[2]
         if task.fault == "target":
             task.hold = task.trouble = task.fault = ""
@@ -781,7 +822,10 @@ class Queue(QObject):
             self.next()
 
     def refresh(self, task: Task, project: Project) -> None:
-        """Give a waiting task the project as it is now."""
+        """Give a waiting task the project as it is now. Not one whose video is finished and waits for a name: that
+        video was made from the areas as they were, and saving it must not say otherwise."""
+        if task.finished.get("file") and Path(task.finished["file"]).is_file():
+            return
         if task.state in (WAITING, *AGAIN) and task.project_id == project.id and task.file:
             # An export keeps how it was to be encoded; only the areas are taken as they are now.
             project.export = Project.load(task.file).export if task.kind == "export" else project.export
@@ -826,6 +870,8 @@ class Queue(QObject):
 
     def clear_history(self) -> None:
         for task in [t for t in self.tasks if t.state in OVER]:
+            if task.state == FAILED and Path(task.finished.get("file") or "-").is_file():
+                continue  # Its video is finished and has no name yet. Clearing the list is not what decides on it.
             self.tasks.remove(task)
             self._forget(task)
         self.changed.emit()
@@ -892,7 +938,7 @@ class Queue(QObject):
             if task.file and not saving and self._bytes(task) is None:
                 self._spoiled(task)
                 continue
-            fault, trouble = self.obstacle(task)
+            fault, trouble = self.obstacle(task, saving)
             if not fault:
                 return self._start(task)
             task.hold, task.fault, task.trouble = TROUBLE, fault, trouble
@@ -913,9 +959,22 @@ class Queue(QObject):
         self._end(task, FAILED)
 
     @staticmethod
-    def obstacle(task: Task) -> tuple[str, str]:
+    def obstacle(task: Task, saving: bool = False) -> tuple[str, str]:
         """What keeps a task from starting: the kind, and an explanation. Two empty texts if nothing does. The worker
-        compares the content of the video as well."""
+        compares the content of the video as well.
+
+        ``saving``: the job only gives a finished video its name. That reads nothing of the source video, so what
+        has become of that does not matter, and it needs room only if the video goes to another drive."""
+        if saving:
+            kept, target = Path(task.finished["file"]), Path(task.target)
+            if task.source and targets.same_file(task.target, task.source.get("path", "")):
+                return "target", "This export would replace the original video."
+            need = 0
+            with contextlib.suppress(OSError):
+                if kept.parent.resolve() != target.parent.resolve():
+                    need = kept.stat().st_size
+            trouble = targets.place_trouble(target, need)
+            return ("target", trouble) if trouble else ("", "")
         if task.source:
             path = Path(task.source["path"])
             try:
@@ -996,6 +1055,8 @@ class Queue(QObject):
         if state == DONE:
             task.overall, task.finished = 1.0, {}
             self._forget(task)
+        elif state == STOPPED:
+            task.finished = {}
         self.round.append(task)
         self.finished.emit(task)
         self.changed.emit()
@@ -1017,14 +1078,23 @@ class Queue(QObject):
             for key in ("expect", "result"):
                 task.finished and task.finished.setdefault(key, {})
             task.details = {k: d[k] for k in ("kept", "target", "publication", "reason", "left") if k in d}
-        else:
-            task.finished = {}  # Whatever was written was removed by the engine; nothing finished is left.
+        elif task.finished.get("file"):
+            # It failed after its video was finished and checked (the engine stopped, or something went wrong after
+            # the last check). The video is not thrown away for that: it has its name by now, or it is kept.
+            if _became(task, "the engine stopped") == "kept":
+                kept = Path(task.finished["file"]).name
+                task.error = message  # What went wrong stays what is said, with what became of the video.
+                task.hint = (f"{hint} The video itself is finished and was kept in the same folder as “{kept}”. Try "
+                             "again to save it, or save it elsewhere; nothing has to be made again.").strip()
+                task.details["reason"] = message
         if self.engine.process is None or not self.engine.hardware:
             self.held = "The processing engine is not running."
-        self._end(task, FAILED)
+        self._end(task, DONE if task.state == DONE else FAILED)
 
     def _stopped(self, task: Task) -> None:
-        self._end(task, STOPPED)
+        # Stopped in the moment after its video was finished and checked: it is saved, or kept to be saved.
+        how = _became(task, "the export was stopped") if task.finished.get("file") else ""
+        self._end(task, {"done": DONE, "kept": FAILED}.get(how, STOPPED))
 
     def pause(self) -> None:
         if (task := self.running()) and task.state == RUNNING:

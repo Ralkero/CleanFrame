@@ -730,3 +730,28 @@ def test_the_question_before_closing_says_what_is_not_saved(window, monkeypatch)
     assert "The list of jobs is saved, but the copy of the project of “Preview” could not be kept with it." in about
     assert "The list of jobs could not be written to disk." in plain and "copy of the project" not in plain
     assert sorted(buttons) == ["Close without saving", "Go back", "Keep it elsewhere…", "Try again"]
+
+
+def test_a06_storage_goes_away_between_the_question_and_the_last_save(window, monkeypatch):
+    """Found by the review of this phase: the window asked, was told that the queue is on disk, and then saved once
+    more while closing without looking at what came of it. The moment in between is this one."""
+    from cleanframe.quick import dialogs
+
+    d, work = window, window.s.work
+    task = hold(d)
+    told = []
+    monkeypatch.setattr(dialogs.Dialogs, "tell", lambda _s, title, text, detail="", **_k: told.append((title, text)))
+    assert work.may_close() and work.closing_saved and d.asked == [], "on disk, so nothing is asked"
+    task.file.unlink()  # The drive goes, after the answer and before the window is put away.
+    d.s.close()
+    assert told == [("The queue was not saved", "1 job in the queue may be missing the next time.")]
+
+
+def test_closing_with_the_queue_on_disk_says_nothing_more(window, monkeypatch):
+    from cleanframe.quick import dialogs
+
+    d = window
+    hold(d)
+    told = []
+    monkeypatch.setattr(dialogs.Dialogs, "tell", lambda _s, *a, **_k: told.append(a))
+    assert d.s.mayClose() and told == [] and d.asked == []

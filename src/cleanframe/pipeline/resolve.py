@@ -167,7 +167,9 @@ class Piece:
 
         A locked area is no exception, as it was none before: locking protects it from changes to the areas around
         it, not from these rules, or a locked area would be called made only from frames that could be read."""
-        if not (self.strict or entry.stood_in):
+        # (With no stand-in allowed at any distance, a result that cannot say whether it had one is as little known
+        # to keep to that as under "only from frames that can be read".)
+        if not (self.strict or entry.stood_in or self.limit == 0):
             return ""
         head = store.head(entry)
         stood = head.get("stood_in") or []
@@ -390,17 +392,22 @@ class Resolution:
         return [p for p in self.pieces if p.area.enabled]
 
     def stood_in(self, start: int = 0, stop: int | None = None) -> list[dict]:
-        """Every frame in the results now in use for which another one stood in, as the results themselves say."""
-        out = []
+        """Every frame in the results now in use for which another one stood in, as the results themselves say:
+        the finished runs, and the quick checks that are shown where no run is (``quick`` is set for those)."""
+        out, end = [], self.total if stop is None else stop
         for p in self.pieces:
-            for window, entry in sorted(p.runs.items()):
-                if entry.stood_in and window.start < (self.total if stop is None else stop) and start < window.stop:
+            used = [(p.store, entry, window.start, window.stop, False) for window, entry in sorted(p.runs.items())]
+            # A quick check is in use for the frames of it that no finished run covers.
+            used += [(p.drafts, e, e.first, e.last, True) for e in p.quick
+                     if not p.ready[max(0, e.first) : e.last].all()]
+            for store, entry, first, last, quick in used:
+                if entry.stood_in and first < end and start < last:
                     try:
-                        head = p.store.head(entry)
+                        head = store.head(entry)
                     except Damaged:
                         continue
-                    out += [{"area": p.area.name, "area_id": p.area.id, "window": [window.start, window.stop],
-                             "requested": i, "actual": k, "distance": abs(i - k),
+                    out += [{"area": p.area.name, "area_id": p.area.id, "window": [first, last],
+                             "requested": i, "actual": k, "distance": abs(i - k), "quick": quick,
                              "reason": head.get("stood_reason", "")} for i, k in head.get("stood_in", ())]
         return out
 

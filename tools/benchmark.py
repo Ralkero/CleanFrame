@@ -193,7 +193,7 @@ def resolution(bench: Bench, sizes: list[str], frames: int, engines: list[str]) 
             bench.step(f"Export at {size} with {encoder}")
             target = bench.out / f"export_{size}_{encoder}.mp4"
             with Peak() as p:
-                export(info, index, compositor, target, ExportSettings(encoder, "high"), quiet)
+                export(info, index, compositor, target, ExportSettings(encoder, "high"), quiet, replace=True)
             bench.record(kind="export", size=size, encoder=encoder, fps=round(len(index) / p.seconds, 1),
                          size_mb=round(target.stat().st_size / 1e6, 1), **p.numbers())
 
@@ -214,7 +214,7 @@ def encoders(bench: Bench) -> None:
                 synth.write_video(plain, frames, codec="ffv1", pix_fmt=pix_fmt, audio=False)
             info, index = probe(plain)
             with Peak() as p:
-                export(info, index, None, target, ExportSettings(e.id, level), quiet)
+                export(info, index, None, target, ExportSettings(e.id, level), quiet, replace=True)
             a, b = synth.read_rgb(plain)[::10].astype(np.float32), synth.read_rgb(target)[::10].astype(np.float32)
             bench.record(kind="encoder", encoder=e.id, pix_fmt=pix_fmt, supported=True, level=level,
                          fps=round(len(index) / p.seconds, 1), size_mb=round(target.stat().st_size / 1e6, 1),

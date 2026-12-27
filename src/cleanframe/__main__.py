@@ -136,14 +136,24 @@ def _clean(args: argparse.Namespace) -> int:
         project = Project(info.identity(), (info.width, info.height), doc, RefineSettings.for_height(info.height),
                           ProcessSettings(backend=args.engine, device=args.device),
                           ExportSettings(encoder=args.encoder, quality=args.quality))
-        path = Path(args.output).with_suffix(".cleanframe")
-        project.save(path)  # Open it in the app to change something: finished work is reused.
+        # Open it in the app to change something: finished work is reused. Like the video, it never takes the name
+        # of a file that is there unless --replace says so: the name is taken in one step that fails if it exists.
+        path, n = Path(args.output).with_suffix(".cleanframe"), 1
+        while not args.replace:
+            try:
+                open(path, "x").close()
+                break
+            except FileExistsError:
+                n += 1
+                path = Path(args.output).with_name(f"{Path(args.output).stem} ({n}).cleanframe")
+        project.save(path)
         worker = Worker(lambda m: None)
 
         def report(stage: str, fraction: float) -> None:
             print(f"\r{stage}: {fraction:4.0%}   ", end="", flush=True)
 
-        result = worker.do_export({"project": str(path), "target": args.output, "recover": args.recover}, report)
+        result = worker.do_export({"project": str(path), "target": args.output, "recover": args.recover,
+                                   "replace": args.replace}, report)
         print(f"\nSaved {result['path']} ({result['frames']} frames, {result['encoder']})")
         for note in result["notes"]:
             print("Note:", note)
@@ -208,6 +218,9 @@ def command(argv: list[str]) -> int:
     c.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     c.add_argument("--encoder", default="")
     c.add_argument("--quality", default="high")
+    c.add_argument("--replace", action="store_true",
+                   help="write over OUTPUT and its project file if they exist. Without it they are left alone and "
+                        "the new files get a number")
     c.add_argument("--recover", action="store_true",
                    help="for a damaged video: leave out frames that cannot be read, and say which, instead of failing")
     c.set_defaults(func=_clean)

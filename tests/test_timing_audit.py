@@ -448,8 +448,10 @@ def test_f14_a_file_that_is_read_by_decoding(tmp_path, times, what):
 # -- F15 to F18: exports
 def test_f15_copied_pictures_are_checked_the_same_way(plain, tmp_path, monkeypatch):
     done = run(plain, tmp_path / "copy.mp4", ExportSettings(encoder="copy"))
+    # H.264 stores pictures in another order than it shows them, so the new file is decoded to know the order.
     assert done.integrity["state"] == PASSED and done.integrity["evidence"]["frames"] == {
-        "kind": "counted", "method": "packets", "pictures": N}
+        "kind": "counted", "method": "decoded", "pictures": N}
+    assert done.integrity["copied"] and done.integrity["checks"]["decoding"] == "not applicable"
     assert held(tmp_path / "copy.mp4", N)
     seen = spoil(monkeypatch, lambda old, new: remuxed(old, new, twice={5}))
     with pytest.raises(IntegrityError) as caught:
@@ -472,16 +474,19 @@ def test_f15_a_video_that_cannot_be_copied_right_is_not_copied(tmp_path, times, 
 def test_f16_an_encoded_export_says_how_it_was_checked(plain, tmp_path):
     done = run(plain, tmp_path / "out.mp4")
     proof = done.integrity["evidence"]
-    assert proof["frames"] == {"kind": "counted", "method": "packets", "pictures": N}
-    assert proof["order"]["method"] == "packets" == proof["timing"]["method"]
+    # Every picture of the new file was decoded: its codec stores them in another order than they are shown in,
+    # so its list of pictures alone could not say in which order they come.
+    assert proof["frames"] == {"kind": "counted", "method": "decoded", "pictures": N}
+    assert proof["order"]["method"] == "decoded" == proof["timing"]["method"]
+    assert not done.integrity["copied"] and done.integrity["checks"]["decoding"] == PASSED
     assert done.integrity["counts"]["in_file"] == N
     assert done.integrity["source_timing"] == {"method": "packets", "raw": N, "missing_pts": 0, "duplicate": 0,
                                                "out_of_order": 0, "truncated": False, "normalized": N}
     from cleanframe.pipeline import integrity
 
     said = {f["key"]: f["detail"] for f in integrity.findings(done.integrity, done=True)}
-    assert said["order"] == ("The time of every frame of the file was looked at: each has one of its own. Its list of "
-                             "pictures was read whole; they were not decoded for this.")
+    assert said["order"] == ("The time of every frame of the file was looked at: each has one of its own. Every "
+                             "picture of the file was decoded for this, and they came in that order.")
 
 
 def test_f17_a_part_of_a_video(plain, tmp_path, monkeypatch):

@@ -533,7 +533,10 @@ def test_e20_an_old_record_with_frames_missing():
     report = reporting.make(old_task(rec))
     assert states(report)["source"] == WARNINGS and states(report)["frames"] == PASSED
     assert detail(report, "source").startswith("11 of 12 frames asked for. Frame 6 could not be read")
-    assert detail(report, "frames") == "11 frames given to the encoder; the file has as many."
+    # No more than that version looked at: its list of frames, which could not show a picture stored twice.
+    assert detail(report, "frames") == ("11 frames given to the encoder; the list of frames of the file had as many, "
+                                        "as the version that made it counted them.")
+    assert "could not show a picture that is stored twice" in detail(report, "order")
     assert not [c for c in report["checks"] if c["state"] == PASSED and "of 12" in c["detail"]]
 
 
@@ -669,3 +672,36 @@ def test_e23_everything_says_the_same(desk, healthy, tmp_path, monkeypatch):
     for key, (state_, said) in sheet.items():
         if key in EXPORT:
             assert f"{integrity.TITLES[key]}: {reporting.LABEL[state_]}. {said}" in shown["text"], key
+
+
+# -- the classic window: the same record, the same words
+def test_e23_the_classic_window_says_the_same(healthy, tmp_path, monkeypatch):
+    """It has no queue and no report sheet. What it tells of a finished export is one box, and its title used to be
+    "Export finished" whatever the export's record said."""
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from cleanframe.ui import window
+
+    QApplication.instance() or QApplication([])
+    shown = []
+    monkeypatch.setattr(QMessageBox, "exec", lambda box: shown.append(
+        (box.windowTitle(), box.icon(), box.text(), box.informativeText())) or 0)
+    faults = pytest.MonkeyPatch()  # Of its own, so that taking the faults away leaves everything else in place.
+    try:
+        state = refuse_once(faults)
+        lose_frames(faults, probe(healthy)[1], lost=[40])
+        lossy = made(healthy, tmp_path / "lossy.mp4", recover=True)
+    finally:
+        faults.undo()
+    assert state
+    whole = made(healthy, tmp_path / "whole.mp4")
+    for task in (lossy, whole):
+        window.Window._exported(None, {**task.reply, "seconds": 1.0})
+    (title, icon, text, detail), (title2, icon2, _, detail2) = shown
+    assert title == "Saved with frames missing" == previews.qualified(lossy.reply)
+    assert icon == QMessageBox.Icon.Warning and text == "Saved “lossy.mp4”."
+    for note in lossy.reply["notes"]:
+        assert note in detail
+    assert "1 damaged piece" in detail and "frame 41" in detail
+    assert (title2, icon2) == ("Export finished", QMessageBox.Icon.Information)
+    assert "could not be read" not in detail2

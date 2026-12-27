@@ -219,7 +219,15 @@ class Studio(QObject):
         for timer in (self._keep, self._guiding, self.line._film, self.edit._count, self.commands._soon):
             timer.stop()
         self.attention.close()
-        self.work.queue.close()
+        at_risk = sum(t.state not in ("done", "failed", "stopped") for t in self.work.queue.tasks)
+        keep = self.work.queue.keep
+        if not self.work.queue.close() and getattr(self.work, "closing_saved", False) and at_risk:
+            # It was on disk a moment ago, when closing was agreed to, and the last save did not work (the drive
+            # went away in between). Closing cannot be taken back here; that it happened is not kept quiet.
+            why = (keep.failed if keep else "") or "a job's copy of the project is no longer whole"
+            self.dialogs.tell("The queue was not saved", f"{at_risk} job{'s' * (at_risk != 1)} in the queue may be "
+                              "missing the next time.", "The folder of the queue could not be written to while "
+                              f"CleanFrame closed: {why}. Finished results are kept in any case.")
         self.batch_.close()
         self.work.close()
         self.hearing.close()

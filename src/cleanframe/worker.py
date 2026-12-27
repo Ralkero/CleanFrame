@@ -305,7 +305,7 @@ class Worker:
         tell.status = report.status
         try:
             done = export(info, index, compositor, Path(message["target"]), project.export, tell,
-                          (start, stop), replace=message.get("replace", True),
+                          (start, stop), replace=bool(message.get("replace", False)),
                           began=lambda path: report.event(partial=str(path)), recover=message.get("recover", False),
                           finished=lambda path, result: report.event(validated={"file": str(path), **result}))
         except PublishError as exc:

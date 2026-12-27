@@ -73,6 +73,7 @@ class Frames:
     strangers: int = 0  # Pictures whose time is not one of the source's.
     untimed: int = 0  # Pictures that came without a time.
     damaged: int = 0  # Pieces of the file that the decoder refused.
+    copied: bool = False  # The pictures are copied as they are stored. Nothing is decoded, so nothing is known of it.
     ended: bool = False  # Whether the source was read to the end of what was asked for.
     _seen: set = field(default_factory=set, repr=False)
 
@@ -152,7 +153,7 @@ class Frames:
         if self.odd():
             states["decoding"] = FAILED if strict and not self.ended else WARNINGS
         elif self.ended:
-            states["decoding"] = PASSED
+            states["decoding"] = NOT_APPLICABLE if self.copied else PASSED
         return {"format": FORMAT, "mode": self.mode, "state": overall(states), "first": self.start,
                 "expected": self.expected,
                 "written": len(self.written), "missing": missing, "missing_count": sum(b - a for a, b in missing),
@@ -164,7 +165,7 @@ class Frames:
                            "decoded": len(self.written) + len(self.repeated) + len(self.late),
                            "given_to_encoder": len(self.written)},
                 "recovery": {"chosen": not strict, "used": [] if strict else self.measures()},
-                "checks": states, **more}
+                "copied": self.copied, "checks": states, **more}
 
 
 def overall(states: dict) -> str:
@@ -251,8 +252,10 @@ def findings(report: dict, done: bool = False, failure: str = "") -> list[dict]:
         state = states.get(key, NOT_PERFORMED)
         if state == NOT_PERFORMED:
             detail = "The export ended before this was looked at."
+        elif state == FAILED and failure and key == "decoding":
+            detail = f"{detail} {failure}".strip()  # What was counted while reading, and what came of it.
         elif state == FAILED and failure and key != "source":
-            detail = f"{detail} {failure}".strip()
+            detail = failure  # What it found. The words for a check that held would only contradict it.
         out.append({"key": key, "title": TITLES[key], "state": state, "detail": detail})
 
     # -- what reading the source showed
@@ -273,15 +276,27 @@ def findings(report: dict, done: bool = False, failure: str = "") -> list[dict]:
     for key, what in (("strangers", "with a time that is none of the video's"), ("untimed", "without a time")):
         if r.get(key):
             odd.append(f"{_n(r[key], 'picture')} came {what}")
-    add("decoding", ("; ".join(odd).capitalize() + ".") if odd else "Each frame came once, in order, at a time of the "
-                                                                    "video, and no piece of the file was refused.")
+    add("decoding", ("; ".join(odd).capitalize() + ".") if odd else
+        "The pictures were copied as they are stored, without decoding them, so nothing is known of how they decode. "
+        "The file's own list of pictures names each frame once." if r.get("copied") else
+        "Each frame came once, in order, at a time of the video, and no piece of the file was refused.")
     # -- what looking at the finished file showed
     in_file = counts.get("in_file")
-    how = {"packets": " Its list of pictures was read whole; they were not decoded for this.",
-           "decoded": " Every picture of it was decoded for this."}.get((proof.get("frames") or {}).get("method"), "")
-    add("frames", f"{_n(given, 'frame')} given to the encoder" + (
-        f", {in_file:,} counted in the file." if in_file is not None else "; the file has as many."))
-    add("order", "The time of every frame of the file was looked at: each has one of its own." + how)
+    how = {"packets": " The file's list of pictures was read whole. Its codec stores them in the order they are "
+                      "shown in, so nothing had to be decoded for this.",
+           "decoded": " Every picture of the file was decoded for this, and they came in that order."}.get(
+        (proof.get("order") or {}).get("method"), "")
+    if old:
+        # What those versions looked at: a list with each time once and in order. A picture that was in the file
+        # twice would not have shown in it, so no more is said than that.
+        add("frames", f"{_n(given, 'frame')} given to the encoder; the list of frames of the file had as many, as the "
+                      "version that made it counted them.")
+        add("order", "As the version that made it recorded: the times in the list of frames of the file go up. That "
+                     "list could not show a picture that is stored twice.")
+    else:
+        add("frames", f"{_n(given, 'frame')} given to the encoder" + (
+            f", {in_file:,} counted in the file." if in_file is not None else "; the file has as many."))
+        add("order", "The time of every frame of the file was looked at: each has one of its own." + how)
     add("timing", (f"The time of every frame was compared with the source: the largest difference is "
                    f"{r['timing_ms']} ms." if "timing_ms" in r else "")
         + (" Frames that are missing leave a gap; nothing moved up." if missing else ""))
@@ -352,8 +367,10 @@ def findings(report: dict, done: bool = False, failure: str = "") -> list[dict]:
                          f"{'is' if missing == 1 else 'are'} not in the file: {words(r['missing'], 12)}")
                         if m == "missing" else MEASURES[m] for m in recovery["used"]) + "."})
     else:
-        out.append({"key": "recovery", "title": TITLES["recovery"], "state": PASSED,
-                    "detail": "Chosen, and not needed: every frame came once, in order, and nothing was refused."})
+        out.append({"key": "recovery", "title": TITLES["recovery"], "state": PASSED, "detail":
+                    "Chosen, and not needed: the file's own list of pictures names every frame once. The pictures "
+                    "were copied without decoding them." if r.get("copied") else
+                    "Chosen, and not needed: every frame came once, in order, and nothing was refused."})
     return out
 
 

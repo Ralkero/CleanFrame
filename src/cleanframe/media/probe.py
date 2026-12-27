@@ -49,14 +49,15 @@ class FrameIndex:
         # What the file gave before its times were put in order and each kept once: see ``timing_audit``. An index
         # that was made from a plain list of times, by a program or a test, says so and claims nothing.
         self.audit: dict = {"method": "given", "raw": len(self.pts), "missing_pts": 0, "duplicate": 0,
-                            "out_of_order": 0, "truncated": False, "normalized": len(self.pts), "examples": []}
+                            "out_of_order": 0, "truncated": False, "normalized": len(self.pts), "examples": [],
+                            "suspect": "", "order_known": False}
 
     def sound(self) -> bool:
         """Whether the list is all there is to know: every picture of the file has one time of its own, they came in
         order where order can be told, and reading did not break off. If not, pictures were left out of the list
         or put in another place, and ``audit`` says how many."""
         a = self.audit
-        return not (a["missing_pts"] or a["duplicate"] or a["out_of_order"] or a["truncated"]) \
+        return not (a["missing_pts"] or a["duplicate"] or a["out_of_order"] or a["truncated"] or a.get("suspect")) \
             and a["raw"] == a["normalized"]
 
     def __len__(self) -> int:
@@ -170,8 +171,11 @@ def _track(stream: av.stream.Stream, kind: str) -> TrackInfo:
     )
 
 
-def probe(path: str | Path) -> tuple[MediaInfo, FrameIndex]:
-    """Describe a video and index its frames. Reads the whole file once, so call it off the UI thread."""
+def probe(path: str | Path, verify: bool = False) -> tuple[MediaInfo, FrameIndex]:
+    """Describe a video and index its frames. Reads the whole file once, so call it off the UI thread.
+
+    ``verify``: also establish the order in which the pictures are shown, by decoding every one of them if the
+    file's own list cannot say (``FrameIndex.audit``). For a file that has to be exactly what was written."""
     path = Path(path).resolve()
     stat = path.stat() if path.is_file() else None
     with open_input(path) as container:
@@ -229,7 +233,7 @@ def probe(path: str | Path) -> tuple[MediaInfo, FrameIndex]:
         time_base = stream.time_base
 
     index, info.fingerprint = _index_frames(path, info.video_stream, time_base,
-                                            f"{info.codec} {info.width}x{info.height}")
+                                            f"{info.codec} {info.width}x{info.height}", verify)
     if len(index) == 0:
         if index.audit["missing_pts"]:
             # A bare stream of pictures, without the file around it that says when each is shown.
@@ -258,7 +262,8 @@ def probe(path: str | Path) -> tuple[MediaInfo, FrameIndex]:
     return info, index
 
 
-def _index_frames(path: Path, stream_index: int, time_base: Fraction, kind: str) -> tuple[FrameIndex, str]:
+def _index_frames(path: Path, stream_index: int, time_base: Fraction, kind: str,
+                  verify: bool = False) -> tuple[FrameIndex, str]:
     """Frame times, and a hash of every compressed picture. The file is read for the first, so the second is free."""
     digest = hashlib.sha256(kind.encode())
     with open_input(path) as container:
@@ -290,8 +295,8 @@ def _index_frames(path: Path, stream_index: int, time_base: Fraction, kind: str)
         index.keys = np.flatnonzero(np.asarray(keys)[order])
         # Pictures are stored in the order they are decoded in. With a codec that looks ahead that is not the order
         # they are shown in, and a picture may be stored some places later than it is shown: at most sixteen, in
-        # any codec. Without such a codec the two orders are the same. A file that keeps to that is in order, and
-        # nothing has to be decoded to know it.
+        # any codec. Without such a codec the two orders are the same, and the list says all there is to say. With
+        # one, the list says that every picture has a time of its own, and not in which order a decoder shows them.
         place = np.empty(len(times), np.int64)
         place[order] = np.arange(len(times))
         ahead = int((np.arange(len(times)) - place).max(initial=0))
@@ -301,13 +306,22 @@ def _index_frames(path: Path, stream_index: int, time_base: Fraction, kind: str)
         stored = np.asarray([d for d in dts if d is not None], np.int64)
         odd = bool(len(stored)) and bool((times[known] < stored).any() or (np.diff(stored) <= 0).any())
         more = {"packets": listed, "stored_ahead": ahead, "codec_reorders": reorders, "declared_frames": declared}
+        # ``suspect``: the list does not keep to that. ``order_known``: whether the order of showing is established,
+        # by the list alone (no reordering, nothing suspect) or by decoding.
+        suspect = ("a picture is to be shown before it can be decoded, or the order of decoding goes back" if odd
+                   else "pictures are stored further from their place than the codec explains"
+                   if ahead > (REORDER if reorders else 0) else "")
+        more["suspect"] = suspect
         index.audit = {"method": "packets", "raw": len(pts), "missing_pts": 0, "duplicate": 0, "out_of_order": 0,
-                       "truncated": truncated, "normalized": len(index), "examples": []} | more
-        if odd or ahead > (REORDER if reorders else 0):
-            # It does not keep to that, so the list cannot say in which order the pictures really come. They are
-            # decoded to find out. The list of frames stays the one from the file, as it always was.
+                       "truncated": truncated, "normalized": len(index), "examples": [],
+                       "order_known": not reorders and not suspect} | more
+        if suspect or (verify and reorders):
+            # The list does not keep to that, or the caller has to be sure (the check of an exported file asks):
+            # every picture is decoded, which gives the order they are shown in. A healthy video that is only
+            # opened is not decoded for this; an export counts what the decoder really gives anyway.
+            # The list of frames stays the one from the file either way.
             raw, broke = _decoded_times(path, stream_index)
-            index.audit = timing_audit(raw, len(index), "decoded", truncated or broke) | more
+            index.audit = timing_audit(raw, len(index), "decoded", truncated or broke) | more | {"order_known": True}
         digest.update(order.astype("<i8").tobytes())
         return index, digest.hexdigest()[:32]
 
@@ -316,7 +330,7 @@ def _index_frames(path: Path, stream_index: int, time_base: Fraction, kind: str)
     raw, broke = _decoded_times(path, stream_index)
     index = FrameIndex(np.asarray(sorted({t for t in raw if t is not None}), np.int64), time_base)
     index.audit = timing_audit(raw, len(index), "decoded", truncated or broke) | {
-        "packets": listed, "declared_frames": declared}
+        "packets": listed, "declared_frames": declared, "suspect": "", "order_known": True}
     return index, digest.hexdigest()[:32]
 
 

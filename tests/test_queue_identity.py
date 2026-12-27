@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QCoreApplication
 
-from cleanframe.desk import keep
+from cleanframe.desk import keep, targets
 from cleanframe.desk import queue as queues
 from cleanframe.desk.queue import RESTORED, RUNNING, WAITING, Task
 from cleanframe.masks.refine import AreaSettings
@@ -26,8 +26,8 @@ from .test_queue import ask, end_without_a_word, project, start  # noqa: F401
 NEW = hasattr(queues, "identity")  # The audited version said nothing of what a job is; its answers are still asked.
 
 
-def identity(task) -> str:
-    return queues.identity(task) if NEW else ""
+def identity(task, **how) -> str:
+    return queues.identity(task, **how) if NEW else ""
 
 
 @pytest.fixture
@@ -51,7 +51,8 @@ def one_job(q, first, again, project_again) -> bool:
     n = len(q.tasks)
     answer = q.add(again, project_again)
     if answer is first:
-        assert len(q.tasks) == n and identity(again) == identity(first)
+        # (A job that was given a number answers to the name that was asked for and to the one it has.)
+        assert len(q.tasks) == n and identity(again) in (identity(first), identity(first, as_named=True))
         assert identity(first) or not NEW
         return True
     assert answer is again and len(q.tasks) == n + 1 and (identity(again) != identity(first) or not NEW)
@@ -76,7 +77,7 @@ def test_d18_what_only_describes_makes_no_difference(held, project, tmp_path):  
     sale = held.add(export(project, tmp_path), project)
     other = changed(project, markers=[Marker(3, "look here")], loop=(2, 9), previews=[(0, 5)])
     layer = other.document.layers[0]
-    layer.name, layer.locked, layer.color = "Logo, top left", True, "#123456"
+    layer.name, layer.color = "Logo, top left", "#123456"
     again = ask(other)
     again.title, again.video, again.project_file, again.batch, again.need = "Another title", "x.mp4", "C:/p", "b", 5
     assert one_job(held, first, again, other)
@@ -195,8 +196,12 @@ def test_d14_which_areas_and_when(held, project):  # noqa: F811
     other.document.add_layer()
     other.document.rectangle(200, 20, 260, 60)
     assert not one_job(held, first, ask(other), other), "one more area"
+    # Asked for the old area alone, it is still other work: what is removed beside an area is part of what the
+    # engine is given for it (found by the review of this phase; the first form of this test said the opposite).
     only_one = ask(other, areas=[other.document.layers[0].id])
-    assert one_job(held, first, only_one, other), "of which only the old one is asked for: the same work again"
+    assert not one_job(held, first, only_one, other), "the old area alone, beside a new one"
+    assert one_job(held, held.tasks[-1], ask(other, areas=[other.document.layers[0].id]), other)
+    assert not one_job(held, held.tasks[-1], ask(other, areas=[other.document.layers[1].id]), other), "the other one"
     shorter = changed(project)
     shorter.document.set_range(0, 20)
     assert not one_job(held, first, ask(shorter), shorter)
@@ -221,6 +226,35 @@ def test_d17_another_state_of_the_project(held, project):  # noqa: F811
     assert not one_job(held, first, ask(other), other)
     stranger = changed(project, id="f" * 32)
     assert not one_job(held, first, ask(stranger), stranger), "another project with the same content"
+
+
+def test_d14_a_lock_decides_which_results_are_used(held, project):  # noqa: F811
+    """A locked area takes finished results as they are, an open one only those that fit its paint now."""
+    first = held.add(ask(project), project)
+    locked = changed(project)
+    locked.document.layers[0].locked = True
+    assert not one_job(held, first, ask(locked), locked)
+
+
+def test_d24_a_numbered_export_is_the_request_for_both_names(held, project, tmp_path):  # noqa: F811
+    """Asked for again under the name that was asked for, or under the name it got: no third job."""
+    first = held.add(export(project, tmp_path), project)
+    other = changed(project, export=ExportSettings("libx265"))
+    second = held.add(export(other, tmp_path), other)
+    assert second is not first and second.target == str(tmp_path / "out (2).mp4") and not second.replace
+    assert second.asked == {"target": targets.key(str(tmp_path / "out.mp4")), "replace": False}
+    assert one_job(held, second, export(other, tmp_path), other), "the name that was asked for"
+    assert one_job(held, second, export(other, tmp_path, "out (2).mp4"), other), "the name it got"
+    assert [Path(t.target).name for t in held.tasks] == ["out.mp4", "out (2).mp4"]
+    held.redirect(second, str(tmp_path / "elsewhere.mp4"), False)
+    assert second.asked == {} and not one_job(held, second, export(other, tmp_path), other), "sent elsewhere"
+
+
+def test_d25_repeating_a_part_again_repeats_that_part(held, project):  # noqa: F811
+    task = held.add(replace(ask(project), force=True, only=[[2, 6]]), project)
+    held._end(task, "stopped")
+    again = held.renew(task, project)
+    assert again.force and again.only == [[2, 6]] and again is not task
 
 
 # -- while it runs, and one name for two

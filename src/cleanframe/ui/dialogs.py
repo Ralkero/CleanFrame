@@ -400,10 +400,11 @@ class ExportDialog(QDialog):
             tell(self, "Choose another name", f"Another export in the queue will be saved as “{target.name}”.",
                  f"“{targets.free(target, self.o.taken).name}” is free.", QMessageBox.Icon.Warning)
             return
+        self.replace = False
         if target.exists():
             if not ask(self, "Replace file?", f"“{target.name}” already exists.", "Replace it"):
                 return
-            self.replace = True
+            self.replace = True  # This name, and only because it was asked about.
         self.accept()
 
     def result_settings(self) -> tuple[str, ExportSettings, bool]:

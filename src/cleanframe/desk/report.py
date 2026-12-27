@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import time
+from pathlib import Path
 
 from .. import __version__
 from ..backends.registry import BACKENDS, PRESETS
@@ -71,6 +72,11 @@ def make(task) -> dict:
     recorded = task.reply.get("diagnostics") or getattr(task, "finished", {}).get("diagnostics") or {}
     usable = bool(recorded) and "error" not in recorded
     d = recorded if usable else {}
+    if task.kind == "export" and not d.get("export") and (kept := _export_itself(task)):
+        # The full report of the job was not kept (CleanFrame ended right after the video was saved, or the
+        # report could not be put together), but the export's own record of its checks was. That is what the row
+        # in the queue reads, so it is what this reads too.
+        d = {**d, "export": kept}
     checks = _checks(task, d)
     states = {c["state"] for c in checks}
     if task.state == "failed":
@@ -96,6 +102,8 @@ def make(task) -> dict:
                 "failure_details": task.details, "outdated": task.outdated},
         "recorded": usable,
         "why_not_recorded": "" if usable else recorded.get("error") or (
+            "Only the export's own record of its checks was kept, not the rest of the job's report."
+            if d.get("export") else
             "The job did not finish, so only what is known about its end is here." if task.state != "done" else
             "This job was done by a version of CleanFrame that kept no report."),
         "source": d.get("source", {}), "hardware": d.get("hardware", {}),
@@ -276,10 +284,21 @@ def _reconstruction_checks(rec: dict, add) -> None:
         add("stored", "Finished results on disk", NOT_APPLICABLE, "Nothing was used again.")
 
 
+def _export_itself(task) -> dict | None:
+    """What the export said of itself when it ended, where the job has that apart from its report: in its answer,
+    or with a finished video that waits for a name."""
+    result = task.reply if task.state == "done" else (getattr(task, "finished", {}).get("result") or {})
+    if not isinstance(result.get("integrity"), dict):
+        return None
+    return {k: result[k] for k in ("encoder", "frames", "size", "integrity", "checked", "notes", "sound")
+            if k in result} | {"file": Path(result.get("path") or task.target or "").name}
+
+
 def _integrity(task, export: dict | None) -> dict:
-    """The record of how the export went, from wherever this job has it. A failed export sends what its checks had
-    found so far; one whose file is finished and has no name yet has the whole record."""
-    return (export or {}).get("integrity") or (task.details if "checks" in task.details else {}) or {}
+    """The record of how the export went, from wherever this job has it: with its report, in its answer, with a
+    finished video that has no name yet, or, for a failed export, what its checks had found so far."""
+    return ((export or {}).get("integrity") or (_export_itself(task) or {}).get("integrity")
+            or (task.details if "checks" in task.details else {}) or {})
 
 
 def _export_checks(task, export: dict | None, add) -> None:
@@ -290,7 +309,8 @@ def _export_checks(task, export: dict | None, add) -> None:
     if not record:
         for key in CHECKS:
             add(key, TITLES[key], INCONCLUSIVE if done else NOT_PERFORMED,
-                "This export was made by a version that did not record its checks." if done else
+                "No record of its checks was kept: the export was made by a version that did not record its checks, "
+                "or CleanFrame ended before the record was saved." if done else
                 "The export ended before the file was checked.")
         return
     failure = (task.hint or task.error) if task.state == "failed" and not task.details.get("publication") else ""

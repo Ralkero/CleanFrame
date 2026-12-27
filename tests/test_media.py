@@ -1,5 +1,6 @@
 import hashlib
 from fractions import Fraction
+from pathlib import Path
 
 import av
 import numpy as np
@@ -27,9 +28,9 @@ def repair(project, info, index):
     return job.found.pieces
 
 
-def run(project, info, index, target, report=quiet):
+def run(project, info, index, target, report=quiet, **more):
     compositor = Compositor(repair(project, info, index), strict=True)
-    return export(info, index, compositor, target, project.export, report)
+    return export(info, index, compositor, target, project.export, report, **more)
 
 
 def audio_packets(path):
@@ -131,9 +132,14 @@ def test_export_never_touches_other_files_and_leaves_none_behind(clip, make_proj
         run(project, info, index, target)
     assert target.read_bytes() == b"an earlier export"
     monkeypatch.setattr(exporter.VideoWriter, "write", real)
-    run(project, info, index, target)
+    # Since 1.4D.1 the function replaces a file only if it is told that this was agreed to (it used to be its
+    # default, which the classic window and the command line relied on without asking).
+    run(project, info, index, target, replace=True)
     assert all(path.read_bytes() == b"mine" for path in mine)
     assert sorted(p.name for p in tmp_path.glob("out*")) == sorted([target.name, *(p.name for p in mine)])
+    assert target.stat().st_size > 1000
+    done = run(project, info, index, target)
+    assert Path(done.path).name == "out (2).mp4", "and without that leave, the file that is there stays"
 
 
 @pytest.mark.parametrize("lost", [1, 10**6])

@@ -196,6 +196,7 @@ class Work(QObject):
     def may_close(self) -> bool:
         """Before the window closes: is the queue on disk? If not and jobs would be lost, the user decides."""
         q = self.queue
+        self.closing_saved = False  # Whether the user is left believing that the queue is on disk.
         while not q.save_for_closing():
             p = self._persist()
             if not p["at_risk"]:
@@ -211,6 +212,8 @@ class Work(QObject):
             if choice == "close":
                 log.warning("Closing without the queue on disk, as the user chose: %d jobs", p["jobs"])
                 break
+        else:
+            self.closing_saved = True
         return True
 
     def _welcome_back(self) -> None:
@@ -562,7 +565,11 @@ class Work(QObject):
             return self.s.problem("Choose another name", "That would replace the original video.")
         if targets.key(new) in self.queue.targets(task):
             return self.s.problem("Choose another name", f"Another export in the queue will be saved as “{new.name}”.")
-        self.queue.redirect(task, str(new), new.exists())  # The system's dialog asked before replacing.
+        # The system's dialog asks before a file is replaced, about the name that was typed. Only that answer is
+        # leave to replace: the name with the video's ending put on it may be another one ("clip.mov" becomes
+        # "clip.mp4"), which nobody was asked about. A file that is there under it stays; the video gets a number.
+        asked = targets.key(new) == targets.key(Path(name))
+        self.queue.redirect(task, str(new), asked and new.exists())
 
     def open_of(self, task: Task) -> None:
         """Open the project that a job was made from, as recent as possible."""
@@ -679,7 +686,12 @@ class Work(QObject):
             case "cancel all":
                 q.cancel_all()
             case "remove":
+                task = q.find(key)
+                kept = Path(task.finished.get("file") or "-") if task and task.state == FAILED else None
                 q.remove(key)
+                if kept and kept.is_file() and q.find(key) is None:
+                    # Its video was finished and had no name yet. Taking the job off the list deletes nothing.
+                    self.s.say(f"The finished video of that job is still in its folder, as “{kept.name}”.")
             case "up" | "down":
                 q.move(key, -1 if what == "up" else 1)
             case "save":
@@ -809,7 +821,9 @@ class Work(QObject):
                         "error": f"{t.error} {t.hint}".strip(),
                         "took": span_text(t.worked()) if t.state in OVER and t.worked() >= 1 else "",
                         "reused": self._reused(t), "over": t.state in OVER, "note": t.note,
-                        "refreshable": bool(t.outdated and (t.state == WAITING or again) and mine)})
+                        # Not for a video that is finished: it was made from the areas as they were.
+                        "refreshable": bool(t.outdated and (t.state == WAITING or again) and mine
+                                            and not t.finished.get("file"))})
         return out
 
     @staticmethod

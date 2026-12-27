@@ -860,6 +860,8 @@ class Window(Chrome):
             self.active_job["note"] = message["note"]
             self._show_states()
             return
+        if "area" not in message:
+            return  # News for the queue of the other window: where the file is being written, and that it is checked.
         area = message["area"]
         if "busy" in message:
             self.active_job["busy"] = {area: tuple(message["busy"])}
@@ -972,9 +974,12 @@ class Window(Chrome):
         if clean and not self._model_ready():
             return
         self.settings.setValue("export_folder", str(Path(target).parent))
-        self.start_export(target, settings, clean, dialog.recover.isChecked())
+        # ``replace``: only if the dialog asked about this very name and was told so. A file that takes the name
+        # while the export runs was never asked about, and the export gets a number instead.
+        self.start_export(target, settings, clean, dialog.recover.isChecked(), dialog.replace)
 
-    def start_export(self, target: str, settings, clean: bool = True, recover: bool = False) -> None:
+    def start_export(self, target: str, settings, clean: bool = True, recover: bool = False,
+                     replace: bool = False) -> None:
         project = self._project()
         project.export = settings
         path = Path(self._temp.name) / "export.cleanframe"
@@ -987,13 +992,17 @@ class Window(Chrome):
             self._exported(reply)
 
         self._begin("Preparing export", [(0, len(self.index))])
-        self.engine.request("export", project=str(path), target=target, clean=clean, recover=recover, done=done,
-                            failed=self._failed,
+        self.engine.request("export", project=str(path), target=target, clean=clean, recover=recover,
+                            replace=replace, done=done, failed=self._failed,
                             progress=self._progress, cancelled=self._cancelled, event=self._job_event)
 
     def _exported(self, reply: dict) -> None:
         detail = previews.exported(reply, clock)
-        box = QMessageBox(QMessageBox.Icon.Information, "Export finished", f"Saved “{Path(reply['path']).name}”.",
+        # The same words as in the other window's queue, from the export's own record: "Saved with frames missing",
+        # "Saved, with warnings", or nothing more than saved.
+        qualified = previews.qualified(reply)
+        box = QMessageBox(QMessageBox.Icon.Warning if qualified else QMessageBox.Icon.Information,
+                          qualified or "Export finished", f"Saved “{Path(reply['path']).name}”.",
                           QMessageBox.StandardButton.Ok, self)
         box.setInformativeText(detail)
         show = box.addButton("Show in folder", QMessageBox.ButtonRole.ActionRole)
