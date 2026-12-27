@@ -318,8 +318,12 @@ def test_cleaning_up_can_fail_without_harm(video, tmp_path, monkeypatch, way):
     left = [p for p in tmp_path.iterdir() if p.name != "out.mp4"]
     if way in ("rename", "renameat2"):
         assert left == [], "the file itself was moved, so nothing is left"
-    else:  # A second name for the same video, which could not be taken away.
-        assert len(left) <= 1 and all(os.path.samefile(p, result.path) for p in left)
+    else:
+        # A second name for the same video, which could not be taken away. Where the video had to be copied to get
+        # its name (0.4.0-preview.4), it is the file it was copied from: a second, complete video.
+        assert len(left) <= 1 and all(
+            os.path.samefile(p, result.path) or (way == "reserve" and p.read_bytes() == Path(result.path).read_bytes())
+            for p in left)
         monkeypatch.undo()
         for p in left:
             p.unlink()
@@ -330,17 +334,24 @@ def test_an_export_that_is_cut_off_while_naming(video, tmp_path, monkeypatch, wa
     """Stopped at the very moment the name is taken: under the name there is the whole video or nothing, and what was
     there before is untouched."""
     (tmp_path / "other.mp4").write_text("other")
+    # Since 0.4.0-preview.4 the checked file is first renamed to say that it is finished, so the step that counts
+    # is the one whose new name is the target. Where no step of the system takes a name only if it is free, the
+    # name is taken by making a new file, and the video is copied into it.
     hook = {"rename": (os, "rename"), "renameat2": (exporter, "_rename_new"), "link": (exporter, "_link"),
-            "reserve": (os, "rename")}[way]
+            "reserve": (os, "open") if hasattr(exporter, "_copy_new") else (os, "rename")}[way]
     real = getattr(*hook)
     for when in ("before", "after"):
         target = tmp_path / f"{when}.mp4"
 
-        def step(*args, when=when, **kwargs):
-            if ".exporting-" not in os.fsdecode(args[0]):
+        def step(*args, when=when, target=target, **kwargs):
+            name = Path(os.fsdecode(args[0 if hook[1] == "open" else 1])).name
+            old = not hasattr(exporter, "_copy_new") and ".exporting-" in os.fsdecode(args[0])
+            if name != target.name and not old:
                 return real(*args, **kwargs)
             if when == "after":
-                real(*args, **kwargs)
+                made = real(*args, **kwargs)
+                if hook[1] == "open":
+                    os.close(made)
             raise KeyboardInterrupt
 
         monkeypatch.setattr(*hook, step)
@@ -349,6 +360,12 @@ def test_an_export_that_is_cut_off_while_naming(video, tmp_path, monkeypatch, wa
         monkeypatch.setattr(*hook, real)
         if when == "before":
             assert not os.path.lexists(target), "not even the empty file that held the name"
+        elif hook[1] == "open":
+            # The name was taken and nothing copied yet. The empty file is left: removing "the file with this name"
+            # could remove somebody else's. The video itself is whole, under the name that says it is finished.
+            assert target.stat().st_size == 0
+            assert [frames(p) for p in tmp_path.iterdir() if ".exporting-" in p.name or ".finished-" in p.name
+                    ] == [N, N], "the finished video of this attempt and of the one before, both kept"
         else:
             assert frames(target) == N
         assert (tmp_path / "other.mp4").read_text() == "other"

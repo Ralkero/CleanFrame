@@ -158,15 +158,17 @@ FocusScope {
                         }
                         Told { visible: text !== ""; Layout.fillWidth: true; text: m.trouble || m.error || m.outdated || m.warning || (m.unsaved ? "Not saved yet, so it would not survive closing: " + m.unsaved : ""); wrapMode: Text.Wrap; font.pixelSize: Theme.sizeSmall; color: m.state === "failed" ? Theme.c.error : Theme.c.warn }
                         Flow { // What helps, in words, when something needs a decision.
-                            visible: children.some(c => c.visible === true)
+                            // By what the job says, not by whether a button is visible: a button in a hidden row never
+                            // counts as visible, so a row that began without help would never get any.
+                            visible: ["missing", "changed", "target"].includes(m.fault) || m.kept || m.trouble !== "" || m.recoverable || m.again || m.refreshable
                             Layout.fillWidth: true; Layout.topMargin: 3; spacing: 5
                             component Help: TextButton { implicitHeight: 24; font.pixelSize: Theme.sizeSmall }
                             Help { visible: m.fault === "missing"; text: "Find the video…"; onClicked: studio.jobs.act("locate", m.id) }
                             Help { visible: m.fault === "changed"; text: "Compare it"; tip: "Reads the whole video. The job goes on if the content is the same."; onClicked: studio.jobs.act("locate", m.id) }
-                            Help { visible: m.fault === "target"; text: "Save elsewhere…"; onClicked: studio.jobs.act("redirect", m.id) }
+                            Help { objectName: "job elsewhere " + index; visible: m.fault === "target" || m.kept; text: "Save elsewhere…"; tip: m.kept ? "The video is finished; nothing is made again" : ""; onClicked: studio.jobs.act("redirect", m.id) }
                             Help { visible: m.trouble !== ""; text: "Try again"; onClicked: studio.jobs.act("unhold", m.id) }
                             Help { visible: m.recoverable; text: "Export what can be read"; tip: "Leaves out the frames that cannot be read, and tells you which"; onClicked: studio.jobs.act("recover", m.id) }
-                            Help { visible: m.again; text: m.state === "interrupted" ? "Go on" : "Try again"; tip: "What it finished is used again"; onClicked: studio.jobs.act("retry", m.id) }
+                            Help { objectName: "job again " + index; visible: m.again; text: m.state === "interrupted" ? "Go on" : m.kept ? "Save it now" : "Try again"; tip: m.kept ? "The video is finished; only saving it is tried again" : "What it finished is used again"; onClicked: studio.jobs.act("retry", m.id) }
                             Help { visible: m.refreshable; text: "Use the areas as they are now"; onClicked: studio.jobs.act("refresh", m.id) }
                         }
                     }

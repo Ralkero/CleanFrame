@@ -5,7 +5,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-WAYS = ["rename"] if os.name == "nt" else ["renameat2", "link", "reserve"]
+# ``reserve``: no step of the system that takes a name only if it is free, as on storage without links. Since
+# 0.4.0-preview.4 that is a copy into a new file, on every system; the audited version had it only outside Windows.
+WAYS = ["rename", "reserve"] if os.name == "nt" else ["renameat2", "link", "reserve"]
 
 
 def limit(way: str, patch=setattr) -> None:
@@ -15,7 +17,9 @@ def limit(way: str, patch=setattr) -> None:
 
     if way in ("link", "reserve") and hasattr(exporter, "_rename_new"):
         patch(exporter, "_rename_new", lambda *_a: False)
-    if way == "reserve":  # As on a file system without links.
+    if way == "reserve" and hasattr(exporter, "_atomic"):
+        patch(exporter, "_atomic", lambda *_a: False)
+    elif way == "reserve":  # The audited version: as on a file system without links.
         def no_links(*_a, **_k):
             raise PermissionError(1, "Operation not permitted")
 

@@ -15,7 +15,7 @@ import tempfile
 import time
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from fractions import Fraction
 from pathlib import Path
 
@@ -92,7 +92,8 @@ def estimate_size(info: MediaInfo, frames: int, quality: str, share: float = 1.0
 def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, target: Path,
            settings: ExportSettings, report: Report, span: tuple[int, int] | None = None, *,
            replace: bool = True, began: Callable[[Path], None] = lambda _path: None,
-           recover: bool = False) -> ExportResult:
+           recover: bool = False, finished: Callable[[Path, dict], None] = lambda _path, _result: None
+           ) -> ExportResult:
     """Encode the video with results blended in. The target appears only once it has been checked.
 
     Every frame has to be there, or nothing is saved. With ``recover``, frames that cannot be read are left out and
@@ -101,7 +102,9 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
     ``compositor`` may be None to only drop subtitle tracks. ``span`` exports the frames ``[start, stop)`` alone; see
     media/cut.py for what happens to the sound then. Otherwise every other track is copied unchanged. Without
     ``replace``, a file that already has the name is kept, and the new one gets a number. ``began`` hears the name of
-    the unfinished file, which only a crash leaves behind.
+    the unfinished file, which only a crash leaves behind. ``finished`` hears the name of the file once it is complete
+    and checked, and what will be reported of it, before it gets its final name: from then on it is never removed
+    here, whatever happens.
     """
     target = Path(target).resolve()
     if _same_file(target, Path(info.path)):
@@ -138,7 +141,7 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
     handle, name = tempfile.mkstemp(suffix=target.suffix, prefix=f"{target.stem[:60]}.exporting-", dir=target.parent)
     os.close(handle)
     partial = Path(name)
-    kept = False  # The unfinished file stays, because it is the only copy of a finished video.
+    whole = False  # From the moment the file is complete and checked it is never removed here.
     began(partial)
     if os.name == "posix":  # Temporary files are private; an export should be like any other new file.
         mask = os.umask(0)
@@ -166,18 +169,21 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
         report("Checking the result", 0.0)
         checked, verdict = _validate(partial, info, index, wrote, cut, encoder_id == KEEP, report)
         wrote.notes += integrity.summary(verdict)
+
+        def result(path: Path, at: Path) -> ExportResult:
+            return ExportResult(str(path), encoder_id, wrote.frames, at.stat().st_size, list(wrote.notes),
+                                round(wrote.blending, 2), round(wrote.encoding, 2), start, _said(info, cut), checked,
+                                verdict)
+
+        whole = True
+        partial = _finished(partial)
+        finished(partial, {**asdict(result("", partial)), "expect": sample(partial)})
         try:
             placed = _publish(partial, target, replace)
         except OSError as exc:
             # The video is whole and checked; only its name could not be given. Deleting it now would throw away the
             # work for nothing, so it stays where it is, and the message says where.
-            kept = partial.is_file()
-            error = CleanFrameError(
-                f"The video is finished, but it could not be saved as “{target.name}”: {exc.strerror or exc}.",
-                (f"It was kept in the same folder as “{partial.name}”. Give that file the name you want, or export "
-                 "again." if kept else "Export again, or choose another folder."))
-            error.details = {"kept": str(partial) if kept else "", "target": str(target)}
-            raise error from exc
+            raise _unpublished(exc, partial, target, asdict(result("", partial))) from exc
         if placed != target:
             wrote.notes.append(f"There already was a file named “{target.name}”, so this one is called "
                                f"“{placed.name}”.")
@@ -188,11 +194,10 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
                                   "Free some space or choose another drive. Finished AI work has been kept.") from exc
         raise
     finally:
-        if not kept:
+        if not whole:
             _discard(partial)
     report("Checking the result", 1.0)
-    return ExportResult(str(target), encoder_id, wrote.frames, target.stat().st_size, wrote.notes,
-                        round(wrote.blending, 2), round(wrote.encoding, 2), start, _said(info, cut), checked, verdict)
+    return result(target, target)
 
 
 def _discard(partial: Path) -> None:
@@ -203,13 +208,30 @@ def _discard(partial: Path) -> None:
         log.warning("The unfinished file %s could not be removed", partial, exc_info=True)
 
 
+class PublishError(CleanFrameError):
+    """The video is finished and checked, and could not be given its name. It was kept: ``details`` says where
+    (``kept``), what name it was to get (``target``), and what a finished export would have reported (``result``).
+    This is a failure of its own kind, not one of reconstructing or encoding, and nothing has to be made again."""
+
+
+class NoFreeName(OSError):
+    """Every name that was tried is taken."""
+
+
+class _Unfit(OSError):
+    """A copy under the new name did not come out as the video. ``left``: the empty file that still has the name."""
+
+    left = ""
+
+
 def _publish(partial: Path, target: Path, replace: bool) -> Path:
     """Give a finished file its name. If something else has that name by now, and replacing it was not agreed to, the
     new file gets a number. Returns where it is.
 
-    Without ``replace`` the name is taken in one step that fails if the name exists, so a file that appears at any
-    moment, from this or another program, is never written over. Looking first and renaming afterwards would not do.
-    An error leaves ``partial`` where it is, with everything in it."""
+    Without ``replace`` no step of this writes over, removes or renames anything that has a name already: the name
+    is taken in one step that fails if it exists (``_atomic``), or the video is copied into a file that this call
+    made new (``_copy_new``). Looking whether the name is free and then renaming would not do, however the looking
+    is done, and is not done anywhere here. An error leaves ``partial`` where it is, with everything in it."""
     if replace:
         os.replace(partial, target)
         return target
@@ -222,25 +244,33 @@ def _publish(partial: Path, target: Path, replace: bool) -> Path:
         except FileExistsError:
             n += 1
             out = target.with_name(f"{target.stem} ({n}){target.suffix}")
-    raise CleanFrameError("No free name was found for the exported file.", "Choose another folder.")
+    raise NoFreeName(errno.EEXIST, "every name up to the number 9999 is taken", str(target))
 
 
 def _place(partial: Path, out: Path) -> None:
     """Move ``partial`` to the name ``out``, or raise FileExistsError if there is something with that name."""
+    if not _atomic(partial, out):
+        _copy_new(partial, out)
+        _discard(partial)  # It is published. Failing to remove the first copy is not a failed export.
+
+
+def _atomic(partial: Path, out: Path) -> bool:
+    """Give the file the name ``out`` in one step of the system that fails if the name is taken. FileExistsError if
+    it is; False if this system and this file system have no such step, and then nothing has happened."""
     if os.name == "nt":
         os.rename(partial, out)  # Windows refuses to rename onto an existing name, as one step.
-        return
+        return True
     if _rename_new(partial, out):
-        return
+        return True
     try:
         _link(partial, out)  # A second name for the same file: fails if the name is taken, as one step.
     except FileExistsError:
         raise
     except OSError:  # A file system without such links (FAT, some network and phone storage), or not allowed.
-        _reserve_and_move(partial, out)
-        return
+        return False
     # It is published. The first name is only left over now, and failing to remove it is not a failed export.
     _discard(partial)
+    return True
 
 
 def _link(partial: Path, out: Path) -> None:
@@ -272,33 +302,178 @@ def _rename_new(partial: Path, out: Path) -> bool:
     raise OSError(number, os.strerror(number), str(out))
 
 
-def _reserve_and_move(partial: Path, out: Path) -> None:
-    """Without links: take the name with an empty file, which fails if it exists, then move the video onto that empty
-    file. Another program that plays by no rules could still swap the empty file for its own in between; that it is
-    still ours is looked at right before, which makes that moment as short as it can be made."""
-    handle = os.open(out, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666)
+def _copy_new(partial: Path, out: Path) -> None:
+    """Where the system has no step that names a file only if the name is free: make a new file with the name, which
+    fails if anything has it, and copy the video into the file that was made, through the handle that making it
+    gave. FileExistsError if the name is taken, at the start or by the end.
+
+    Nothing here acts on the name after that first step. If another program puts its own file there meanwhile, in
+    whatever way and at whatever moment, the bytes still go into the file made here, which then has no name any more,
+    and theirs is not touched; the name is found to lead elsewhere at the end and the caller takes the next one. What
+    was written is read back and compared before it counts, so a file that somebody else wrote into is not called the
+    video. A copy that fails is emptied through the handle and its name is left alone: removing "the file with this
+    name" could remove somebody else's.
+
+    The price: while the copy runs, an unfinished file has the name, and a crash leaves it there, beside the complete
+    one that it was copied from."""
+    import hashlib
+
+    flags = os.O_CREAT | os.O_EXCL | os.O_RDWR | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        handle = os.open(out, flags, 0o666)
+    except FileExistsError:
+        raise
+    except OSError as exc:
+        # Windows says "access denied" and Linux "is a directory" when a folder has the name. Nothing was made, and
+        # nothing follows from this look: it only gives the refusal its right name.
+        if os.path.lexists(out):
+            raise FileExistsError(errno.EEXIST, "The name is taken", str(out)) from exc
+        raise
     try:
         mine = os.fstat(handle)
+        try:
+            wrote, size = hashlib.sha256(), 0
+            with open(partial, "rb") as source:
+                while block := source.read(1 << 20):
+                    wrote.update(block)
+                    size += len(block)
+                    view = memoryview(block)
+                    while view:
+                        view = view[os.write(handle, view) :]
+            os.fsync(handle)
+            os.lseek(handle, 0, os.SEEK_SET)
+            there, read = hashlib.sha256(), 0
+            while block := os.read(handle, 1 << 20):
+                there.update(block)
+                read += len(block)
+            if read != size or there.digest() != wrote.digest():
+                raise _Unfit(errno.EIO, "what arrived under the new name is not the video that was written", str(out))
+        except BaseException as exc:
+            try:
+                os.ftruncate(handle, 0)
+            except OSError:
+                log.warning("The unfinished copy %s could not be emptied", out, exc_info=True)
+            if isinstance(exc, OSError) and not isinstance(exc, _Unfit):
+                failed = _Unfit(exc.errno, exc.strerror or str(exc), str(out))
+                failed.left = str(out)
+                raise failed from exc
+            if isinstance(exc, _Unfit):
+                exc.left = str(out)
+            raise
+        try:
+            now = os.stat(out, follow_symlinks=False)
+            same = (now.st_dev, now.st_ino) == (mine.st_dev, mine.st_ino)
+        except OSError:
+            same = False
+        if not same:
+            raise FileExistsError(errno.EEXIST, "The name was taken by something else", str(out))
     finally:
         os.close(handle)
 
-    def ours() -> bool:
-        try:
-            now = os.lstat(out)
-        except OSError:
-            return False
-        return (now.st_dev, now.st_ino, now.st_size) == (mine.st_dev, mine.st_ino, 0)
 
+def _finished(partial: Path) -> Path:
+    """The file is complete and has passed every check. Say so in its name (``.finished-`` for ``.exporting-``), so
+    that nothing that tidies up unfinished exports can take it for one, in this run or after a crash. Returns the
+    name it has now, which stays the old one where the system cannot rename without the risk of replacing."""
     try:
-        if not ours():
-            raise FileExistsError(errno.EEXIST, "The name was taken by something else", str(out))
-        os.rename(partial, out)
-    except FileExistsError:
-        raise
-    except BaseException:
-        if ours():  # Only ever the empty file made here.
-            _discard(out)
-        raise
+        with open(partial, "rb+") as f:
+            os.fsync(f.fileno())  # On the disk, before anything counts on it.
+    except OSError:
+        log.warning("The finished file %s could not be flushed to disk", partial, exc_info=True)
+    new = partial.with_name(partial.name.replace(".exporting-", ".finished-", 1))
+    if new == partial:
+        return partial
+    try:
+        return new if _atomic(partial, new) else partial
+    except OSError:
+        return partial
+
+
+def sample(path: Path) -> dict:
+    """Enough of a file to know it again: its size and a checksum of its beginning and its end."""
+    import hashlib
+
+    size, total = path.stat().st_size, hashlib.sha256()
+    with open(path, "rb") as f:
+        total.update(f.read(1 << 20))
+        if size > 2 << 20:
+            f.seek(size - (1 << 20))
+            total.update(f.read(1 << 20))
+    return {"size": size, "sample": total.hexdigest()}
+
+
+def publish_kept(kept: Path, target: Path, replace: bool, report: Report, *, expect: dict | None = None,
+                 source: str = "") -> Path:
+    """Give a finished export that could not be named before its name now, in its folder or in another one. Nothing
+    is decoded, reconstructed or encoded. ``expect``: what ``sample`` said of the file when it was finished.
+    Returns where the video is. A ``PublishError`` leaves the kept file as it was."""
+    kept, target = Path(kept), Path(target).resolve()
+    if not kept.is_file():
+        raise CleanFrameError(f"The finished video “{kept.name}” is not there any more.",
+                              "Export again. Finished AI work has been kept.")
+    if expect and sample(kept) != {k: expect.get(k) for k in ("size", "sample")}:
+        raise CleanFrameError(f"“{kept.name}” is not the video that was finished: it has been changed since.",
+                              "Export again. Finished AI work has been kept.")
+    if source and _same_file(target, Path(source)):
+        raise CleanFrameError("The export would replace your original video.", "Choose a different name or folder.")
+    report("Saving the finished video", 0.0)
+    moved = None
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not _same_file(target.parent, kept.parent):
+            # Another folder, perhaps another drive: a copy there first, under a name of its own, compared with the
+            # original. Then it is named as any export is.
+            size = kept.stat().st_size
+            free = shutil.disk_usage(target.parent).free
+            if free < size:
+                raise OSError(errno.ENOSPC, f"{size / 1e9:.1f} GB is needed and {free / 1e9:.1f} GB is free")
+            handle, name = tempfile.mkstemp(suffix=target.suffix, prefix=f"{target.stem[:60]}.exporting-",
+                                            dir=target.parent)
+            moved = Path(name)
+            import hashlib
+
+            wrote, done = hashlib.sha256(), 0
+            with os.fdopen(handle, "wb") as out, open(kept, "rb") as f:
+                while block := f.read(1 << 22):
+                    out.write(block)
+                    wrote.update(block)
+                    done += len(block)
+                    report("Saving the finished video", 0.9 * done / max(size, 1))
+                out.flush()
+                os.fsync(out.fileno())
+            there = hashlib.sha256()
+            with open(moved, "rb") as f:
+                while block := f.read(1 << 22):
+                    there.update(block)
+            if there.digest() != wrote.digest():
+                raise OSError(errno.EIO, "the copy in the new folder is not the same as the finished video")
+        placed = _publish(moved or kept, target, replace)
+    except OSError as exc:
+        if moved:
+            _discard(moved)
+        raise _unpublished(exc, kept, target, {}) from exc
+    if moved:
+        _discard(kept)  # The video is where it was wanted. The copy that was kept is not needed any more.
+    report("Saving the finished video", 1.0)
+    return placed
+
+
+def _unpublished(exc: OSError, kept: Path, target: Path, result: dict) -> PublishError:
+    """The error for a finished video that has no name yet. It stays where it is; the message says where."""
+    there = kept.is_file()
+    why = (f"no free name was found for it ({exc.strerror})" if isinstance(exc, NoFreeName) else
+           exc.strerror or str(exc)).rstrip(".")
+    left = getattr(exc, "left", "")
+    hint = ((f"It is complete and was kept in the same folder as “{kept.name}”. Save it under another name or in "
+             "another folder (Queue ▸ Save elsewhere…), or give that file the name you want yourself. Nothing has to "
+             "be reconstructed or encoded again.") if there else "Export again, or choose another folder.")
+    if left:
+        hint += f" An empty file named “{Path(left).name}” was left behind and can be deleted."
+    error = PublishError(f"The video is finished, but it could not be saved as “{target.name}”: {why}.", hint)
+    error.details = {"kept": str(kept) if there else "", "target": str(target), "publication": True,
+                     "reason": why, "left": left, "result": result,
+                     "expect": sample(kept) if there else {}}
+    return error
 
 
 def _said(info: MediaInfo, cut: Cut | None) -> str:

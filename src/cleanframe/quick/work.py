@@ -789,9 +789,11 @@ class Work(QObject):
         out = []
         for t in self.queue.tasks:
             mine = t.project_id == self.s.project_id
-            again = t.state in AGAIN and not t.lost
+            again = t.state in AGAIN and (not t.lost or bool(t.finished.get("file")))
             out.append({"id": t.id, "kind": t.kind, "title": t.title, "state": t.state, "mine": mine,
                         "unsaved": t.loose if t.state != DONE and not t.lost else "",
+                        # A finished video that only waits for a name: it can be saved here or elsewhere.
+                        "kept": t.state == FAILED and bool(t.finished.get("file")),
                         "hold": t.hold, "trouble": t.trouble, "fault": t.fault, "again": again,
                         "recoverable": t.state == FAILED and bool(t.details.get("recoverable")),
                         "partly": (partly := t.state == DONE and previews.incomplete(t.reply)),

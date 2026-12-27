@@ -417,7 +417,7 @@ def cf10(folder: Path) -> str | None:
     if os.name == "nt":
         print("  The second part cannot happen on Windows, where renaming refuses an existing name. Linux shows it.")
         return "; ".join(problems)
-    link, rename, stat = os.link, os.rename, os.lstat
+    link, rename, stat, plain, sync = os.link, os.rename, os.lstat, os.stat, os.fsync
     target, partial = folder / "theirs" / "video.mp4", folder / "theirs" / "video.exporting-x.mp4"
     target.parent.mkdir()
     partial.write_bytes(b"the new export" * 100)
@@ -446,7 +446,17 @@ def cf10(folder: Path) -> str | None:
             swap()
         return rename(a, b, *more, **k)
 
-    os.link, os.lstat, os.rename = no_links, looking, renaming
+    def looking_plain(path, *a, **k):  # The corrected version looks this way, at the end of its copy …
+        if not isinstance(path, int) and Path(path) == target and k.get("follow_symlinks") is False:
+            swap()
+        return plain(path, *a, **k)
+
+    def syncing(handle):  # … and this is in the middle of it: the name is taken and the video written.
+        if target.exists():
+            swap()
+        return sync(handle)
+
+    os.link, os.lstat, os.rename, os.stat, os.fsync = no_links, looking, renaming, looking_plain, syncing
     if hasattr(exporter, "_rename_new"):
         exporter._rename_new = lambda *_a: False
     try:
@@ -455,11 +465,13 @@ def cf10(folder: Path) -> str | None:
     except (CleanFrameError, OSError) as exc:
         print(f"  the export was not given a name: {exc}")
     finally:
-        os.link, os.lstat, os.rename = link, stat, rename
+        os.link, os.lstat, os.rename, os.stat, os.fsync = link, stat, rename, plain, sync
     there = target.read_bytes() if target.exists() else b""
     print(f"  another program's file took the name after it was looked at: {bool(swapped)}; "
           f"it now holds {there[:24]!r}")
-    if swapped and there != b"somebody else's file":
+    if not swapped:
+        problems.append("the other program never got its turn, so nothing was shown")
+    elif there != b"somebody else's file":
         problems.append("another program's file was written over")
     kept = [p for p in target.parent.iterdir() if p.read_bytes() == b"the new export" * 100]
     if not kept:

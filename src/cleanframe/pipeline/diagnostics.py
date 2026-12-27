@@ -154,6 +154,6 @@ def collect(kind: str, info, index, ranges: list[tuple[int, int]], *, job=None, 
         out["reconstruction"] = reconstruction(job, ranges, summary, areas, quick)
     if export is not None:
         kept = ("encoder", "frames", "size", "first", "sound", "checked", "integrity", "notes", "blend_seconds",
-                "encode_seconds")
+                "encode_seconds", "publication")
         out["export"] = {k: export[k] for k in kept if k in export} | {"file": Path(export.get("path", "")).name}
     return out

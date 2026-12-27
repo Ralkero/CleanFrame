@@ -225,6 +225,30 @@ class Worker:
                 "diagnostics": self._diagnose("reconstruct", job, [tuple(r) for r in message["ranges"]], done,
                                               areas=message.get("areas"), quick=message.get("quick", False))}
 
+    def do_publish(self, message: dict, report) -> dict:
+        """Save an export that was finished earlier and could not be given its name then. No picture is read,
+        reconstructed or encoded: the file is named, or copied to another folder and named there."""
+        from .pipeline.export import publish_kept
+
+        finished = message["finished"]
+        placed = publish_kept(Path(finished["file"]), Path(message["target"]), message.get("replace", False), report,
+                              expect=finished.get("expect"), source=message.get("source", ""))
+        result = dict(finished.get("result") or {})
+        notes = list(result.get("notes") or [])
+        if placed.name != Path(message["target"]).name:
+            notes.append(f"There already was a file named “{Path(message['target']).name}”, so this one is called "
+                         f"“{placed.name}”.")
+        notes.append("The video had been finished and checked before and was only saved now. Nothing was "
+                     "reconstructed or encoded again.")
+        result.update(path=str(placed), size=placed.stat().st_size, notes=notes)
+        diagnostics = finished.get("diagnostics")
+        if isinstance(diagnostics, dict) and isinstance(diagnostics.get("export"), dict):
+            diagnostics = {**diagnostics, "export": {
+                **diagnostics["export"], "size": result["size"], "notes": notes, "file": placed.name,
+                "publication": {"state": "published", "later": True}}}
+        more = {"summary": finished["summary"]} if finished.get("summary") else {}
+        return {**more, **result, "diagnostics": diagnostics, "published_later": True}
+
     def _diagnose(self, kind: str, job, ranges: list, summary=None, **more) -> dict:
         """What the job did, for its report. Never the reason for a job to fail."""
         from .pipeline import diagnostics
@@ -239,7 +263,7 @@ class Worker:
     def do_export(self, message: dict, report) -> dict:
         from .pipeline.composite import Compositor
         from .pipeline.course import Course
-        from .pipeline.export import export
+        from .pipeline.export import PublishError, export
         from .project import Project
 
         for name, usual in (("status", lambda **_about: None), ("event", lambda **_data: None), ("rested", 0.0)):
@@ -274,9 +298,19 @@ class Worker:
                    layer="", at=None, own=None)
 
         tell.status = report.status
-        done = export(info, index, compositor, Path(message["target"]), project.export, tell,
-                      (start, stop), replace=message.get("replace", True),
-                      began=lambda path: report.event(partial=str(path)), recover=message.get("recover", False))
+        try:
+            done = export(info, index, compositor, Path(message["target"]), project.export, tell,
+                          (start, stop), replace=message.get("replace", True),
+                          began=lambda path: report.event(partial=str(path)), recover=message.get("recover", False),
+                          finished=lambda path, result: report.event(validated={"file": str(path), **result}))
+        except PublishError as exc:
+            # The video is finished; only its name is missing. Everything a finished export reports goes along, so
+            # that saving it later has nothing to make again, and its report is the report of this work.
+            kept = dict(exc.details.get("result") or {})
+            exc.details = {**exc.details, **extra, "diagnostics": self._diagnose(
+                "export", job, [(start, stop)], made, export={**kept, "publication": {
+                    "state": "kept", "kept": exc.details.get("kept", ""), "reason": exc.details.get("reason", "")}})}
+            raise
         if n >= 100 and done.encoder != "copy":
             course.speeds.learn(f"export {how}", pixels, (marks[1] - marks[0]) / n)
             course.speeds.learn(f"check {info.codec}", pixels, (clock() - marks[1]) / n)
