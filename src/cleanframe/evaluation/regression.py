@@ -16,9 +16,10 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import av
@@ -372,13 +373,250 @@ def compare(now: dict, then: dict, allowed: dict) -> list[str]:
 
 
 def load(path: Path) -> dict[str, dict]:
+    """The cases of a results file of this program's own, for going on with a run. Not for a baseline: see
+    ``read_baseline``, which looks at what it is given."""
     return {key(x): x for x in json.loads(path.read_text(encoding="utf-8"))["cases"]} if path.exists() else {}
 
 
 def save(path: Path, cases: list[dict], about: dict) -> None:
+    """All of it or nothing: the file is written beside its place and then put there, so that a run that is cut
+    short while saving leaves what was there before."""
     path.parent.mkdir(parents=True, exist_ok=True)
     body = {"format": FORMAT, "about": about, "cases": sorted(cases, key=key)}
-    path.write_text(json.dumps(body, indent=1) + "\n", encoding="utf-8")
+    text = json.dumps(body, indent=1) + "\n"
+    beside = path.with_name(f".{path.name}.{os.getpid()}.writing")
+    try:
+        with open(beside, "w", encoding="utf-8", newline="\n") as file:
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(beside, path)
+    finally:
+        beside.unlink(missing_ok=True)
+
+
+# -- a baseline that was asked for is either used, or the run says that it was not
+# What a run ends with. More than one can be true; the first in this order that is true is the exit code.
+OK, WORSE, NOT_RUN, UNAVAILABLE, INCOMPLETE = 0, 1, 2, 4, 3
+REQUIRED = ("psnr", "ssim", "error")  # Every case of every scene has these. The others depend on the scene.
+
+
+class BaselineError(Exception):
+    """A baseline that cannot be compared with at all. The message says what to do about it."""
+
+
+@dataclass
+class Baseline:
+    path: Path
+    about: dict
+    cases: dict[str, dict]
+    allowed: dict[str, tuple[float, bool]]
+    partial: bool = False  # Said so by whoever made it.
+
+    def environment(self, case: dict) -> dict:
+        return environment(case, self.about)
+
+
+def environment(case: dict, about: dict) -> dict:
+    """What a measurement was made on, as far as it decides whether two of them can be judged against each other.
+    ``cuda`` alone does not say that: the AMD runtime CleanFrame uses on Radeon cards calls itself that as well, and so
+    does every NVIDIA card. For the processor nothing more is asked: the engines give the same numbers on any."""
+    device = str(case.get("device", ""))
+    return {"device": device, "gpu": (about.get("gpu") or "") if device.startswith("cuda") else ""}
+
+
+def comparable(now: dict, then: dict) -> str:
+    """Empty if a measurement can be judged against the other one, otherwise why not."""
+    if now["device"] != then["device"]:
+        return f"made on {then['device'] or 'an unnamed device'}, this run on {now['device']}"
+    if now["device"].startswith("cuda"):
+        if not now["gpu"] or not then["gpu"]:
+            return ("the graphics card is not named " + ("in the baseline" if not then["gpu"] else "for this run")
+                    + f", only “{now['device']}”")
+        if now["gpu"] != then["gpu"]:
+            return f"made on “{then['gpu']}”, this run on “{now['gpu']}”"
+    return ""
+
+
+def settings_differ(now: dict, then: dict) -> list[str]:
+    """What else is not the same between two measurements of a case. They are still judged: a model or a working
+    size that changed is what a worse number would be put down to."""
+    return [f"{name}: {then.get(name)} before, {now.get(name)} now" for name in ("model", "scale", "window", "areas")
+            if name in then and then.get(name) != now.get(name)]
+
+
+def read_baseline(path: Path) -> Baseline:
+    """Read a baseline and look at all of it before any of it is used. Raises ``BaselineError``."""
+    path = Path(path)
+    make = "Make one with --write-baseline, or give the path of an existing one (see docs/VISUAL_REGRESSION.md)."
+    if not path.is_file():
+        raise BaselineError(f"There is no baseline at {path}. {make}")
+    try:
+        body = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise BaselineError(f"The baseline {path} cannot be read: {exc}. It may have been cut short while it was "
+                            f"written. {make}") from exc
+    if not isinstance(body, dict) or not isinstance(body.get("cases"), list) or not isinstance(body.get("about"),
+                                                                                             dict):
+        raise BaselineError(f"{path} is not a baseline: it has no list of cases with a description of the run.")
+    about = body["about"]
+    if body.get("format") != FORMAT:
+        raise BaselineError(f"The baseline {path} has format {body.get('format')!r}; this version measures in format "
+                            f"{FORMAT}, and the numbers of the two are not the same things. Measure a new baseline.")
+    if about.get("unfinished"):
+        raise BaselineError(f"{path} is the record of a run that was cut short, not a baseline. Let the run finish "
+                            "(--resume goes on with it) and save it with --write-baseline.")
+    if about.get("engines_not_run") or about.get("cases_that_could_not_run"):
+        if not about.get("partial"):
+            what = ", ".join([*about.get("engines_not_run", {}), *about.get("cases_that_could_not_run", [])])[:200]
+            raise BaselineError(f"The baseline {path} is from a run in which something could not be run ({what}), "
+                                "and it does not say that this is meant. Measure it again.")
+    if not body["cases"]:
+        raise BaselineError(f"The baseline {path} has no cases in it. {make}")
+    allowed_ = about.get("allowed")
+    if allowed_ is None:
+        limits = allowed()
+    else:
+        try:
+            limits = {str(k): (float(v[0]), bool(v[1])) for k, v in allowed_.items()}
+            fine = set(limits) == set(FLOOR) and all(a >= 0 and high == FLOOR[k][1] for k, (a, high) in limits.items())
+        except (AttributeError, TypeError, ValueError, IndexError, KeyError):
+            fine = False
+        if not fine:
+            raise BaselineError(f"The baseline {path} allows differences for other numbers than this version "
+                                f"compares ({', '.join(sorted(FLOOR))}), or not in the form (amount, higher is "
+                                "better). Measure a new baseline.")
+    cases: dict[str, dict] = {}
+    for n, case in enumerate(body["cases"]):
+        where = f"case {n + 1} of the baseline {path}"
+        try:
+            name = key(case)
+            fine = (isinstance(case["scenario"], str) and isinstance(case["engine"], str)
+                    and isinstance(case["device"], str) and len(case["size"]) == 2)
+        except (KeyError, TypeError, IndexError):
+            fine, name = False, ""
+        if not fine:
+            raise BaselineError(f"{where} does not say what it is (scenario, engine, size and device). The file is "
+                                "damaged or was not made by this program.")
+        if name in cases:
+            raise BaselineError(f"The baseline {path} has {name} more than once, with nothing to say which of them "
+                                "counts. Measure it again.")
+        if case.get("format", FORMAT) != FORMAT:
+            raise BaselineError(f"{where} ({name}) is in format {case.get('format')!r}, not {FORMAT}.")
+        lacking = [m for m in REQUIRED if isinstance(case.get(m), bool) or not isinstance(case.get(m), int | float)]
+        if lacking:
+            raise BaselineError(f"{where} ({name}) has no number for {', '.join(lacking)}, so nothing can be compared "
+                                "with it. Measure it again.")
+        odd = [m for m in FLOOR if case.get(m) is not None and (isinstance(case[m], bool)
+                                                              or not isinstance(case[m], int | float))]
+        if odd:
+            raise BaselineError(f"{where} ({name}) has something else than a number for {', '.join(odd)}.")
+        cases[name] = case
+    return Baseline(path, about, cases, limits, bool(about.get("partial")))
+
+
+@dataclass
+class History:
+    """How the cases of a run stand to a baseline that was asked for."""
+
+    asked: bool = False
+    planned: list[str] = field(default_factory=list)
+    judged: list[str] = field(default_factory=list)  # Compared, on what the baseline was made on.
+    worse: list[str] = field(default_factory=list)  # Lines to print.
+    missing: list[str] = field(default_factory=list)  # Planned, and not in the baseline.
+    unmeasured: list[str] = field(default_factory=list)  # Planned and in the baseline, and not measured in this run.
+    elsewhere: dict[str, str] = field(default_factory=dict)  # Made on something else: case to why.
+    differences: dict[str, list[str]] = field(default_factory=dict)  # Of those: what was measured, not judged.
+    notes: dict[str, list[str]] = field(default_factory=dict)  # Settings that are not the same; judged all the same.
+    extra: list[str] = field(default_factory=list)  # In the baseline, and not planned.
+    allow_partial: bool = False
+    cross_hardware: bool = False
+
+    def take(self, name: str, now: dict, about_now: dict, baseline: Baseline) -> list[str]:
+        """Compare one measured case. Returns the lines to print about it."""
+        then = baseline.cases.get(name)
+        if then is None:
+            return []
+        found = compare(now, then, baseline.allowed)
+        why = comparable(environment(now, about_now), baseline.environment(then))
+        if why:
+            self.elsewhere[name] = why
+            self.differences[name] = found
+            return [f"OTHER HARDWARE, NOT JUDGED {name}: {line}" for line in found]
+        self.judged.append(name)
+        if differ := settings_differ(now, then):
+            self.notes[name] = differ
+        self.worse += [f"{name}: {line}" for line in found]
+        return [f"WORSE {name}: {line}" for line in found]
+
+    def close(self, planned: list[str], measured: list[str], baseline: Baseline) -> None:
+        self.planned = sorted(planned)
+        self.missing = sorted(set(planned) - set(baseline.cases))
+        self.unmeasured = sorted((set(planned) & set(baseline.cases)) - set(measured))
+        self.extra = sorted(set(baseline.cases) - set(planned))
+
+    @property
+    def state(self) -> str:
+        """One of: not requested, regression, unavailable, incomplete, partial, passed."""
+        if not self.asked:
+            return "not requested"
+        if self.worse:
+            return "regression"
+        usable = len(self.judged) + (len(self.elsewhere) if self.cross_hardware else 0)
+        if not usable:
+            return "unavailable"
+        short = bool(self.missing or self.unmeasured or (self.elsewhere and not self.cross_hardware))
+        if short:
+            return "partial" if self.allow_partial else "incomplete"
+        # Everything planned was compared. If none of it could be judged, nothing has been shown about regressions.
+        return "passed" if self.judged and not self.elsewhere else "partial"
+
+    def words(self) -> str:
+        n = len(self.planned)
+        return {
+            "not requested": "historical comparison: not requested (no baseline was given)",
+            "regression": f"historical comparison: REGRESSION, {len(self.worse)} numbers worse than the baseline "
+                          "allows",
+            "unavailable": "historical comparison: UNAVAILABLE, no case of this run could be compared with the "
+                           "baseline",
+            "incomplete": f"historical comparison: INCOMPLETE, {len(self.judged)} of {n} cases were judged",
+            "partial": f"historical comparison: PARTIAL, {len(self.judged)} of {n} cases were judged and none of "
+                       "them is worse; the others were not",
+            "passed": f"historical comparison: passed, all {n} cases were judged against the baseline",
+        }[self.state]
+
+    def as_dict(self) -> dict:
+        return {"state": self.state, "planned": len(self.planned), "judged": len(self.judged),
+                "worse": self.worse, "not_in_the_baseline": self.missing, "not_measured": self.unmeasured,
+                "made_on_other_hardware": self.elsewhere, "differences_not_judged": self.differences,
+                "settings_that_differ": self.notes, "in_the_baseline_and_not_planned": self.extra,
+                "partial_allowed": self.allow_partial, "cross_hardware_allowed": self.cross_hardware}
+
+
+def exit_code(exact_failed: bool, history: History, could_not_run: bool) -> int:
+    """0 only if every exact check held, everything asked for ran, and a baseline that was asked for was really
+    compared with: all of it, or as much as was allowed in so many words."""
+    if exact_failed or history.state == "regression":
+        return WORSE
+    if could_not_run:
+        return NOT_RUN
+    return {"unavailable": UNAVAILABLE, "incomplete": INCOMPLETE}.get(history.state, OK)
+
+
+def may_be_a_baseline(planned: int, cases: int, exact_failed: int, worse: int, broken: int, not_run: int) -> str:
+    """Empty if a run may be saved as a baseline, otherwise why not."""
+    reasons = []
+    if not_run:
+        reasons.append(f"{not_run} engines could not be run")
+    if broken:
+        reasons.append(f"{broken} cases could not be run")
+    if cases != planned:
+        reasons.append(f"{cases} of {planned} planned cases were measured")
+    if exact_failed:
+        reasons.append(f"{exact_failed} exact checks failed")
+    if worse:
+        reasons.append(f"{worse} numbers are worse than the baseline it was compared with allows")
+    return "; ".join(reasons)
 
 
 # -- the suites

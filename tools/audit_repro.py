@@ -671,7 +671,7 @@ def cf14(folder: Path) -> str:
     if not tool.is_file():
         tool = isolated.ROOT / "tools" / "visual_regression.py"
     baseline = folder / "other.json"
-    baseline.write_text(json.dumps({"format": 1, "about": {"allowed": {}}, "cases": [
+    baseline.write_text(json.dumps({"format": 1, "about": {}, "cases": [
         {"scenario": "something_else", "engine": "opencv", "size": [180, 320], "device": "cpu", "psnr": 99.0,
          "ssim": 1.0, "error": 0.0, "edge_error": 0.0, "flicker": 0.0, "cut_leak_percent": 0.0}]}), "utf-8")
     done = subprocess.run([sys.executable, str(tool), str(folder / "out"), "--scenarios", "flat_colour", "--engines",

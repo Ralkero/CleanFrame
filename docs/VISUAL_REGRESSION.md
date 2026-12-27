@@ -39,10 +39,49 @@ The output folder gets `results.json` (every number), `results.md` (a table), `s
 `--clips`, `clips\*.mp4`. `--resume` continues a run that was cut short. The folder is large and does not belong in Git; the
 videos of each case are deleted as soon as it is measured unless `--keep` is given.
 
-The command ends with **0** if every exact rule held and nothing was worse than the baseline allows, **1** otherwise, and
-**2** if something that was asked for could not run. Its summary counts separately: cases run, exact rules broken, engines not
-installed, cases that could not run, cases compared with a baseline, cases worse than allowed, and cases that differ from a
-baseline made on *other hardware*, which are listed and not judged.
+### How a run ends
+
+A baseline that is given with `--baseline` is compared with, all of it, or the run does not end well. (Up to
+0.4.0-preview.3 a case was compared only if the baseline happened to have it, so a run against a baseline of other cases,
+or against a file that was not there, ended with 0 having compared nothing.)
+
+| code | meaning |
+|---:|---|
+| 0 | Every exact rule held and everything that was asked for ran. With a baseline: every planned case was judged against it and none is worse |
+| 1 | An exact rule was broken, or a number is worse than the baseline allows |
+| 2 | Something that was asked for could not run (an engine is not installed, a case failed) |
+| 3 | The comparison is **incomplete**: planned cases are not in the baseline, or some of it was made on other hardware |
+| 4 | The comparison is **unavailable**: the baseline is missing, damaged, unfinished or of another format, or not one case of the run could be judged against it |
+
+If several are true the order is 1, 2, 4, 3. The last line of the output says `RESULT <code>: …`.
+
+The summary, and `about.outcome` in `results.json`, keep three things apart that used to share one number:
+
+- **exact checks**: passed or failed. They are made in every run, whatever happens to the baseline.
+- **historical comparison**: `not requested` (no baseline was given), `passed` (every planned case was judged, none is
+  worse), `regression`, `incomplete`, `unavailable`, or `partial` (see below). Only a whole comparison is ever called passed.
+- **execution**: complete or failed.
+
+The baseline is read and checked before anything is measured: a run of hours does not end with "the file was not there".
+It is refused, with code 4 and the reason, if it is not there; is not JSON, or is cut off; has no cases; has a case without
+scenario, engine, size and device; has the same case twice; has a case without a number for PSNR, SSIM or error; is of
+another format; allows differences for other numbers than this version compares; or is the record of a run that was cut
+short or in which something could not be run (`about.unfinished`, `about.engines_not_run`,
+`about.cases_that_could_not_run`).
+
+Listed separately in the summary and in `about.historical_comparison`: cases judged, numbers worse, planned cases that
+are not in the baseline, cases in the baseline that this run did not plan (a baseline of a whole suite may be used for
+a part of it; that is no fault), cases whose baseline was made on other hardware, and settings that are not the same
+(model, working scale, window, number of areas; these cases are judged all the same).
+
+Two options say that less than everything is meant. Neither makes nothing enough: if not one case can be compared, the
+run ends with 4 with either.
+
+- `--allow-partial-baseline`: planned cases that are not in the baseline, or cannot be judged against it, do not end the
+  run with 3. They are listed, the comparison is called **PARTIAL**, and the exit code is 0 if at least one case was
+  judged and none is worse.
+- `--cross-hardware`: for a baseline made on other hardware. The differences are shown as *measured, not judged*, and
+  the comparison is called **PARTIAL**, never passed.
 
 It uses installed models for reading only and never touches a person's CleanFrame data (`tools/isolated.py`).
 
@@ -140,9 +179,14 @@ counts as different.
    different build of the same libraries can move. It is stored in the baseline file under `about.allowed`, so a
    baseline always carries its own rule.
 3. **Only worse counts.** A number that improved is never reported.
-4. **Hardware.** A baseline names its device. On the same device a difference is reported as *worse*. On another device it
-   is listed as *different hardware, not judged*, because a different GPU, driver or PyTorch build may legitimately give
-   other pixels. The exact rules are judged everywhere.
+4. **Hardware.** A case is judged against the baseline only if both were made on the same thing: the same device word,
+   and for `cuda` the same graphics card by name (`about.gpu`, as PyTorch names it). The word alone does not say that:
+   the AMD runtime CleanFrame uses on Radeon cards calls itself `cuda`, as every NVIDIA card does. A baseline that does not
+   name its card is not taken for the same card. On the processor nothing more is asked, so the basic fill is judged on
+   any computer. Anything else is listed as *other hardware, not judged*, because a different GPU, driver or PyTorch
+   build may legitimately give other pixels, and makes the comparison incomplete unless `--cross-hardware` says it is
+   meant. The exact rules are judged everywhere. Assumptions: two cards of the same name are taken for equal, and the
+   driver and PyTorch versions are recorded (`about.pytorch`, `about.platform`) and not compared.
 5. **Missing is not passing.** A number that is absent on one side is reported as missing.
 
 What was observed:
@@ -204,6 +248,15 @@ baselines again and say so in the commit, because every later comparison starts 
 .venv\Scripts\python tools\visual_regression.py local\b --suite tests --repeat 2 --write-baseline tests\baselines\visual-tests-opencv.json
 .venv\Scripts\python tools\visual_regression.py local\c --suite extended --repeat 2 --write-baseline tests\baselines\visual-extended-rx9070xt.json
 ```
+
+`--write-baseline` saves only a run that is whole and has nothing wrong with it: every planned case measured, every
+engine run, no exact rule broken, and, if it was compared with a baseline, nothing worse than that allows. Otherwise it
+prints `BASELINE NOT WRITTEN` with the reason and leaves the file that is there as it is. The file is written beside its
+place and then put there, so a run that is cut short while saving leaves the old one whole. A saved baseline has
+`about.complete: true` and `about.planned`. Baselines that are short on purpose are not made by this tool; a file that
+says `about.partial: true` is read, and the summary says that it does.
+
+The allowed differences were not changed for any of this.
 
 A baseline must never be re-made to make a failing comparison pass without the reason being understood and written down.
 

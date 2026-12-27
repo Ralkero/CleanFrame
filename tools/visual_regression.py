@@ -8,8 +8,19 @@
 OUT gets ``results.json``, ``results.md``, a picture per case in ``sheets`` and, with ``--clips``, moving comparisons.
 Nothing is read from or written to a person's CleanFrame data: installed models are used for reading only.
 
-Ends with 0 if every exact check held and nothing got worse than the baseline allows, 1 otherwise, 2 if something
-that was asked for could not be run at all. Engines that are not installed are listed as not run, never as passed.
+A baseline that is given is compared with, all of it, or the run does not end well:
+
+    0  every exact check held, everything ran, and if a baseline was given, every planned case was judged against it
+       and none is worse (with --allow-partial-baseline or --cross-hardware: those that could be; the report says
+       PARTIAL, never "passed")
+    1  an exact check failed, or a number is worse than the baseline allows
+    2  something that was asked for could not be run at all
+    3  the comparison is incomplete: planned cases are not in the baseline, or it was made on other hardware
+    4  the comparison is unavailable: the baseline is missing, damaged, unfinished or of another format, or not one
+       case of this run could be compared with it
+
+Engines that are not installed are listed as not run, never as passed. Without --baseline the report says that no
+historical comparison was asked for. --write-baseline saves only a run that is whole and has nothing wrong with it.
 """
 
 from __future__ import annotations
@@ -60,6 +71,23 @@ def usable(engine: str) -> str:
         return f"{type(exc).__name__}: {exc}".splitlines()[0][:200]
 
 
+def torch_version() -> str | None:
+    try:
+        import torch
+        return torch.__version__
+    except ImportError:
+        return None
+
+
+def gpu_name() -> str | None:
+    """The graphics card as the runtime names it."""
+    try:
+        import torch
+        return torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
+    except ImportError:
+        return None
+
+
 def plan(args) -> list[tuple[str, int, str, str]]:
     """Cases as (size, frames, scenario, engine), engines together so that each is loaded once per size."""
     if args.scenarios or args.sizes or args.suite is None:
@@ -92,12 +120,32 @@ def main() -> int:
     parser.add_argument("--repeat-scenes", help="repeat only these scenes; the others run once")
     parser.add_argument("--resume", action="store_true", help="keep the cases already in OUT/results.json")
     parser.add_argument("--baseline", type=Path, help="an earlier results.json to compare with")
-    parser.add_argument("--write-baseline", type=Path, help="save this run as a baseline, with what it allows")
+    parser.add_argument("--allow-partial-baseline", action="store_true",
+                        help="do not end with 3 when planned cases are not in the baseline or cannot be judged against "
+                             "it; they are listed, and the comparison is called partial. At least one case has to be "
+                             "judged")
+    parser.add_argument("--cross-hardware", action="store_true",
+                        help="a baseline made on other hardware: show the differences measured, without judging them "
+                             "and without ending with 3 for it. The comparison is called partial")
+    parser.add_argument("--write-baseline", type=Path, help="save this run as a baseline, with what it allows. Only "
+                                                            "a whole run with nothing wrong is saved")
     parser.add_argument("--clips", action="store_true", help="also save moving comparisons")
     parser.add_argument("--keep", action="store_true", help="keep the videos of every case")
     args = parser.parse_args()
     if args.suite is None and not (args.scenarios or args.sizes):
         args.suite = "routine"
+    if (args.allow_partial_baseline or args.cross_hardware) and not args.baseline:
+        raise SystemExit("--allow-partial-baseline and --cross-hardware say how to compare with a --baseline; none "
+                         "was given.")
+    baseline = None
+    if args.baseline:
+        # Before anything is measured: a run of hours must not end with "the file was not there".
+        try:
+            baseline = R.read_baseline(args.baseline)
+        except R.BaselineError as exc:
+            print(f"BASELINE UNAVAILABLE: {exc}", flush=True)
+            print("historical comparison: UNAVAILABLE. Nothing was measured.", flush=True)
+            return R.UNAVAILABLE
     cases_planned = plan(args)
     unknown = sorted({s for _, _, s, _ in cases_planned} - set(SCENARIOS)) + \
         sorted({e for *_, e in cases_planned} - set(R.ENGINES)) + sorted({s for s, *_ in cases_planned} - set(R.SIZES))
@@ -109,9 +157,10 @@ def main() -> int:
     for engine, why in not_run.items():
         print(f"NOT RUN {engine}: {why}", flush=True)
     todo = [c for c in cases_planned if c[3] not in not_run]
-    earlier = R.load(args.baseline) if args.baseline else {}
-    about_then = json.loads(args.baseline.read_text("utf-8"))["about"] if args.baseline and earlier else {}
-    cases, broken, failed, worse, spreads, differ = [], [], [], [], {}, {}
+    history = R.History(asked=baseline is not None, allow_partial=args.allow_partial_baseline,
+                        cross_hardware=args.cross_hardware)
+    here = {"gpu": gpu_name()}
+    cases, broken, failed, spreads = [], [], [], {}
     if args.resume:
         cases = list(R.load(out / "results.json").values())
         have = {R.key(c) for c in cases}
@@ -159,16 +208,9 @@ def main() -> int:
             for problem in R.invariants(first):
                 failed.append(f"{name}: {problem}")
                 print(f"EXACT CHECK FAILED {name}: {problem}", flush=True)
-            if (then := earlier.get(R.key(first))) is not None:
-                limits = {k: tuple(v) for k, v in about_then.get("allowed", R.allowed()).items()}
-                found = R.compare(first, then, limits)
-                same = then.get("device") == first["device"]
-                for line in found:
-                    if same:
-                        worse.append(f"{name}: {line}")
-                    else:
-                        differ.setdefault(name, []).append(line)
-                    print(f"{'WORSE' if same else 'DIFFERENT HARDWARE, NOT JUDGED'} {name}: {line}", flush=True)
+            if baseline is not None:
+                for line in history.take(R.key(first), first, here, baseline):
+                    print(line, flush=True)
             print(json.dumps({k: first.get(k) for k in ("psnr", "ssim", "error", "seconds", "device")}), flush=True)
             R.save(out / "results.json", cases, {"unfinished": True})  # So that a run that is cut short keeps them.
         except Exception:  # noqa: BLE001 - one case must not end the others; it is listed.
@@ -185,37 +227,86 @@ def main() -> int:
              "repeat": args.repeat, "largest_spread_between_runs": spreads, "allowed": R.allowed(spreads),
              "engines_not_run": not_run, "cases_that_could_not_run": broken,
              "minutes": round((time.perf_counter() - began) / 60, 1)}
-    try:
-        import torch
-        about["pytorch"] = torch.__version__
-        about["gpu"] = torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
-    except ImportError:
-        about["pytorch"] = None
+    about["pytorch"], about["gpu"] = torch_version(), here["gpu"]
+    planned = [f"{scene}/{engine}/{R.SIZES[size][0]}p" for size, _, scene, engine in cases_planned]
+    if baseline is not None:
+        # Cases kept from an earlier part of this run (--resume) are compared like the others.
+        seen = set(history.judged) | set(history.elsewhere)
+        for c in cases:
+            if R.key(c) not in seen:
+                for line in history.take(R.key(c), c, here, baseline):
+                    print(line, flush=True)
+        history.close(planned, [R.key(c) for c in cases], baseline)
+    about["planned"] = len(planned)
+    about["exact_checks_failed"] = failed
+    about["historical_comparison"] = history.as_dict() | (
+        {"baseline": args.baseline.name, "baseline_made": baseline.about.get("made"),
+         "baseline_made_with": baseline.about.get("cleanframe"), "baseline_gpu": baseline.about.get("gpu")}
+        if baseline is not None else {})
+    code = R.exit_code(bool(failed), history, bool(broken or not_run))
+    about["outcome"] = {"exact_checks": "failed" if failed else "passed", "historical_comparison": history.state,
+                        "execution": "failed" if broken or not_run else "complete", "exit_code": code}
     R.save(out / "results.json", cases, about)
+    written = ""
     if args.write_baseline:
-        R.save(args.write_baseline, [{k: v for k, v in c.items() if k not in R.NOT_KEPT} for c in cases],
-               {k: v for k, v in about.items() if k != "minutes"})
-    compared = [c for c in cases if R.key(c) in earlier]
+        # Cases kept by --resume count: the run as a whole is what is saved.
+        why_not = R.may_be_a_baseline(len(set(planned)), len({R.key(c) for c in cases} & set(planned)), len(failed),
+                                      len(history.worse), len(broken), len(not_run))
+        if why_not:
+            written = f"BASELINE NOT WRITTEN to {args.write_baseline}: {why_not}." + (
+                " The one that is there was left as it is." if args.write_baseline.exists() else "")
+        else:
+            R.save(args.write_baseline, [{k: v for k, v in c.items() if k not in R.NOT_KEPT} for c in cases],
+                   {k: v for k, v in about.items() if k not in ("minutes", "historical_comparison", "outcome")}
+                   | {"complete": True})
+            written = f"baseline written: {args.write_baseline} ({len(cases)} cases)"
+        print(written, flush=True)
     lines = [f"# Visual regression, {about['suite']}, CleanFrame {__version__}", "",
              f"{about['made']}, {about['platform']}, GPU: {about.get('gpu')}, PyTorch {about.get('pytorch')}", "",
              f"- cases run: {len(cases)} of {len(cases_planned)} planned",
              f"- exact checks failed: {len(failed)}",
              f"- engines not run: {', '.join(f'{k} ({v})' for k, v in not_run.items()) or 'none'}",
              f"- cases that could not run: {len(broken)}",
-             f"- compared with a baseline: {len(compared)}" + (f" ({args.baseline})" if args.baseline else
-                                                                " (none was given)"),
-             f"- worse than the baseline allows: {len(worse)}",
-             f"- different from a baseline made on other hardware, not judged: {sum(map(len, differ.values()))}",
-             f"- largest difference between repeated runs: {spreads or 'not measured (one run each)'}", ""]
-    for title, items in (("Exact checks that failed", failed), ("Worse than the baseline", worse),
-                         ("Could not run", broken)):
+             f"- exact checks: {'FAILED' if failed else 'passed'}",
+             f"- {history.words()}"]
+    if baseline is not None:
+        lines += [
+            f"- baseline: {args.baseline.name}, made {baseline.about.get('made')} with CleanFrame "
+            f"{baseline.about.get('cleanframe')} on {baseline.about.get('gpu') or 'no named graphics card'}"
+            + (" (says of itself that it is partial)" if baseline.partial else ""),
+            f"- judged against the baseline: {len(history.judged)} of {len(planned)} planned cases",
+            f"- worse than the baseline allows: {len(history.worse)}",
+            f"- planned and not in the baseline: {len(history.missing)}",
+            f"- planned, in the baseline and not measured in this run: {len(history.unmeasured)}",
+            f"- in the baseline, made on other hardware, not judged: {len(history.elsewhere)}"
+            + (f" (differences measured: {sum(map(len, history.differences.values()))})" if history.elsewhere else ""),
+            f"- in the baseline and not planned in this run: {len(history.extra)}"]
+    lines += [f"- largest difference between repeated runs: {spreads or 'not measured (one run each)'}"]
+    if written:
+        lines += [f"- {written}"]
+    lines += [""]
+    head = len(lines)
+    for title, items in (
+            ("Exact checks that failed", failed), ("Worse than the baseline", history.worse),
+            ("Could not run", broken), ("Planned and not in the baseline", history.missing),
+            ("Not measured in this run", history.unmeasured),
+            ("Baseline made on other hardware, not judged", [f"{k}: {v}" for k, v in history.elsewhere.items()]),
+            ("Differences from a baseline made on other hardware (measured, not judged)",
+             [f"{k}: {x}" for k, v in history.differences.items() for x in v]),
+            ("Judged, with settings that are not the same as in the baseline",
+             [f"{k}: {'; '.join(v)}" for k, v in history.notes.items()]),
+            ("In the baseline and not planned in this run", history.extra)):
         if items:
             lines += [f"## {title}", "", *(f"- {x}" for x in items), ""]
     lines += ["## Numbers", "", table(cases), ""]
     (out / "results.md").write_text("\n".join(lines), encoding="utf-8")
-    print("\n".join(lines[:13]), flush=True)
+    print("\n".join(lines[:head]), flush=True)
     print(f"FINISHED {len(cases)} cases in {about['minutes']} min: {out / 'results.md'}", flush=True)
-    return 1 if failed or worse else 2 if broken or not_run else 0
+    print(f"RESULT {code}: " + {R.OK: "ended well", R.WORSE: "an exact check failed or a number got worse",
+                                 R.NOT_RUN: "something could not be run", R.INCOMPLETE: "the comparison with the "
+                                 "baseline is incomplete", R.UNAVAILABLE: "no comparison with the baseline was "
+                                 "possible"}[code], flush=True)
+    return code
 
 
 if __name__ == "__main__":
