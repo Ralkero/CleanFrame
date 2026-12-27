@@ -61,8 +61,28 @@
   third window's queue is left behind can still both take its jobs.
 - **Export to a drive without hard links** on Linux systems too old for `renameat2` (FAT, some network storage): for an
   instant a program that swaps the reserved, empty file for its own would lose that file. On Windows this cannot happen.
-- **A video that could not get its final name** stays in the folder under its working name; CleanFrame says which and does
-  not remove it later.
+- **A video that could not get its final name** stays in the folder under its working name (`….finished-….mp4`). The job
+  says so and offers "Save here" and "Save elsewhere"; the classic window only says where the file is. CleanFrame removes it
+  only once the same video has its name.
+- **Export to a drive that can neither link nor rename without replacing** (FAT and some network storage, on Linux): the
+  video is copied to its name, which is taken by creating it. While the copy runs, an unfinished file has the final name;
+  if the copy fails, an empty file may stay under it; and the drive needs room for the video twice. On Windows this way is
+  never taken.
+- **An export never replaces a file unless told to.** In the window that is the answer to the save dialog's question, for
+  that name only. On the command line it is `--replace`; without it the new file gets a number.
+- **Results made before 0.4.0-preview.3 under "Only from frames that can be read"**, or with no stand-in allowed, cannot say
+  how they were made and are kept out: that part shows as not done and is made again when asked. They are not deleted; a
+  result that is kept out is replaced when the same stretch has been made again, and counts again when the setting is
+  changed back. With the default settings they are used as ever.
+- **Asking for the same job twice** is recognised by what the job would do, on the careful side: a change to another area
+  that overlaps one of the job's areas makes it a different job, although the result might be the same.
+- **The check of an exported file decodes it once** to learn the order of its pictures: about 1 s more for 480 frames of
+  4K here. A picture comparison still looks at a sample (8 pictures), and says so.
+- **Copying the pictures without encoding** is refused in recovery mode for a video in which two pictures have the same
+  time: the copy would carry the fault along.
+- **Moving the queue to another folder** does not move the uncut lists of jobs that are already done (`*.records`); their
+  reports then say that those lists are not to be had.
+- **The first start after an update** describes each waiting job of an older list once: about 20 ms per job here.
 - **Masks do not move.** Something that travels across the picture needs a painted area that covers its whole path.
 - **A background that is never visible has to be invented.** On a still shot with a permanent logo there is nothing to
   restore, and every engine guesses. The same goes for a camera that only moves along the line of the text. Look closely
@@ -94,9 +114,12 @@
 
 ## Linux
 
-CleanFrame for Linux is not released. Its tests run on GitHub for information. Two of them fail there and were failing before
-this phase: `tests/test_components.py::test_remove` and `tests/test_setup.py::test_stop_and_continue`. Everything that phase 1.4D
-added or changed passes on Linux.
+CleanFrame for Linux is not released, and has never been run on CachyOS itself. On GitHub's Ubuntu machine, without a
+graphics card, the tests of everything that phases 1.4D and 1.4D.1 corrected are required to pass, and so are the
+reproductions of the second audit: each has to show its defect with the audited source and none with this one. The whole
+test suite runs there for information. What is known to differ on Linux: removing an installed AI runtime that the engine
+still has loaded is not refused there (an open file holds nothing back), so the folder goes while the engine keeps what it
+has open. On Windows it is refused as a whole. The test says for each system what is true of it.
 
 ## Licence
 

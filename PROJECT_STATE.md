@@ -2,7 +2,7 @@
 
 For whoever picks this up next, person or AI. Read this, then ARCHITECTURE.md and KNOWN_ISSUES.md.
 
-**As of 27 December 2026: Phases 0, 1, 1.2, 1.3 and 1.4 (A, B, C and D) are done. The new window is the one that opens.** 0.1.0 is on `main` and published at
+**As of 27 December 2026: Phases 0, 1, 1.2, 1.3 and 1.4 (A, B, C, D and D.1) are done. The new window is the one that opens.** 0.1.0 is on `main` and published at
 <https://github.com/Ralkero/CleanFrame>. Phase 1.2 (finished areas stay finished) and 1.3 (Windows app, installer, setup,
 releases) are on the branch `phase-1.3`, pushed but not merged. `0.3.0-beta.1` is ready to be tagged; nobody has tagged or
 published it. RELEASING.md has the steps.
@@ -21,7 +21,21 @@ job now has a report. Pushed, not merged, not released. Read
 [docs/audits/PHASE_1_4D_INTEGRITY_AUDIT.md](docs/audits/PHASE_1_4D_INTEGRITY_AUDIT.md) (each finding),
 [docs/audits/PHASE_1_4D_BEHAVIOR_CHANGES.md](docs/audits/PHASE_1_4D_BEHAVIOR_CHANGES.md) (everything that behaves differently) and
 [docs/audits/PHASE_1_4D_VERIFICATION.md](docs/audits/PHASE_1_4D_VERIFICATION.md) (what was run, on what, and what was not).
-A second audit by somebody else is planned; nothing should be released before it.
+
+Phase 1.4D.1 is on `phase-1.4d.1` (0.4.0-preview.4), which continues `phase-1.4d`. It adds no feature either. The second
+audit, of commit `427ebd2`, named seven more defects (CF-08 to CF-14). Most had one thing in common: the way that 1.4D had
+corrected kept its promise and a way beside it did not. A queue was called saved while a job's copy of the project was
+only in a temporary folder; a quick check made with a stand-in frame was used under strict input; an export could write
+over a file that appeared at the last moment, and threw a finished video away when naming it failed; asking twice for a job
+was decided by too little; a report said more than the export had found; pictures with the same time or out of order left
+no trace; and a comparison with a baseline that compared nothing ended as a success. All seven were reproduced and
+corrected, each with every other way to the same promise looked for, listed and tested. Pushed, not merged, not released.
+Read [docs/audits/PHASE_1_4D_1_CORRECTIVE_AUDIT.md](docs/audits/PHASE_1_4D_1_CORRECTIVE_AUDIT.md) (each finding),
+[docs/audits/PHASE_1_4D_1_PATH_COVERAGE.md](docs/audits/PHASE_1_4D_1_PATH_COVERAGE.md) (every way to each promise and its test),
+[docs/audits/PHASE_1_4D_1_BEHAVIOR_CHANGES.md](docs/audits/PHASE_1_4D_1_BEHAVIOR_CHANGES.md) and
+[docs/audits/PHASE_1_4D_1_VERIFICATION.md](docs/audits/PHASE_1_4D_1_VERIFICATION.md).
+Another audit by somebody else is announced; nothing should be released before it. After it, the next phase may look at
+working at full resolution and at graphics memory; none of that was begun here.
 
 ## Goal
 
@@ -95,7 +109,7 @@ THIRD_PARTY_LICENSES.md.
 
 ## Next: a public beta
 
-0. The second audit of phase 1.4D, by somebody who did not write it. `tools/audit_repro.py` and the audit documents are made for that.
+0. The third audit, of phase 1.4D.1, by somebody who did not write it. `tools/audit_repro.py` (CF-01 to CF-14, against any two sources) and the audit documents are made for that.
 1. A person uses the preview for real work, with real speakers. The findings decide what is fixed before anything else.
 2. Merge, tag and publish, if the user wants to. RELEASING.md has the steps.
 

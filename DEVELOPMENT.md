@@ -68,7 +68,9 @@ Start it with `.venv\Scripts\python -m cleanframe`. How it is built: [docs/ui/FR
 | `tools/shaders.py` | Compiles the shaders. The results are in the repository, so this is only needed after a change |
 | `tools/measure.py` | Playing, sound, waveforms, exports, the queue, closing and the AI engines. `--src FOLDER` measures another version |
 | `tools/visual_regression.py` | Reconstructs scenes whose true picture is known and measures the result, see [docs/VISUAL_REGRESSION.md](docs/VISUAL_REGRESSION.md) |
-| `tools/audit_repro.py` | Shows each finding of the 1.4D audit, or that it is gone. `CLEANFRAME_SOURCE=<src of another version>` runs it, and any test, against that version |
+| `tools/audit_repro.py` | Shows each finding of both audits (CF-01 to CF-14), or that it is gone. `CLEANFRAME_SOURCE=<src of another version>` runs it, and any test, against that version. Ends with 0 (none shown), 1 (shown) or 2 (could not run) |
+| `tools/walkthrough_d1.py` | The 64 steps of the 1.4D.1 acceptance walkthrough, in the real window, the classic one and the packaged app |
+| `tools/measure_corrective.py` | What the corrections of 1.4D.1 cost: results, queue, exports, reports, memory. Runs against another version the same way |
 | `experiments/frontend/tools/bench.py` | Measures all four windows |
 
 To use the app's own AI engines instead of the ones in `.venv`, set `CLEANFRAME_MANAGED=1`.

@@ -43,6 +43,11 @@ player to skip the first milliseconds, which many do not do.
 - Before: the name is free, the folder can be written to, and there is enough space. A file is only replaced after a question, and the unfinished
   file has another name until it is complete.
 - After: frames are counted, and at up to three places sound is compared with that of the source. A difference is an error, not a remark.
+  The finished file is decoded once: every picture has to have a time of its own, in order, and for an export of a part the counts
+  are those of the part.
+- The name is taken in one step that cannot replace a file. If a file of that name appeared in the meantime, the export gets a number,
+  unless the save dialog's question about exactly that name was answered with yes. If the name cannot be given at all, the finished and
+  checked video stays in the folder as `….finished-….mp4`, and the job offers to save it here or elsewhere without making anything again.
 
 ## Names
 
