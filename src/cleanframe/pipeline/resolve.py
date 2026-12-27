@@ -265,6 +265,27 @@ class Piece:
     def has_draft(self, i: int) -> bool:
         return any(e.first <= i < e.last for e in self.quick)
 
+    def said_of(self, i: int) -> list[tuple[list[int], dict]]:
+        """What the results that ``pixels`` uses for frame ``i`` say about how they were made: the frames they
+        reach over, and their head, for those that were made with another frame standing in. A result that cannot
+        be read says nothing."""
+        if self.ready[i]:
+            k = bisect_right(self._starts, Window(i, self.total + 1))
+            used = [(self.store, self.runs[w], [w.start, w.stop])
+                    for w in self._starts[max(0, k - 8) : k] if w.stop > i]
+        else:
+            used = [(self.drafts, e, [e.window.start, e.window.stop]) for e in reversed(self.quick)
+                    if e.first <= i < e.last][:1]
+        out = []
+        for store, entry, window in used:
+            if not entry.stood_in:  # Its name says so, and the name is part of what is checked when it is read.
+                continue
+            try:
+                out.append((window, store.head(entry)))
+            except (Damaged, OSError):
+                continue
+        return out
+
 
 def _frames(path: Path) -> tuple[int, int]:
     entry = named(path)

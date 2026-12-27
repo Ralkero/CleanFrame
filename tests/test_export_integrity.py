@@ -129,7 +129,9 @@ def test_a_healthy_video_passes_every_check(healthy, tmp_path, span):
     assert (report["expected"], report["written"], report["missing"], report["missing_count"]) == (n, n, [], 0)
     assert report["checks"] == {"frames": "passed", "order": "passed", "timing": "passed", "pictures": "passed",
                                 "size": "passed", "sound": "passed", "subtitles": "not applicable",
-                                "chapters": "not applicable"}
+                                "chapters": "not applicable",
+                                # Since 0.4.0-preview.4 (CF-12), each a statement of its own:
+                                "source": "passed", "decoding": "passed", "publication": "passed"}
     assert report["pictures_compared"] == 8 and report["timing_ms"] < 1.1
     assert report["sound_compared"] == ("with the source" if span else "by counting its pieces")
     assert len(probe(done.path)[1]) == n and not done.notes

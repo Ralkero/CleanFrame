@@ -504,8 +504,12 @@ def test_c20_the_queue_saves_a_kept_export_elsewhere_and_no_ai_runs(bench, tmp_p
     assert task.details == {"kept": str(kept), "target": str(out / "film.mp4"), "publication": True,
                             "reason": "Permission denied", "left": ""}
     summary = task.finished["summary"]
-    assert summary["frames_rendered"] == 12 and task.finished["diagnostics"]["export"]["publication"] == {
-        "state": "kept", "kept": str(kept), "reason": "Permission denied"}
+    record = task.finished["diagnostics"]["export"]["integrity"]
+    assert summary["frames_rendered"] == 12 and record["publication"] == {
+        "state": "kept", "kept_name": kept.name, "reason": "Permission denied"}
+    assert record["checks"]["publication"] == "failed" and record["state"] == "failed"
+    assert {v for k, v in record["checks"].items() if k != "publication"} <= {"passed", "not applicable"}, \
+        "what was checked of the file stands; that it has no name is a failure of its own"
     made, whole = runs(tmp_path), kept.read_bytes()
     assert made, "the AI did run for it, once"
     assert q.save() and json.loads(q.keep.file.read_text("utf-8"))["tasks"][0]["finished"]["file"] == str(kept)
@@ -528,7 +532,10 @@ def test_c20_the_queue_saves_a_kept_export_elsewhere_and_no_ai_runs(bench, tmp_p
     assert wanted.read_bytes() == whole and not kept.exists() and task.finished == {}
     assert task.reply["path"] == str(wanted) and task.reply["published_later"] and task.reply["frames"] == 12
     assert task.reply["summary"] == summary and any("only saved now" in note for note in task.reply["notes"])
-    assert task.reply["diagnostics"]["export"]["publication"] == {"state": "published", "later": True}
+    for record in (task.reply["integrity"], task.reply["diagnostics"]["export"]["integrity"]):
+        assert record["publication"] == {"state": "published", "name": "wanted.mp4", "asked": "wanted.mp4",
+                                         "later": True}
+        assert record["checks"]["publication"] == "passed" and record["state"] == "passed"
     assert task.reply["diagnostics"]["export"]["file"] == "wanted.mp4"
     assert runs(tmp_path) == made, "no result was made or touched again"
 

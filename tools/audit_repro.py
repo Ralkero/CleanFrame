@@ -569,12 +569,24 @@ def cf12(folder: Path) -> str:
     finally:
         exporter._decoded = real
     report = reports.make(task_of(done))
-    passing = [f"“{c['title']}”: {c['detail']}" for c in report["checks"]
-               if c["state"] == "passed" and "every frame" in c["title"].lower()]
-    print(f"  {done.frames} of {len(index)} frames in the file; checks called passed that speak of every frame: "
-          f"{passing or 'none'}")
+    import re
+
+    def claims_all(c: dict) -> bool:
+        """Whether a check says that the frames of the video are all in the file: by its title (as the audited
+        version had it, or speaking of the frames asked for), or by counting fewer than were asked for and passing."""
+        title = c["title"].lower()
+        short = any(int(a) < int(b) == len(index) for a, b in re.findall(r"(\d+) of (\d+)", c["detail"]))
+        return title == "every frame is in the file" or "asked for" in title or short
+
+    passing = [f"“{c['title']}”: {c['detail']}" for c in report["checks"] if c["state"] == "passed" and claims_all(c)]
+    telling = [c["title"] for c in report["checks"] if c["state"] != "passed" and "not in the file"
+               in c["detail"]]
+    print(f"  {done.frames} of {len(index)} frames in the file; checks called passed that speak of every frame of "
+          f"the video: {passing or 'none'}; checks that say a frame is missing and do not pass: {telling or 'none'}")
     if passing:
         problems.append("a check that every frame is in the file is called passed with a frame missing")
+    if not telling:
+        problems.append("no check says that a frame is missing")
     return "; ".join(problems)
 
 

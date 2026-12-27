@@ -436,6 +436,8 @@ class Queue(QObject):
         before = self.keep.failed
         self._settle()
         ok = self.keep.save([to_data(t) for t in self.tasks])
+        if ok:
+            self._tidy()
         self._look()
         if not ok and not before:
             self.unsaved.emit(self.keep.failed)
@@ -828,6 +830,19 @@ class Queue(QObject):
             self._forget(task)
         self.changed.emit()
 
+    def records(self, task: Task) -> Path:
+        """Where the job writes the lists of its report that are too long for the list of jobs, uncut. The file is
+        there only if a list was cut, and goes when the job is taken off the list."""
+        return (self.keep.folder if self.keep else self.folder) / f"{task.id}.records"
+
+    def _tidy(self) -> None:
+        """Remove the uncut lists of jobs that are not in the queue any more."""
+        known = {t.id for t in self.tasks}
+        with contextlib.suppress(OSError):
+            for file in (self.keep.folder if self.keep else self.folder).glob("*.records"):
+                if file.stem not in known:
+                    file.unlink(missing_ok=True)
+
     def _forget(self, task: Task) -> None:
         """The job needs its copy of the project no longer. One in the folder of the queue stays until neither the
         list nor its backup names it (``Keep._prune``): the backup could not be used without it."""
@@ -927,7 +942,7 @@ class Queue(QObject):
 
         asked = []  # The request, once it is made: a failure may bring more than words.
         calls = {"done": mine(self._done), "status": mine(self._status), "cancelled": mine(self._stopped),
-                 "event": mine(self._event),
+                 "event": mine(self._event), "records": str(self.records(task)),
                  "failed": mine(lambda t, m, h: self._failed(t, m, h, getattr(asked[0], "details", {}) if asked
                                                              else {}))}
         if task.kind == "export" and task.finished.get("file") and Path(task.finished["file"]).is_file():
@@ -935,7 +950,7 @@ class Queue(QObject):
             task.stage = "Saving the finished video"
             asked.append(self.engine.request(
                 "publish", finished=task.finished, target=task.target, replace=task.replace,
-                source=task.source.get("path", ""), **calls))
+                source=task.source.get("path", ""), **{k: v for k, v in calls.items() if k != "records"}))
         elif task.kind == "export":
             task.finished = {}
             asked.append(self.engine.request(

@@ -84,7 +84,15 @@ def unfinished(found, preview: Range | None) -> str:
 
 def incomplete(reply: dict) -> bool:
     """Whether an export was saved although frames of the source are not in it."""
-    return (reply.get("integrity") or {}).get("state") == "completed with warnings"
+    return bool((reply.get("integrity") or {}).get("missing_count"))
+
+
+def qualified(reply: dict) -> str:
+    """What has to be said of a saved export besides "saved", as its own record has it: frames missing, other
+    warnings, or checks that could not tell. Empty if every check passed."""
+    from ..pipeline.integrity import headline
+
+    return headline(reply.get("integrity"))
 
 
 def exported(reply: dict, clock) -> str:

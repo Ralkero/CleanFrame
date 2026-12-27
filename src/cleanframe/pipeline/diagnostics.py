@@ -12,6 +12,8 @@ range of the job, which the job has done before in any case.
 
 from __future__ import annotations
 
+import json
+import os
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -50,8 +52,10 @@ def source(info, index) -> dict:
         "subtitle_tracks": len(info.subtitles), "chapters": info.chapters, "warnings": list(info.warnings)}
 
 
-def area(piece, ranges: list[tuple[int, int]], made_now: set[tuple[int, int]], process) -> dict:
-    """One area in the frames of the job: what was asked for, and what the results in use say about themselves."""
+def area(piece, ranges: list[tuple[int, int]], made_now: set[tuple[int, int]], process,
+         whole: dict | None = None) -> dict:
+    """One area in the frames of the job: what was asked for, and what the results in use say about themselves.
+    ``whole`` gets every list that is cut off here, uncut."""
     wanted = np.zeros(piece.total, bool)
     for a, b in ranges:
         wanted[max(a, piece.area.start) : min(b, piece.area.stop)] = True
@@ -69,6 +73,16 @@ def area(piece, ranges: list[tuple[int, int]], made_now: set[tuple[int, int]], p
     scales = sorted({round(float(h.get("scale", 1.0)), 3) for _, h in heads})
     stood = [[i, k] for _, h in heads for i, k in h.get("stood_in", ())]
     new = [w for w, _ in heads if (w.start, w.stop) in made_now]
+    stood_frames = spans([i for i, _ in stood])
+    refused = {why: found for why, found in (
+        (why, sorted({i for a, b in where for i in range(max(a, 0), min(b, piece.total)) if wanted[i]}))
+        for why, where in sorted(piece.reasons.items())) if found}
+    refused_frames = spans([i for a, b in piece.refused for i in range(max(a, 0), min(b, piece.total)) if wanted[i]])
+    if whole is not None and (len(stood) > MOST or len(stood_frames) > MOST or len(refused_frames) > MOST
+                              or any(len(spans(found)) > MOST for found in refused.values())):
+        whole.setdefault("areas", {})[piece.area.id] = {
+            "name": piece.area.name, "stood_in": sorted(stood), "stood_in_frames": stood_frames,
+            "frames_refused": refused_frames, "refused": {why: spans(found) for why, found in refused.items()}}
     return {
         "name": piece.area.name, "id": piece.area.id, "frames": [piece.area.start, piece.area.stop],
         "crop": [r.w, r.h], "engine_asked": piece.settings.backend, "temporal": kind.temporal,
@@ -91,19 +105,18 @@ def area(piece, ranges: list[tuple[int, int]], made_now: set[tuple[int, int]], p
         "runs_without_record": len(heads) - len(recorded), "runs_unreadable": unreadable,
         "retries": sum(int(h.get("retries", 0)) for _, h in recorded),
         # Runs overlap, so one frame can be in two of them. ``frames_stood_in`` counts each frame once.
-        "stood_in": cut_off(sorted(stood)), "stood_in_frames": spans([i for i, _ in stood])[:MOST],
+        "stood_in": cut_off(sorted(stood)), "stood_in_frames": stood_frames[:MOST],
+        "stood_in_places": len(stood_frames),
         "frames_stood_in": len({i for i, _ in stood}),
         "made": [min(dates), max(dates)] if dates else [],  # The dates of the files, oldest and newest.
         "versions": sorted({h["app"] for _, h in recorded}),
         "frames_wanted": int(np.count_nonzero(wanted)),
         "frames_ready": int(np.count_nonzero(wanted & piece.ready)) if piece.ready is not None else 0,
-        "frames_refused": spans([i for a, b in piece.refused for i in range(max(a, 0), min(b, piece.total))
-                                 if wanted[i]])[:MOST],
+        "frames_refused": refused_frames[:MOST], "refused_places": len(refused_frames),
         # The same by the rule that kept them out, see ``Piece.admits``. With the number of frames, since the list
         # of spans is cut off.
-        "refused": {why: {"frames": spans(found)[:MOST], "count": len(found)} for why, found in (
-            (why, sorted({i for a, b in where for i in range(max(a, 0), min(b, piece.total)) if wanted[i]}))
-            for why, where in sorted(piece.reasons.items())) if found},
+        "refused": {why: {"frames": spans(found)[:MOST], "count": len(found), "places": len(spans(found))}
+                    for why, found in refused.items()},
         "damaged_files_set_aside": len(piece.damaged)}
 
 
@@ -117,7 +130,7 @@ def scenes(found, ranges: list[tuple[int, int]], pieces: list) -> dict:
 
 
 def reconstruction(job, ranges: list[tuple[int, int]], summary, areas: list[str] | None = None,
-                   quick: bool = False) -> dict:
+                   quick: bool = False, whole: dict | None = None) -> dict:
     found = job.found
     pieces = [p for p in found.active() if (areas is None or p.area.id in areas)
               and any(p.area.start < b and a < p.area.stop for a, b in ranges)]
@@ -130,11 +143,17 @@ def reconstruction(job, ranges: list[tuple[int, int]], summary, areas: list[str]
         described = [{"name": p.area.name, "id": p.area.id, "crop": [p.region.rect.w, p.region.rect.h],
                       "engine_asked": p.settings.backend, "device_asked": job.project.process.device} for p in pieces]
     else:
-        described = [area(p, ranges, made_now.get(p.area.id, set()), job.project.process) for p in pieces]
+        described = [area(p, ranges, made_now.get(p.area.id, set()), job.project.process, whole) for p in pieces]
+    told = scenes(found, ranges, pieces)
+    if whole is not None:
+        if len(summary.stand_ins) > MOST:
+            whole["stand_ins"] = list(summary.stand_ins)
+        if told["cuts"]["count"] > MOST:
+            whole["scene_cuts"] = [c for c in found.scenes.cuts() if any(a < c < b for a, b in ranges)]
     return {
         "quick": quick,  # A check of single frames from little context. It is never exported.
         "areas": described,
-        "scenes": scenes(found, ranges, pieces),
+        "scenes": told,
         "counted": counted, "seconds": {k: round(v, 2) for k, v in summary.seconds.items()},
         "events": list(summary.events), "stand_ins": cut_off(list(summary.stand_ins)),
         "engine_loaded": loaded, "device_loaded": job.engines.get(loaded).device if loaded else "",
@@ -144,16 +163,57 @@ def reconstruction(job, ranges: list[tuple[int, int]], summary, areas: list[str]
 
 def collect(kind: str, info, index, ranges: list[tuple[int, int]], *, job=None, summary=None,
             areas: list[str] | None = None, quick: bool = False, export: dict | None = None,
-            hardware: dict | None = None) -> dict:
-    """Everything, for one finished job. ``export``: the result of ``pipeline.export.export`` as plain data."""
+            hardware: dict | None = None, records: str | Path | None = None) -> dict:
+    """Everything, for one finished job. ``export``: the result of ``pipeline.export.export`` as plain data.
+
+    Lists that can be as long as the video are cut off after ``MOST`` entries, so that the list of jobs stays small.
+    Nothing is lost by that if ``records`` names a file: every list that was cut is written there whole, and
+    ``complete`` in the result says so, or says why not."""
+    whole: dict = {}
     out = {"format": FORMAT, "app": __version__, "at": int(time.time()), "kind": kind, "source": source(info, index),
            "ranges": [list(r) for r in ranges], "areas_asked": areas,
            "hardware": {k: hardware[k] for k in ("gpu", "cpu", "system", "ram_gb", "torch") if k in hardware}
            if hardware else {}}
     if job is not None and summary is not None:
-        out["reconstruction"] = reconstruction(job, ranges, summary, areas, quick)
+        out["reconstruction"] = reconstruction(job, ranges, summary, areas, quick, whole)
     if export is not None:
         kept = ("encoder", "frames", "size", "first", "sound", "checked", "integrity", "notes", "blend_seconds",
-                "encode_seconds", "publication")
+                "encode_seconds")
         out["export"] = {k: export[k] for k in kept if k in export} | {"file": Path(export.get("path", "")).name}
+    if whole:
+        out["complete"] = keep_whole(whole, records, kind)
     return out
+
+
+RECORDS = 1
+
+
+def keep_whole(whole: dict, records: str | Path | None, kind: str = "") -> dict:
+    """Write the uncut lists where the report can find them. Returns what the report says about it."""
+    lists = sorted(k for k in whole if k != "areas") + sorted(
+        f"{a['name']}: {k}" for a in whole.get("areas", {}).values() for k in a if k != "name")
+    if not records:
+        return {"file": "", "lists": lists, "why_not": "Nothing was asked to keep them."}
+    path = Path(records)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_name(path.name + ".part")
+        part.write_text(json.dumps({"format": RECORDS, "app": __version__, "kind": kind, **whole},
+                                   separators=(",", ":")), "utf-8")
+        os.replace(part, path)
+    except OSError as exc:
+        return {"file": "", "lists": lists, "why_not": f"They could not be written: {exc.strerror or exc}."}
+    return {"file": str(path), "lists": lists, "why_not": ""}
+
+
+def read_whole(complete: dict) -> dict:
+    """The uncut lists of a job. ``available`` False, and why, if they are not to be had."""
+    if not complete or not complete.get("file"):
+        return {"available": False, "why_not": (complete or {}).get("why_not") or "They were not kept."}
+    try:
+        data = json.loads(Path(complete["file"]).read_text("utf-8"))
+        if not isinstance(data, dict) or data.get("format") != RECORDS:
+            raise ValueError("not a file of records")
+    except (OSError, ValueError) as exc:
+        return {"available": False, "why_not": f"The file with them cannot be read any more: {exc}."}
+    return {"available": True, **data}

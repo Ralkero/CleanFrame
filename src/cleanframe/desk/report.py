@@ -13,6 +13,7 @@ import time
 
 from .. import __version__
 from ..backends.registry import BACKENDS, PRESETS
+from ..pipeline.diagnostics import MOST, read_whole
 from ..pipeline.integrity import (
     CHECKS,
     FAILED,
@@ -21,21 +22,19 @@ from ..pipeline.integrity import (
     NOT_APPLICABLE,
     NOT_PERFORMED,
     PASSED,
-    RECOVER,
+    TITLES,
     WARNINGS,
+    WORST_FIRST,
+    current,
+    findings,
     words,
 )
 
 FORMAT = 1
 LABEL = {PASSED: "Passed", FAILED: "Failed", NOT_APPLICABLE: "Not applicable", NOT_PERFORMED: "Not performed",
          INCONCLUSIVE: "Inconclusive", WARNINGS: "Completed with warnings"}
-WORST_FIRST = (FAILED, WARNINGS, INCONCLUSIVE, PASSED)
 KIND = {"preview": "Preview", "frame": "Frame check", "again": "Render again", "rest": "Clean the whole video",
         "export": "Export"}
-EXPORT_CHECKS = {"frames": "Every frame is in the file", "order": "Frames are in order",
-                 "timing": "Frames are at their times", "size": "Picture size and orientation",
-                 "pictures": "Pictures are the ones that were meant", "sound": "Sound", "subtitles": "Subtitles",
-                 "chapters": "Chapters"}
 NOT_RECORDED = "not recorded"
 
 
@@ -68,7 +67,8 @@ def _several(n: int, one: str, many: str = "") -> str:
 
 def make(task) -> dict:
     """The whole report of a job of the queue, as plain data."""
-    recorded = task.reply.get("diagnostics") or {}
+    # An export whose file is finished and could not be named has its record with the file that was kept.
+    recorded = task.reply.get("diagnostics") or getattr(task, "finished", {}).get("diagnostics") or {}
     usable = bool(recorded) and "error" not in recorded
     d = recorded if usable else {}
     checks = _checks(task, d)
@@ -79,6 +79,11 @@ def make(task) -> dict:
         state = NOT_PERFORMED
     else:
         state = next((s for s in WORST_FIRST if s in states), INCONCLUSIVE)
+        # Never better than the export's own record says, whatever the list of checks holds.
+        record = _integrity(task, d.get("export"))
+        said = current(record, done=True).get("state") if record else None
+        if said in WORST_FIRST and WORST_FIRST.index(said) < WORST_FIRST.index(state):
+            state = said
     report = {
         "format": FORMAT, "written_by": f"CleanFrame {__version__}", "written_at": int(time.time()),
         "state": state,
@@ -95,6 +100,8 @@ def make(task) -> dict:
             "This job was done by a version of CleanFrame that kept no report."),
         "source": d.get("source", {}), "hardware": d.get("hardware", {}),
         "reconstruction": d.get("reconstruction"), "export": d.get("export"),
+        # Lists that can be as long as the video are cut off above. Where the whole of them is, if it was kept.
+        "complete_records": d.get("complete") or {},
         "checks": checks}
     report["warnings"] = [f"{c['title']}: {c['detail']}" for c in checks if c["state"] in (WARNINGS, INCONCLUSIVE)]
     report["warnings"] += list(report["source"].get("warnings", ())) + ([task.outdated] if task.outdated else [])
@@ -135,9 +142,20 @@ def _checks(task, d: dict) -> list[dict]:
 def _reconstruction_checks(rec: dict, add) -> None:
     areas, counted = rec["areas"], rec["counted"]
     if rec["quick"]:
-        add("reconstruction", "Frame check", PASSED,
-            f"Single frames, made from little context at {_percent(counted.get('scale', 1.0))} of their size. They "
-            "are for looking only and are never exported.")
+        made = (f"Single frames, made from little context at {_percent(counted.get('scale', 1.0))} of their size. They "
+                "are for looking only and are never exported.")
+        stood = rec["stand_ins"]
+        if stood["count"]:
+            # Told for a quick look as for anything else, whether the picture was made now or is one from before.
+            some = "; ".join(f"{s['area']}: frame {s['requested'] + 1} was given frame {s['actual'] + 1}"
+                             + ("" if s.get("made") == "now" else " (in a result made earlier)")
+                             for s in stood["listed"][:6])
+            more = stood["count"] - min(6, len(stood["listed"]))
+            add("reconstruction", "Frame check", WARNINGS,
+                f"{made} {_several(stood['count'], 'frame')} around it could not be read, and a neighbouring frame "
+                f"stood in for each: {some}" + (f" and {more:,} more" if more > 0 else "") + ".")
+        else:
+            add("reconstruction", "Frame check", PASSED, made)
         return
     runs = sum(a["runs"] for a in areas)
     unrecorded = sum(a["runs_without_record"] for a in areas)
@@ -258,46 +276,26 @@ def _reconstruction_checks(rec: dict, add) -> None:
         add("stored", "Finished results on disk", NOT_APPLICABLE, "Nothing was used again.")
 
 
+def _integrity(task, export: dict | None) -> dict:
+    """The record of how the export went, from wherever this job has it. A failed export sends what its checks had
+    found so far; one whose file is finished and has no name yet has the whole record."""
+    return (export or {}).get("integrity") or (task.details if "checks" in task.details else {}) or {}
+
+
 def _export_checks(task, export: dict | None, add) -> None:
+    """Nothing is decided here. The record says what each check found, and ``integrity.findings`` is the one place
+    that puts it into words; this only passes them on."""
     done = task.state == "done"
-    # A failed export sends what its checks had found so far.
-    integrity = (export or {}).get("integrity") or (task.details if "checks" in task.details else {})
-    if not integrity:
-        for key, title in EXPORT_CHECKS.items():
-            add(key, title, INCONCLUSIVE if done else NOT_PERFORMED,
+    record = _integrity(task, export)
+    if not record:
+        for key in CHECKS:
+            add(key, TITLES[key], INCONCLUSIVE if done else NOT_PERFORMED,
                 "This export was made by a version that did not record its checks." if done else
                 "The export ended before the file was checked.")
         return
-    states = integrity.get("checks", {})
-    detail = {
-        "frames": f"{integrity.get('written', 0):,} of {integrity.get('expected', 0):,} frames.",
-        "timing": f"The largest difference from the source is {integrity['timing_ms']} ms."
-        if "timing_ms" in integrity else "",
-        "pictures": f"{integrity['pictures_compared']} pictures were compared, the first and the last among them."
-        if integrity.get("pictures_compared") else "",
-        "sound": f"Compared {integrity['sound_compared']}." if integrity.get("sound_compared") else ""}
-    for key in CHECKS:
-        state = states.get(key, NOT_PERFORMED)
-        words_ = detail.get(key, "") if state in (PASSED, FAILED) else \
-            "There is none in this video, or it was not asked for." if state == NOT_APPLICABLE else \
-            "The export ended before this was looked at." if state == NOT_PERFORMED else ""
-        if state == FAILED and task.error:
-            words_ = f"{words_} {task.hint or task.error}".strip()
-        add(key, EXPORT_CHECKS[key], state, words_)
-    missing = integrity.get("missing_count", 0)
-    if integrity.get("mode") != RECOVER:
-        add("recovery", "Leaving out unreadable frames", NOT_APPLICABLE,
-            "Not chosen for this export: every frame had to be there.")
-    elif missing:
-        add("recovery", "Leaving out unreadable frames", WARNINGS,
-            f"{_several(missing, 'frame')} of the source could not be read and "
-            f"{'is' if missing == 1 else 'are'} not in the file: {words(integrity.get('missing', []), 12)}.")
-    else:
-        add("recovery", "Leaving out unreadable frames", PASSED, "Chosen, and not needed: every frame could be read.")
-    for key, what in (("repeated", "came from the decoder twice and were written once"),
-                      ("late", "came out of order and were left out")):
-        if integrity.get(key):
-            add(key, "Frames the decoder gave oddly", WARNINGS, f"{words(integrity[key]).capitalize()} {what}.")
+    failure = (task.hint or task.error) if task.state == "failed" and not task.details.get("publication") else ""
+    for found in findings(record, done=done, failure=failure):
+        add(found["key"], found["title"], found["state"], found["detail"])
 
 
 # -- words
@@ -342,8 +340,39 @@ def _spans(stretches: list) -> str:
     return words([list(s) for s in stretches], 12) if stretches else "none"
 
 
-def text(report: dict) -> str:
-    """The whole report for reading, copying and keeping."""
+def _whole_lines(report: dict, everything: bool) -> list[str]:
+    """What became of the lists that are cut off above: where the whole of them is, or the whole of them."""
+    cut = cut_lists(report)
+    if not cut:
+        return []
+    out = ["", "LISTS THAT ARE CUT OFF ABOVE", f"  {'; '.join(cut)}."]
+    found = whole(report)
+    if not found.get("available"):
+        return [*out, f"  The whole lists are not to be had. {found.get('why_not', '')}".rstrip()]
+    if not everything:
+        return [*out, "  The whole lists were kept. A report saved as a file has them, as text or as JSON."]
+    out.append("  In full:")
+    for s in found.get("stand_ins", ()):
+        out.append(f"  Stand-in: {s['area']}, frame {s['requested'] + 1} was given frame {s['actual'] + 1} "
+                   f"({s['distance']} away; made {s.get('made', NOT_RECORDED)}): {s['reason']}")
+    for a in (found.get("areas") or {}).values():
+        if a.get("stood_in_frames"):
+            out.append(f"  {a['name']}, frames another frame stood in for: "
+                       f"{words(a['stood_in_frames'], len(a['stood_in_frames']))}")
+        if a.get("stood_in"):
+            out.append(f"  {a['name']}, each frame and the one it was given: "
+                       + ", ".join(f"{i + 1} ← {k + 1}" for i, k in a["stood_in"]))
+        for why, frames in (a.get("refused") or {}).items():
+            out.append(f"  {a['name']}, results not used because {KEPT_OUT.get(why, why)}: "
+                       f"{words(frames, len(frames))}")
+    if found.get("scene_cuts"):
+        out.append("  Scene cuts before frame: " + ", ".join(str(c + 1) for c in found["scene_cuts"]))
+    return out
+
+
+def text(report: dict, everything: bool = False) -> str:
+    """The whole report for reading, copying and keeping. ``everything``: with the lists that are too long for the
+    window in full, as a saved file has them."""
     job, src, rec, export = report["job"], report["source"], report["reconstruction"], report["export"]
     stamp = lambda t: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t)) if t else NOT_RECORDED  # noqa: E731
     out = [f"CleanFrame report: {KIND.get(job['kind'], job['kind'])}: {job['title']}",
@@ -434,15 +463,25 @@ def text(report: dict) -> str:
         out.append("  Seconds: " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in rec["seconds"].items() if v))
     if export:
         i = export.get("integrity") or {}
+        n = i.get("counts") or {}
+        gone = i.get("missing") or []
         out += ["", "THE FILE", f"  {export.get('file', '')}: {export.get('size', 0) / 1e6:,.1f} MB, codec "
                                 f"{export.get('encoder', NOT_RECORDED)}",
                 f"  Frames: {export.get('frames', 0):,} written" + (
                     f", {i['expected']:,} expected, beginning with frame {i['first'] + 1} of the video"
                     if "expected" in i else ""),
-                f"  Missing: {_spans(i.get('missing', []))}" if i else f"  Missing: {NOT_RECORDED}",
+                # Each number was counted at its own step. This is every place, not the first few.
+                "  Counted: " + (", ".join(f"{what} {n[key]:,}" for key, what in (
+                    ("asked_for", "asked for"), ("decoded", "decoded"), ("given_to_encoder", "given to the encoder"),
+                    ("in_file", "in the file")) if key in n) or NOT_RECORDED),
+                (f"  Missing: {words([list(s) for s in gone], len(gone)) if gone else 'none'}" if i
+                 else f"  Missing: {NOT_RECORDED}"),
+                f"  Damaged pieces of the video: {i.get('damaged_pieces', NOT_RECORDED)}; pictures without a time of "
+                f"the video: {i.get('strangers', 0) + i.get('untimed', 0) if i else NOT_RECORDED}",
                 f"  Sound: {export.get('sound') or 'none, or copied unchanged'}",
                 f"  Seconds: blending {export.get('blend_seconds', 0)}, encoding {export.get('encode_seconds', 0)}"]
         out += [f"  Note: {n}" for n in export.get("notes", ())]
+    out += _whole_lines(report, everything)
     if report["hardware"]:
         h = report["hardware"]
         out += ["", "THIS COMPUTER", f"  {h.get('gpu') or 'no graphics card for AI'}; {h.get('cpu', '')}; "
@@ -452,5 +491,37 @@ def text(report: dict) -> str:
     return "\n".join(out)
 
 
+def cut_lists(report: dict) -> list[str]:
+    """The lists of this report that do not show everything they count."""
+    rec, out = report.get("reconstruction") or {}, []
+    if (rec.get("stand_ins") or {}).get("count", 0) > len((rec.get("stand_ins") or {}).get("listed", ())):
+        out.append("stand-ins")
+    cuts = (rec.get("scenes") or {}).get("cuts") or {}
+    if cuts.get("count", 0) > len(cuts.get("listed", ())):
+        out.append("scene cuts")
+    for a in rec.get("areas") or ():
+        if (a.get("stood_in") or {}).get("count", 0) > len((a.get("stood_in") or {}).get("listed", ())) or \
+                a.get("stood_in_places", 0) > len(a.get("stood_in_frames", ())) or \
+                a.get("refused_places", 0) > len(a.get("frames_refused", ())) or \
+                any(r.get("places", 0) > len(r.get("frames", ())) for r in (a.get("refused") or {}).values()):
+            out.append(f"{a['name']}: frames another frame stood in for, or whose results are not used")
+        elif "stood_in_places" not in a and (len(a.get("stood_in_frames", ())) >= MOST
+                                             or len(a.get("frames_refused", ())) >= MOST):
+            out.append(f"{a['name']}: frames another frame stood in for, or whose results are not used (the version "
+                       "that made this did not say how many places there are)")
+    return out
+
+
+def whole(report: dict) -> dict:
+    """Every list that the report shows cut off, uncut: read from the file the job wrote beside the queue.
+    ``available`` False and the reason if there is none, which is so for every job done before 0.4.0-preview.4."""
+    cut = cut_lists(report)
+    if not cut:
+        return {"available": True, "nothing_was_cut_off": True}
+    return {"cut_off_in_the_report": cut, **read_whole(report.get("complete_records") or {})}
+
+
 def as_json(report: dict) -> str:
-    return json.dumps(report, indent=2, ensure_ascii=False, default=str)
+    """The report as data, with the uncut lists in it: this is the form that has everything."""
+    return json.dumps({**report, "complete_records": {**(report.get("complete_records") or {}), **whole(report)}},
+                      indent=2, ensure_ascii=False, default=str)

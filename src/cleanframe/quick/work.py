@@ -616,8 +616,9 @@ class Work(QObject):
             self.trouble = {a: [r] for a, r in task.busy.items()} if task.state == FAILED else {}
         if task.state == DONE and task.kind == "export":
             self.last_export = task.reply["path"]
-            partly = previews.incomplete(task.reply)
-            self.s.say(f"Saved “{Path(task.reply['path']).name}”{', with frames missing' if partly else ''}. "
+            partly = previews.qualified(task.reply)
+            how = partly.removeprefix("Saved")  # ", with warnings", "; not everything could be checked", …
+            self.s.say(f"Saved “{Path(task.reply['path']).name}”{', ' + how.strip() if how[:1] == ' ' else how}. "
                        f"{previews.exported(task.reply, clock)}", action="export.reveal", button="Show in folder",
                        kind="warn" if partly else "done", stay=True)
         elif task.state == DONE and mine:
@@ -796,7 +797,9 @@ class Work(QObject):
                         "kept": t.state == FAILED and bool(t.finished.get("file")),
                         "hold": t.hold, "trouble": t.trouble, "fault": t.fault, "again": again,
                         "recoverable": t.state == FAILED and bool(t.details.get("recoverable")),
-                        "partly": (partly := t.state == DONE and previews.incomplete(t.reply)),
+                        # What the export's own record says of it, in a few words: empty if every check passed.
+                        "qualified": (partly := previews.qualified(t.reply) if t.state == DONE else ""),
+                        "partly": bool(partly),
                         "warning": " ".join(t.reply.get("notes", ())) if partly else "",
                         "target": t.target, "how": self._how(t), "when": self._when(t.updated if t.state in OVER else
                                                                                     t.created),
@@ -1073,7 +1076,8 @@ class Work(QObject):
         if not name:
             return
         try:
-            Path(name).write_text(reporting.as_json(r) if kind == "json" else reporting.text(r) + "\n", "utf-8")
+            # A saved report has everything, also the lists that are too long for the window.
+            Path(name).write_text(reporting.as_json(r) if kind == "json" else reporting.text(r, True) + "\n", "utf-8")
         except OSError as exc:
             self.s.say(f"The report could not be saved: {exc.strerror or exc}.", kind="error", stay=True)
             return

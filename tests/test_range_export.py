@@ -172,7 +172,10 @@ def test_subtitles_and_chapters_are_cut_and_moved(tmp_path):
         assert not any("DURATION" in k or "NUMBER_OF" in k for s in f.streams for k in s.metadata
                        if s.metadata[k].startswith("00:00:04"))
     assert found == [(0, 1.0, "Two"), (1.0, 2.0, "Three")]
-    assert "sound and subtitles against the source" in result.checked
+    # Up to 0.4.0-preview.3 this read "sound and subtitles against the source". Only the sound is measured against
+    # the source, and only where it can be heard; of the subtitles it is checked that none reaches out of the range.
+    assert "that sound and subtitles stay within the range" in result.checked
+    assert ("the sound against the source" in result.checked) == (result.integrity["checks"]["sound"] == "passed")
 
     # Nothing about the parts that are not in it.
     _, new, _ = part(source, (0, 15), tmp_path / "c.mkv")

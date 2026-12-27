@@ -272,11 +272,18 @@ def exported(source, target, state=DONE, **more) -> Task:
 def test_a_healthy_export(healthy, tmp_path):
     report = reporting.make(exported(healthy, tmp_path / "out.mp4"))
     assert report["state"] == PASSED
-    assert states(report) == {"job": PASSED, "reconstruction": NOT_APPLICABLE, "frames": PASSED, "order": PASSED,
+    # Since 0.4.0-preview.4 (CF-12) "frames" says what was counted in the file, and three checks are of their own:
+    # whether every frame asked for is there, what reading the video brought, and whether the file got its name.
+    assert states(report) == {"job": PASSED, "reconstruction": NOT_APPLICABLE, "source": PASSED, "decoding": PASSED,
+                              "frames": PASSED, "order": PASSED,
                               "timing": PASSED, "pictures": PASSED, "size": PASSED, "sound": PASSED,
-                              "subtitles": NOT_APPLICABLE, "chapters": NOT_APPLICABLE, "recovery": NOT_APPLICABLE}
-    assert detail(report, "frames") == "100 of 100 frames." and "ms" in detail(report, "timing")
-    assert "pictures were compared" in detail(report, "pictures")
+                              "subtitles": NOT_APPLICABLE, "chapters": NOT_APPLICABLE, "publication": PASSED,
+                              "recovery": NOT_APPLICABLE}
+    assert detail(report, "source") == "All 100 frames asked for, counted as the video was read."
+    assert detail(report, "frames") == "100 frames given to the encoder, 100 counted in the file."
+    assert "ms" in detail(report, "timing")
+    assert "8 of 100 pictures were compared" in detail(report, "pictures")
+    assert "The other 92 were not looked at" in detail(report, "pictures")
     words = reporting.text(report)
     for said in ("Frames: 100 written, 100 expected, beginning with frame 1", "Missing: none",
                  "Leave out frames that cannot be read: no", "quality: very_high", "out.mp4"):
@@ -290,7 +297,13 @@ def test_an_export_that_left_frames_out(hevc, tmp_path):
     assert report["state"] == WARNINGS and states(report)["recovery"] == WARNINGS
     assert states(report)["frames"] == PASSED, "the frames that are there are all in the file"
     assert f"{len(gone)} frames of the source could not be read" in detail(report, "recovery")
-    assert f"{60 - len(gone)} of 60 frames." == detail(report, "frames")
+    # Up to 0.4.0-preview.3 this check was titled "Every frame is in the file", passed, and said "52 of 60 frames."
+    # (CF-12). What passed is that the frames given to the encoder are in the file; that frames asked for are
+    # missing is said by the check about exactly that, which does not pass.
+    n = 60 - len(gone)
+    assert detail(report, "frames") == f"{n} frames given to the encoder, {n} counted in the file."
+    assert states(report)["source"] == WARNINGS and detail(report, "source").startswith(f"{n} of 60 frames asked for.")
+    assert not [c for c in report["checks"] if c["state"] == PASSED and "of 60" in c["detail"]]
     assert "Leave out frames that cannot be read: yes" in reporting.text(report)
     assert report["export"]["integrity"]["missing"] == integrity.spans(gone)
 

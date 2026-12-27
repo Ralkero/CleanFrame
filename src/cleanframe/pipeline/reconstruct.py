@@ -675,6 +675,16 @@ class Job:
             s.stand_ins += [{"area": piece.area.name, "area_id": piece.area.id, "window": [lo, hi], "requested": k,
                              "actual": near, "distance": abs(k - near), "reason": UNREAD, "made": "now"}
                             for k, near in sorted(self._stood[id(piece), window].items())]
+        # What is shown without being made now says of itself whether another frame stood in when it was made:
+        # a finished run, or a picture of an earlier check. The check of this frame is no better than they are.
+        for piece in pieces:
+            if piece in todo:
+                continue
+            for window, head in piece.said_of(i):
+                s.stand_ins += [{"area": piece.area.name, "area_id": piece.area.id, "window": window, "requested": k,
+                                 "actual": near, "distance": abs(k - near),
+                                 "reason": head.get("stood_reason", "") or UNREAD, "made": "earlier"}
+                                for k, near in head.get("stood_in", ())]
         s.frames_rendered, s.frames_reused = len(todo), len(pieces) - len(todo)
         s.message = "" if todo else "This frame was already finished."
         self.report("Checking this frame", 1.0)

@@ -223,11 +223,13 @@ class Worker:
         return {"summary": asdict(done), "recipes": sorted(job.found.recipes()),
                 "device": self.engines.get(engine).device if engine else "",
                 "diagnostics": self._diagnose("reconstruct", job, [tuple(r) for r in message["ranges"]], done,
-                                              areas=message.get("areas"), quick=message.get("quick", False))}
+                                              areas=message.get("areas"), quick=message.get("quick", False),
+                                              records=message.get("records"))}
 
     def do_publish(self, message: dict, report) -> dict:
         """Save an export that was finished earlier and could not be given its name then. No picture is read,
         reconstructed or encoded: the file is named, or copied to another folder and named there."""
+        from .pipeline import integrity
         from .pipeline.export import publish_kept
 
         finished = message["finished"]
@@ -241,11 +243,14 @@ class Worker:
         notes.append("The video had been finished and checked before and was only saved now. Nothing was "
                      "reconstructed or encoded again.")
         result.update(path=str(placed), size=placed.stat().st_size, notes=notes)
+        if isinstance(result.get("integrity"), dict):  # The same record, with what has happened since.
+            result["integrity"] = integrity.published(result["integrity"], placed.name,
+                                                      Path(message["target"]).name, later=True)
         diagnostics = finished.get("diagnostics")
         if isinstance(diagnostics, dict) and isinstance(diagnostics.get("export"), dict):
             diagnostics = {**diagnostics, "export": {
                 **diagnostics["export"], "size": result["size"], "notes": notes, "file": placed.name,
-                "publication": {"state": "published", "later": True}}}
+                **({"integrity": result["integrity"]} if "integrity" in result else {})}}
         more = {"summary": finished["summary"]} if finished.get("summary") else {}
         return {**more, **result, "diagnostics": diagnostics, "published_later": True}
 
@@ -308,14 +313,14 @@ class Worker:
             # that saving it later has nothing to make again, and its report is the report of this work.
             kept = dict(exc.details.get("result") or {})
             exc.details = {**exc.details, **extra, "diagnostics": self._diagnose(
-                "export", job, [(start, stop)], made, export={**kept, "publication": {
-                    "state": "kept", "kept": exc.details.get("kept", ""), "reason": exc.details.get("reason", "")}})}
+                "export", job, [(start, stop)], made, export=kept, records=message.get("records"))}
             raise
         if n >= 100 and done.encoder != "copy":
             course.speeds.learn(f"export {how}", pixels, (marks[1] - marks[0]) / n)
             course.speeds.learn(f"check {info.codec}", pixels, (clock() - marks[1]) / n)
         result = asdict(done)
-        return {**extra, **result, "diagnostics": self._diagnose("export", job, [(start, stop)], made, export=result)}
+        return {**extra, **result, "diagnostics": self._diagnose("export", job, [(start, stop)], made, export=result,
+                                                                 records=message.get("records"))}
 
     def do_clear(self, message: dict, report) -> dict:
         """Delete results the user chose. With ``dry`` only say how much would be freed.

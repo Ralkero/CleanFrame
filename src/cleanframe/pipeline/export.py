@@ -33,7 +33,7 @@ from ..media.writer import KEEP, VideoWriter, default_encoder, encoder, supports
 from ..project import ExportSettings
 from . import integrity
 from .composite import Compositor
-from .integrity import FAILED, NOT_APPLICABLE, PASSED, RECOVER, STRICT, Frames, IntegrityError
+from .integrity import FAILED, INCONCLUSIVE, NOT_APPLICABLE, PASSED, RECOVER, STRICT, Frames, IntegrityError
 
 log = logging.getLogger(__name__)
 Report = Callable[[str, float], None]
@@ -184,6 +184,7 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
             # The video is whole and checked; only its name could not be given. Deleting it now would throw away the
             # work for nothing, so it stays where it is, and the message says where.
             raise _unpublished(exc, partial, target, asdict(result("", partial))) from exc
+        verdict = integrity.published(verdict, placed.name, target.name)
         if placed != target:
             wrote.notes.append(f"There already was a file named “{target.name}”, so this one is called "
                                f"“{placed.name}”.")
@@ -470,6 +471,8 @@ def _unpublished(exc: OSError, kept: Path, target: Path, result: dict) -> Publis
     if left:
         hint += f" An empty file named “{Path(left).name}” was left behind and can be deleted."
     error = PublishError(f"The video is finished, but it could not be saved as “{target.name}”: {why}.", hint)
+    if result.get("integrity"):  # The checks of the file stand as they are; that it has no name is one more.
+        result = {**result, "integrity": integrity.unpublished(result["integrity"], kept.name if there else "", why)}
     error.details = {"kept": str(kept) if there else "", "target": str(target), "publication": True,
                      "reason": why, "left": left, "result": result,
                      "expect": sample(kept) if there else {}}
@@ -587,7 +590,10 @@ def _encode(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, p
                 for frame in frames:
                     i = index.lookup(frame.pts) if frame.pts is not None else None
                     if i is None:
-                        wrote.map.strangers += 1
+                        if frame.pts is None:
+                            wrote.map.untimed += 1
+                        else:
+                            wrote.map.strangers += 1
                         continue
                     if not pictures.wanted(i):
                         continue
@@ -745,7 +751,7 @@ def _validate(partial: Path, info: MediaInfo, index: FrameIndex, wrote: _Written
     if len(new) != len(source):
         raise fail("frames", f"{len(source)} frames were written and the file has {len(new)}.")
     if frames.mode == STRICT and not frames.complete():
-        raise fail("frames", f"It should have {frames.expected} frames and has {len(source)}: "
+        raise fail("source", f"It should have {frames.expected} frames and has {len(source)}: "
                              f"{integrity.words(frames.missing())} of the source are missing.")
     checks["frames"] = PASSED
     checked = [f"{len(source):,} frames"]
@@ -781,8 +787,18 @@ def _validate(partial: Path, info: MediaInfo, index: FrameIndex, wrote: _Written
     except MediaError as exc:
         raise fail("subtitles" if "subtitles" in exc.hint else "sound", exc.hint) from exc
     kinds = {kind for kind, *_ in wrote.tracks}
-    # For a whole video, sound and subtitles are copied piece by piece, and the pieces were counted. For a part, they
-    # are also compared with the source below.
+    # For a whole video, sound and subtitles are copied piece by piece, and the pieces were counted: that is all that
+    # "passed" says of them, and ``evidence`` says so. For a part, the sound is also measured against the source
+    # below, where it can be heard.
+    pieces = {kind: ", ".join(f"{n:,}" for k, _, n, _ in wrote.tracks if k == kind) for kind in kinds}
+    evidence = {"frames": {"kind": "counted"}, "order": {"kind": "every frame"}, "timing": {"kind": "every frame"},
+                "pictures": {"kind": "copied"} if kept else {"kind": "sampled", "compared": looked,
+                                                              "of": len(source)},
+                "size": {"kind": "read from the file"}, "chapters": wrote.chapters}
+    if "audio" in kinds:
+        evidence["sound"] = {"kind": "counted", "pieces": pieces["audio"]}
+    if "subtitle" in kinds:
+        evidence["subtitles"] = {"kind": "counted", "pieces": pieces["subtitle"], "range": bool(cut)}
     checks["sound"] = PASSED if "audio" in kinds else NOT_APPLICABLE
     checks["subtitles"] = PASSED if "subtitle" in kinds else NOT_APPLICABLE
     if wrote.tracks:
@@ -793,15 +809,30 @@ def _validate(partial: Path, info: MediaInfo, index: FrameIndex, wrote: _Written
     report("Checking the result", 0.6)
     if cut:
         try:
-            _check_times(partial, made, new, info, index, wrote, cut, head)
+            heard = _check_times(partial, made, new, info, index, wrote, cut, head)
         except MediaError as exc:
             raise fail("subtitles" if "subtitle" in exc.hint else "sound", exc.hint) from exc
-        checked.append("sound and subtitles against the source")
+        if heard:
+            # A track that is silent wherever it was listened to fits anywhere, so nothing was measured. That is
+            # not a pass: it is not known.
+            measured = [h for h in heard if h["places"]]
+            evidence["sound"] = {"kind": "measured" if measured else "silent", "pieces": pieces["audio"],
+                                 "places": sum(h["places"] for h in heard),
+                                 "worst_ms": max((h["worst_ms"] for h in measured), default=0.0),
+                                 "unmeasured": len(heard) - len(measured)}
+            if len(measured) < len(heard):
+                checks["sound"] = INCONCLUSIVE
+        if heard and checks["sound"] == PASSED:
+            checked.append("the sound against the source")
+        checked.append("that sound and subtitles stay within the range")
     log.info("Validated export: %d of %d frames, other tracks %s", len(source), frames.expected, wrote.tracks)
-    return checked, frames.report(checks, timing_ms=round(float(drift.max()) * 1000, 3),
-                                  shift_ms=round(head * 1000, 3), pictures_compared=looked,
-                                  sound_compared="with the source" if cut and "audio" in kinds else
-                                  "by counting its pieces" if "audio" in kinds else "")
+    verdict = frames.report(checks, timing_ms=round(float(drift.max()) * 1000, 3), shift_ms=round(head * 1000, 3),
+                            pictures_compared=looked, evidence=evidence,
+                            sound_compared={"measured": "with the source", "silent": "not possible: it is silent"}.get(
+                                evidence.get("sound", {}).get("kind"), "by counting its pieces")
+                            if "audio" in kinds else "")
+    verdict["counts"]["in_file"] = len(new)
+    return checked, verdict
 
 
 def _check_pictures(made: MediaInfo, new: FrameIndex, wrote: _Written) -> int:
@@ -836,9 +867,12 @@ def _check_tracks(partial: Path, wrote: _Written) -> None:
 
 
 def _check_times(partial: Path, made: MediaInfo, new: FrameIndex, info: MediaInfo, index: FrameIndex, wrote: _Written,
-                 cut: Cut, head: float = 0.0) -> None:
+                 cut: Cut, head: float = 0.0) -> list[dict]:
     """For a range: the sound fits the source to a few milliseconds, and nothing reaches out of it. ``head``: how
-    many seconds of pictures are missing at the beginning, which only happens when frames may be left out."""
+    many seconds of pictures are missing at the beginning, which only happens when frames may be left out. Returns for
+    each sound track at how many places it could be measured (``places``, none if it is silent there) and the
+    largest distance found (``worst_ms``)."""
+    heard = []
     written = wrote.map.written
     tail = index.time(cut.stop) - index.time(written[-1] + 1)  # And at the end.
     pictures = cut.seconds - head - tail
@@ -851,6 +885,7 @@ def _check_times(partial: Path, made: MediaInfo, new: FrameIndex, info: MediaInf
         off = cutting.apart((info, index, source), (made, new, track.index), start, min(length, pictures))
         if off and max(map(abs, off)) > 0.012:
             raise MediaError(PROBLEM, f"The sound is {max(off, key=abs) * 1000:+.0f} ms away from the pictures.")
+        heard.append({"places": len(off), "worst_ms": round(max(map(abs, off), default=0.0) * 1000, 1)})
         if not off and not cutting.silent(info, index, source, start, pictures) and \
                 cutting.silent(made, new, track.index, 0.0, length):
             raise MediaError(PROBLEM, "A sound track is silent that should not be.")
@@ -869,3 +904,4 @@ def _check_times(partial: Path, made: MediaInfo, new: FrameIndex, info: MediaInf
             if begin > length + 0.002 or (words and (begin < -0.002 or end > length + 0.01)) or end > length + 0.15:
                 what = "A subtitle" if words else "Sound"
                 raise MediaError(PROBLEM, f"{what} from {begin:.3f} to {end:.3f} s lies outside the range.")
+    return heard
