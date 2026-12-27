@@ -75,7 +75,7 @@ order of areas would matter, and changing the first would invalidate all later o
 ```
 results/
   <video fingerprint>/
-    scenes.npy                       how much each frame differs from the one before
+    scenes-2.npy                     how much each frame differs from the one before
     <recipe>/
       recipe.json                    run length, overlap, working scale, crop, settings
       <start>-<stop>-<first>-<last>-<others>-<bytes>.run

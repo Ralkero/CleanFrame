@@ -1,7 +1,12 @@
-"""Finding hard cuts, so reconstruction never borrows pixels from a different shot."""
+"""Finding hard cuts, so reconstruction never borrows pixels from a different shot.
+
+How different two pictures are is a number from 0 to 255. On disk, ``-1`` stands for a frame that was not looked at yet,
+so a real number must never be negative: see ``difference`` and ``Scenes.record``.
+"""
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Iterator
 from pathlib import Path
@@ -11,7 +16,13 @@ import numpy as np
 
 from .store import replace_file
 
+log = logging.getLogger(__name__)
 THUMB = (64, 36)
+FILE = "scenes-2.npy"
+"""Until 0.4.0-preview.2 the file was ``scenes.npy``. Its numbers were too low wherever strong colours changed, because
+the sum did not fit into 16 bits, and nothing in the file says for which frames. So it is not read any more. It is
+left where it is: older versions still use it."""
+UNKNOWN = -1.0
 
 
 def thumbnail(rgb: np.ndarray) -> np.ndarray:
@@ -20,9 +31,16 @@ def thumbnail(rgb: np.ndarray) -> np.ndarray:
 
 def difference(a: np.ndarray, b: np.ndarray) -> float:
     """Mean change between two thumbnails, 0 to 255. Hue is weighted by saturation because grey has no hue."""
+    # In 32 bits: the largest product below is 90 * 2 * 255 = 45,900, which 16 bits cannot hold.
+    a, b = a.astype(np.int32), b.astype(np.int32)
     hue = np.abs(a[..., 0] - b[..., 0])
     hue = np.minimum(hue, 180 - hue) * 2 * np.minimum(a[..., 1], b[..., 1]) / 255
     return float((hue.mean() + np.abs(a[..., 1] - b[..., 1]).mean() + np.abs(a[..., 2] - b[..., 2]).mean()) / 3)
+
+
+def valid(scores: np.ndarray) -> bool:
+    """Every number is one that ``difference`` can give."""
+    return bool(np.isfinite(scores).all() and (scores >= 0).all() and (scores <= 255).all())
 
 
 def walk(reader, start: int, stop: int) -> Iterator[tuple[int, float]]:
@@ -62,7 +80,7 @@ class Scenes:
     """Where one video's shots begin. Examined piece by piece as previews need it, and remembered on disk."""
 
     def __init__(self, folder: Path, total: int) -> None:
-        self.path, self.total = folder / "scenes.npy", total
+        self.path, self.total = folder / FILE, total
         self.scores = self._load()
 
     def _load(self) -> np.ndarray:
@@ -70,10 +88,12 @@ class Scenes:
         try:
             scores = np.load(self.path, allow_pickle=False)
             if scores.shape == (self.total,) and scores.dtype == np.float32:
-                return scores
+                if valid(scores[scores != UNKNOWN]):
+                    return scores
+                log.warning("%s holds numbers that no comparison can give, so the video is examined again", self.path)
         except (OSError, ValueError, EOFError):
             pass
-        scores = np.full(self.total, -1, np.float32)
+        scores = np.full(self.total, UNKNOWN, np.float32)
         scores[0] = 0
         return scores
 
@@ -84,6 +104,9 @@ class Scenes:
         return [(start + int(a), start + int(b)) for a, b in gaps.reshape(-1, 2)]
 
     def record(self, start: int, scores: np.ndarray) -> None:
+        if not valid(np.asarray(scores)):
+            # Not cut off at zero: a number like that means the arithmetic is wrong, and it would hide a scene cut.
+            raise ValueError("A difference between two pictures is negative, not a number, or above 255")
         other = self._load()  # Another window may have examined a different part meanwhile.
         self.scores = np.where(self.scores < 0, other, self.scores)
         self.scores[start : start + len(scores)] = scores

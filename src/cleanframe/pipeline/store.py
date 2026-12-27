@@ -2,7 +2,7 @@
 
     results/
       <video fingerprint>/
-        source.json, scenes.npy
+        source.json, scenes-2.npy
         <recipe>/                   one crop of one area with one set of settings, see ``resolve.recipe``
           recipe.json               what the recipe is, and the window length and scale chosen for it
           <start>-<stop>-<first>-<last>-<neighbours>-<size>.run

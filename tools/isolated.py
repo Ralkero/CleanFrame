@@ -22,8 +22,11 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-if (ROOT / "src/cleanframe").is_dir():
-    sys.path.insert(0, str(ROOT / "src"))
+# CLEANFRAME_SOURCE names the ``src`` folder of another version, to run today's tests and tools against it:
+# that is how a test is shown to fail with the code from before a correction.
+SOURCE = Path(os.environ.get("CLEANFRAME_SOURCE") or ROOT / "src")
+if (SOURCE / "cleanframe").is_dir():
+    sys.path.insert(0, str(SOURCE))
 SHARED = ROOT / "build" / "dev-cache"  # Kept between runs, because making it again takes minutes: compiled GPU kernels.
 MOVED = {"CLEANFRAME_RESULTS": "results", "CLEANFRAME_TEMP": "temp", "CLEANFRAME_CACHE": "cache"}
 
