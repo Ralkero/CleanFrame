@@ -8,6 +8,14 @@ The list is kept on disk, see keep.py. What a window finds there when it starts 
 was running when the last one ended is *interrupted*, never done. Going on with it uses all pictures that were finished.
 Only a video file that was being written has to be written again from its start.
 
+**When a job is safe on disk.** A job that is not done can go on after a restart only if two things are in the folder
+of the queue: the list that names it, and the copy of the project it was queued with. ``Queue.persistence`` is the one
+place that says whether that is so, and it says "saved" only if the list was written *and* every such job's copy is
+there, in the size the list gives. Each copy is compared with its checksum when it is written, when a job starts, when
+the window is about to close and when the next window reads the list; in between only its size is looked at, so that
+saving stays quick. A job whose copy could only be made in a temporary folder is *loose*: it runs, it is named as not
+saved, and every saving tries again to put its copy where it belongs, the very bytes that were queued.
+
 Before a task starts, its video and its target are looked at. If something is wrong, the task is put aside with an
 explanation and the next one starts.
 """
@@ -16,7 +24,6 @@ from __future__ import annotations
 
 import logging
 import re
-import shutil
 import time
 import uuid
 from collections import deque
@@ -26,11 +33,12 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from ..errors import CleanFrameError
 from ..masks import MaskDocument
 from ..project import Project
 from . import targets
 from .engine import Engine
-from .keep import Keep
+from .keep import Keep, digest, name_of, wrong
 
 log = logging.getLogger(__name__)
 WAITING, RUNNING, PAUSED, STOPPING = "waiting", "running", "paused", "stopping"
@@ -41,6 +49,12 @@ RETRY = 20_000  # Milliseconds between attempts to write a list that could not b
 #: Why a waiting task does not start by itself: it came from the last time, the user paused it, or something is wrong.
 RESTORED, HELD, TROUBLE = "restored", "paused", "trouble"
 HISTORY = 60  # How many finished tasks are remembered.
+# Why a job's copy of the project is not with the list, for people. Other reasons are what the system said.
+GONE = "Its copy of the project is no longer in the folder of the queue"
+CHANGED = "Its copy of the project in the folder of the queue is not the one it was queued with"
+NEVER = "Its copy of the project could not be kept with the queue"
+UNKEPT = "The copy of the project could not be kept with the queue before CleanFrame closed"
+
 KINDS = {"preview": "Preview", "frame": "Frame check", "again": "Render again", "rest": "Clean the whole video",
          "export": "Export"}
 
@@ -106,6 +120,10 @@ class Task:
     project_id: str
     video: str
     file: Path | None = None  # The copy of the project.
+    # What that copy is: the name it has in the folder of the queue, its size and its checksum. See keep.py.
+    snapshot: dict = field(default_factory=dict)
+    loose: str = ""  # Why the copy is not in the folder of the queue, if it is not. The job is not safe on disk then.
+    lost: bool = False  # The copy is gone for good and the job has said so. Nothing more can be lost, or tried again.
     looks: dict[str, str] = field(default_factory=dict)  # What each area was like when it was queued.
     areas: list[str] | None = None  # Ids, or None for all.
     names: list[str] = field(default_factory=list)
@@ -177,15 +195,17 @@ def from_data(data: dict, folder: Path) -> Task:
     task = Task(**{k: v for k, v in data.items() if k in known})
     task.ranges = [(int(a), int(b)) for a, b in task.ranges]
     if task.state not in (WAITING, RUNNING, PAUSED, STOPPING, *OVER) or task.kind not in KINDS or \
-            not re.fullmatch(r"[0-9a-f]{4,32}", task.id) or not isinstance(task.source, dict):
+            not re.fullmatch(r"[0-9a-f]{4,32}", task.id) or not isinstance(task.source, dict) or \
+            not isinstance(task.snapshot, dict) or not isinstance(task.loose, str):
         raise ValueError(f"{task.kind} {task.state}")
-    task.file = folder / f"{task.id}.cleanframe"
+    task.file = folder / name_of(task.id, task.snapshot)
     if task.state in (RUNNING, PAUSED, STOPPING):  # Its window ended without a word.
         task.state = INTERRUPTED
         task.error = "CleanFrame ended while this was running."
-    if task.state != DONE and not task.file.is_file():
-        task.state, task.hold = FAILED, ""
-        task.error, task.hint = "Its copy of the project is gone, so it cannot go on.", "Take it off the list."
+    if task.state != DONE and not task.lost and (why := _unusable(task)):
+        task.state, task.hold, task.lost = FAILED, "", True
+        task.error, task.hint = why, "Take it off the list."
+    task.loose = ""  # Whatever is used from here on is in the folder of the queue.
     if task.state == WAITING and not task.hold:
         task.hold = RESTORED
     if task.state == INTERRUPTED:
@@ -195,6 +215,29 @@ def from_data(data: dict, folder: Path) -> Task:
             Path(task.partial).unlink(missing_ok=True)
         task.partial = ""
     return task
+
+
+def _unusable(task: Task) -> str:
+    """Why a job from an earlier window cannot go on, or nothing. Its copy of the project has to be the one it was
+    queued with: there, whole, and with the checksum the list wrote down."""
+    if task.snapshot.get("sum") and not task.snapshot.get("name"):  # The copy never reached this folder.
+        return f"{UNKEPT} ({(task.loose or NEVER).rstrip('.')}), so it cannot go on."
+    if task.snapshot.get("sum"):
+        why = wrong(task.file, task.snapshot)
+        return "" if not why else "Its copy of the project is gone, so it cannot go on." if why == "gone" else \
+            f"{CHANGED}, so it cannot go on."
+    # A list of a version before 0.4.0-preview.4, which wrote nothing down about the copy. It has to be a project,
+    # and the project of this job; what it is then is written down from now on.
+    if not task.file.is_file():
+        return "Its copy of the project is gone, so it cannot go on."
+    try:
+        data = task.file.read_bytes()
+        if Project.load(task.file).id != task.project_id:
+            return f"{CHANGED}, so it cannot go on."
+    except (OSError, CleanFrameError):
+        return "Its copy of the project cannot be read, so it cannot go on."
+    task.snapshot = {"name": task.file.name, "sum": digest(data), "size": len(data)}
+    return ""
 
 
 def looks_of(document: MaskDocument, areas: list[str] | None = None) -> dict[str, str]:
@@ -221,7 +264,11 @@ class Queue(QObject):
         self.notes: list[str] = []  # What to tell about the list from the last time.
         self._soon = QTimer(self, singleShot=True, interval=250, timeout=self.save)
         self.changed.connect(self._soon.start)
-        self._again = QTimer(self, interval=RETRY, timeout=self.save)  # While the list could not be written.
+        # While the list, or a job's copy of the project, could not be written.
+        self._again = QTimer(self, interval=RETRY, timeout=self.save)
+        # What ``kept`` told last: is the list written, and whose copies are not with it. It is told when the list
+        # is saved, which follows every change at once, so that one trouble with the folder is told as one.
+        self._said = (True, ())
         self.accepted = False  # The user said to go on without the list on disk.
         self.trouble = ""  # Why there is no place for the list at all, if so.
         if keep:
@@ -238,7 +285,8 @@ class Queue(QObject):
         for data in kept:
             data.pop("crashed", None)
             try:
-                self.tasks.append(from_data(data, self.keep.folder))
+                self.tasks.append(task := from_data(data, self.keep.folder))
+                self.keep.adopt(task.file.name)
             except (TypeError, ValueError, KeyError, OSError):
                 log.warning("A job could not be restored: %s", data.get("title"), exc_info=True)
                 self.notes.append("A job from the last time could not be read and was left out.")
@@ -254,17 +302,69 @@ class Queue(QObject):
         if not self.keep:
             return False
         before = self.keep.failed
+        self._settle()
         ok = self.keep.save([to_data(t) for t in self.tasks])
+        self._look()
         if not ok and not before:
             self.unsaved.emit(self.keep.failed)
-        if ok:
+        self._tell()
+        return ok
+
+    def _tell(self) -> None:
+        """Say so when what is safe on disk has changed, and try again by itself while something is not."""
+        if not self.keep:
+            return
+        now = self._safe()
+        safe = now == (True, ())
+        if safe:
             self._again.stop()
         elif not self._again.isActive():
             self._again.start()  # It may be a disk that is full for a moment, or a drive that comes back.
-        if bool(before) != bool(self.keep.failed):
-            self.accepted = self.accepted and not ok
+        if now != self._said:
+            self._said = now
+            self.accepted = self.accepted and not safe
             self.kept.emit()
-        return ok
+
+    # -- the jobs' copies of the project
+    def loose(self) -> list[Task]:
+        """Jobs that could not go on after a restart, because their copy of the project is not with the list."""
+        return [t for t in self.tasks if t.state != DONE and t.loose and not t.lost]
+
+    def _safe(self) -> tuple[bool, tuple]:
+        return not self.keep.failed, tuple(t.id for t in self.loose())
+
+    def _bytes(self, task: Task) -> bytes | None:
+        """The job's copy of the project as it was queued, or None if what is there is not that any more."""
+        try:
+            data = task.file.read_bytes()
+        except (OSError, AttributeError):
+            return None
+        return data if digest(data) == task.snapshot.get("sum") else None
+
+    def _settle(self) -> None:
+        """Try again to put loose copies into the folder of the queue: the same bytes, never the project as it is
+        now. What works is no longer loose, and the next list names it."""
+        for task in self.loose():
+            if (data := self._bytes(task)) is None:
+                continue  # Nothing is left that could be kept. It stays named as not saved.
+            try:
+                copy = self.keep.store(task.id, data)
+            except OSError as exc:
+                task.loose = exc.strerror or str(exc)
+                continue
+            old, task.file, task.snapshot, task.loose = task.file, self.keep.folder / copy["name"], copy, ""
+            if old.parent != self.keep.folder:
+                old.unlink(missing_ok=True)
+            log.info("The copy of the project of job %s is with the queue now", task.id)
+
+    def _look(self, full: bool = False) -> None:
+        """Are the copies still there that the list names? ``full`` compares their checksums as well."""
+        for task in self.tasks:
+            if task.state == DONE or task.loose or task.lost:
+                continue
+            if why := wrong(task.file, task.snapshot, full):
+                log.error("The copy of the project of job %s is %s: %s", task.id, why, task.file)
+                task.loose = GONE if why == "gone" else CHANGED
 
     def persistence(self) -> dict:
         """Whether the list is on disk. ``state``: ``saved``; ``unsaved``, when it was written before and the latest
@@ -272,11 +372,25 @@ class Queue(QObject):
         is not meant to be kept. ``at_risk``: there are jobs that closing now would lose."""
         if not self.keep:
             return {"state": "none", "why": self.trouble, "at_risk": False, "accepted": False, "folder": ""}
-        state = "saved" if not self.keep.failed else "unsaved" if self.keep.ever else "never"
-        why = f"{self.keep.failed.rstrip('.')} ({self.keep.folder})" if self.keep.failed else ""
-        return {"state": state, "why": why, "folder": str(self.keep.folder),
-                "at_risk": state != "saved" and any(t.state != DONE for t in self.tasks),
+        about, folder = self.unkept(), self.keep.folder
+        # One word for everything: the list was written and every job's copy of the project is with it, or not.
+        state = about["list"] if about["list"] != "saved" else "copies" if about["copies"] else "saved"
+        why = f"{self.keep.failed.rstrip('.')} ({folder})" if self.keep.failed else \
+            f"{about['copies'][0]['why'].rstrip('.')} ({folder})" if about["copies"] else ""
+        return {"state": state, "why": why, "folder": str(folder), "at_risk": bool(about["jobs"]),
                 "accepted": self.accepted and state != "saved"}
+
+    def unkept(self) -> dict:
+        """What exactly is not on disk, apart, because they are two different troubles. ``list``: the list of jobs,
+        ``saved``, ``unsaved`` or ``never`` as in ``persistence``. ``copies``: the jobs whose copy of the project is
+        not with the list, and why. ``jobs``: the ids of all jobs that closing now would lose."""
+        if not self.keep:
+            return {"list": "none", "copies": [], "jobs": []}
+        listed = "saved" if not self.keep.failed else "unsaved" if self.keep.ever else "never"
+        loose = self.loose()
+        lost = [t for t in self.tasks if t.state != DONE and not t.lost] if listed != "saved" else loose
+        return {"list": listed, "copies": [{"id": t.id, "title": t.title, "why": t.loose} for t in loose],
+                "jobs": [t.id for t in lost]}
 
     def accept_unsaved(self) -> None:
         """The user knows, and wants to go on working. Nothing more is asked until it can be written again."""
@@ -285,23 +399,31 @@ class Queue(QObject):
 
     def keep_in(self, folder: Path) -> str:
         """Keep the list in another folder from now on. Returns why not, or nothing if it worked."""
-        new, copied = Keep(folder), []
+        if self.keep and folder == self.keep.folder:
+            return "" if self.save() else f"{self.keep.failed.rstrip('.')} ({folder})"
+        new, moved = Keep(folder), {}
         try:
-            folder.mkdir(parents=True, exist_ok=True)
             for task in self.tasks:
-                if task.file and task.file.is_file() and task.file != new.snapshot(task.id):
-                    shutil.copy2(task.file, new.snapshot(task.id))
-                    copied.append(task)
+                # The bytes that were queued, compared with their checksum, from wherever they are now. That is how
+                # a copy that only exists in a temporary folder comes to be kept as well.
+                if task.state != DONE and (data := self._bytes(task)) is not None:
+                    moved[task.id] = new.store(task.id, data)
         except OSError as exc:
             new.failed = exc.strerror or str(exc)
-        if new.failed or not new.save([to_data(t) for t in self.tasks]):
-            for task in copied:
-                new.snapshot(task.id).unlink(missing_ok=True)
+        listed = [{**to_data(t), "snapshot": moved[t.id], "loose": ""} if t.id in moved else to_data(t)
+                  for t in self.tasks]
+        if new.failed or not new.save(listed):
+            why = f"{new.failed.rstrip('.')} ({folder})"
+            new._prune(None)  # Only what was just put there. The old place is as it was, and stays in use.
             new.release()
-            return f"{new.failed.rstrip('.')} ({folder})"
+            return why
         old, self.keep = self.keep, new
-        for task in copied:
-            task.file = new.snapshot(task.id)
+        for task in self.tasks:
+            if task.id in moved:
+                before, task.snapshot, task.loose = task.file, moved[task.id], ""
+                task.file = new.folder / task.snapshot["name"]
+                if old is None or before.parent != old.folder:
+                    before.unlink(missing_ok=True)  # A temporary copy. Those in the old place go with its list.
         if old:  # Its list is in the new place now. Where the old place can still be written, nothing stays there.
             old.save([], closed=True)
             old.release()
@@ -332,9 +454,12 @@ class Queue(QObject):
         if not self.keep:
             return not any(t.state != DONE for t in self.tasks)
         self._soon.stop()
+        self._settle()
+        self._look(full=True)  # Now is the moment to be sure: every copy against its checksum.
         ok = self.keep.save(self._closed(), closed=True)
+        self._look()
         self.kept.emit()
-        return ok
+        return ok and not self.loose()
 
     def close(self) -> bool:
         """The window closes. What runs is interrupted, and everything else stays as it is. Returns whether the
@@ -344,10 +469,18 @@ class Queue(QObject):
         if not self.keep:
             return False
         self._soon.stop()
+        # Once more, although ``save_for_closing`` has just done it: the folder may have gone since, and what this
+        # returns and logs has to be about the list that the next window will find.
+        self._settle()
+        self._look(full=True)
         ok = self.keep.save(self._closed(), closed=True)
+        self._look()
         if not ok:
             log.error("The queue was not saved when the window closed: %s. Jobs in it: %d", self.keep.failed,
                       sum(t.state != DONE for t in self.tasks))
+        for task in self.loose():
+            log.error("Job %s (%s) cannot go on the next time: %s", task.id, task.title, task.loose)
+        ok = ok and not self.loose()
         for task in self.tasks:
             if task.state in (RUNNING, PAUSED, STOPPING):
                 task.took, was, task.began = task.worked(), task.state, 0.0
@@ -437,19 +570,27 @@ class Queue(QObject):
         task.outdated = ""
 
     def _copy(self, task: Task, project: Project) -> None:
-        task.file = self.keep.snapshot(task.id) if self.keep else self.folder / f"task {task.id}.cleanframe"
-        try:
-            task.file.parent.mkdir(parents=True, exist_ok=True)
-            project._write(task.file)
-        except OSError:
-            if not self.keep:
-                raise
-            # The folder of the queue cannot be written to. The job can still run from a copy that lasts as long as
-            # the window; saving the list will say that it is not on disk.
-            log.warning("A job's copy of the project could not be kept with the queue", exc_info=True)
-            task.file = self.folder / f"task {task.id}.cleanframe"
-            task.file.parent.mkdir(parents=True, exist_ok=True)
-            project._write(task.file)
+        """Give the job a copy of the project as it is at this moment. It is written once, and what the list says
+        about it (name, size, checksum) is about exactly these bytes."""
+        before = task.file if task.file and (not self.keep or task.file.parent != self.keep.folder) else None
+        made = self.folder / f"task {task.id} {uuid.uuid4().hex[:6]}.cleanframe"
+        made.parent.mkdir(parents=True, exist_ok=True)
+        project._write(made)
+        data = made.read_bytes()
+        task.file, task.snapshot, task.loose = made, {"name": "", "sum": digest(data), "size": len(data)}, ""
+        if self.keep:
+            try:
+                copy = self.keep.store(task.id, data)
+            except OSError as exc:
+                # The folder of the queue cannot be written to. The job can still run from the copy that lasts as
+                # long as the window. It is loose: ``persistence`` says so, and ``save`` tries again.
+                log.warning("A job's copy of the project could not be kept with the queue", exc_info=True)
+                task.loose = exc.strerror or str(exc) or NEVER
+            else:
+                task.file, task.snapshot = self.keep.folder / copy["name"], copy
+                made.unlink(missing_ok=True)
+        if before and before != task.file:
+            before.unlink(missing_ok=True)  # An earlier temporary copy of this job.
         task.updated = time.time()
 
     def renew(self, task: Task, project: Project) -> Task | None:
@@ -470,9 +611,11 @@ class Queue(QObject):
             if task.source.get("fingerprint") != source["fingerprint"] or task.source == source or \
                     task.state in (RUNNING, PAUSED, STOPPING, DONE):
                 continue
+            if self._bytes(task) is None:
+                continue  # Its copy is not usable; starting it says so.
             project = Project.load(task.file)
             project.source = dict(source)
-            project._write(task.file)
+            self._copy(task, project)  # A new copy with a new name: one that the list names is never changed.
             task.source, n = dict(source), n + 1
             if task.fault in ("missing", "changed"):
                 task.hold = task.trouble = task.fault = ""
@@ -548,15 +691,16 @@ class Queue(QObject):
             self._forget(task)
         self.changed.emit()
 
-    @staticmethod
-    def _forget(task: Task) -> None:
-        if task.file:
+    def _forget(self, task: Task) -> None:
+        """The job needs its copy of the project no longer. One in the folder of the queue stays until neither the
+        list nor its backup names it (``Keep._prune``): the backup could not be used without it."""
+        if task.file and (not self.keep or task.file.parent != self.keep.folder):
             task.file.unlink(missing_ok=True)
 
     def retry(self, task_id: str) -> None:
         """Do a failed or stopped task again, from the same copy. What it finished before is reused."""
         task = self.find(task_id)
-        if not task or task.state not in AGAIN or not (task.file and task.file.exists()):
+        if not task or task.state not in AGAIN or task.lost or not (task.file and task.file.exists()):
             return
         self.tasks.remove(task)
         last = max((n for n, t in enumerate(self.tasks) if t.state not in OVER), default=-1)
@@ -591,6 +735,9 @@ class Queue(QObject):
         if self.held or self.running() or not self.engine or not self.engine.hardware or self.engine.busy():
             return None
         for task in self.ready():
+            if task.file and self._bytes(task) is None:
+                self._spoiled(task)
+                continue
             fault, trouble = self.obstacle(task)
             if not fault:
                 return self._start(task)
@@ -601,6 +748,15 @@ class Queue(QObject):
             self._working = False
             self.emptied.emit(list(self.round))
         return None
+
+    def _spoiled(self, task: Task) -> None:
+        """The job's copy of the project is not what was queued. Running it would do something nobody asked for."""
+        why = wrong(task.file, task.snapshot)
+        task.loose, task.lost = "", True
+        task.error = f"{GONE if why == 'gone' else CHANGED}, so it was not started."
+        task.hint = "Queue it again from the project. This one can only be taken off the list."
+        log.error("Job %s was not started: %s (%s)", task.id, task.error, task.file)
+        self._end(task, FAILED)
 
     @staticmethod
     def obstacle(task: Task) -> tuple[str, str]:

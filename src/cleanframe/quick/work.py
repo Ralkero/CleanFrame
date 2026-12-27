@@ -123,8 +123,8 @@ class Work(QObject):
 
     def _persist(self) -> dict:
         """Whether the queue is on disk, in words. ``text`` is empty when there is nothing to tell."""
-        p = self.queue.persistence()
-        jobs = sum(t.state != DONE for t in self.queue.tasks)
+        p = {**self.queue.persistence(), **self.queue.unkept()}
+        jobs = len(p["jobs"])  # Those that closing now would lose.
         many = f"{jobs} job{'s' * (jobs != 1)}"
         text = short = ""
         if p["at_risk"]:
@@ -132,12 +132,26 @@ class Work(QObject):
             if p["state"] == "never":
                 text = (f"The queue cannot be saved at all, so {many} would be lost if CleanFrame closed. Work goes "
                         f"on as usual. {p['why']}.")
+            elif p["state"] == "copies":
+                text = (f"The list of jobs is saved, but {self.unkept(p)} That is needed to go on after a restart, "
+                        f"so {many} would be lost if CleanFrame closed. Work goes on as usual, and saving is tried "
+                        f"again every few seconds. {p['why']}.")
             else:
                 text = (f"The latest changes to the queue are not saved, so they would be lost if CleanFrame closed "
                         f"({many}). What was saved before is still there. {p['why']}.")
             if p["accepted"]:
                 text = f"The queue is not saved, as you chose ({many}). {p['why']}."
         return {**p, "text": text, "short": short, "jobs": jobs, "usual": not self.s.store.value("queue_folder", "")}
+
+    @staticmethod
+    def unkept(p: dict) -> str:
+        """Which jobs have no copy of their project with the list, in a sentence. Empty if all have."""
+        titles = [f"“{c['title']}”" for c in p["copies"]]
+        if not titles:
+            return ""
+        more = f" and {len(titles) - 3} more" if len(titles) > 3 else ""
+        return (f"the copy of the project of {', '.join(titles[:3])}{more} could not be kept with it."
+                if len(titles) > 1 else f"the copy of the project of {titles[0]} could not be kept with it.")
 
     def _kept(self) -> None:
         p = self.queue.persistence()
@@ -151,7 +165,7 @@ class Work(QObject):
 
     def save_queue(self) -> None:
         """Try again now."""
-        if self.queue.save():
+        if self.queue.save() and self.queue.persistence()["state"] == "saved":
             self.s.say("The queue is saved.", kind="done")
         else:
             self.s.say(f"The queue still cannot be saved. {self.queue.persistence()['why']}.", action="queue.elsewhere",
@@ -185,7 +199,11 @@ class Work(QObject):
             p = self._persist()
             if not p["at_risk"]:
                 break
-            choice = self.s.dialogs.queue_unsaved(p["jobs"], p["why"])
+            copies = [self.unkept(p)] if p["list"] == "saved" else []
+            choice = self.s.dialogs.queue_unsaved(p["jobs"], p["why"], *copies)
+            if choice == "elsewhere":
+                self.keep_queue_elsewhere()  # And then once more from the top: it may be saved now.
+                continue
             if choice == "back":
                 q.save()  # As an open window's list again, if it works now.
                 return False
@@ -770,8 +788,9 @@ class Work(QObject):
         out = []
         for t in self.queue.tasks:
             mine = t.project_id == self.s.project_id
-            again = t.state in AGAIN
+            again = t.state in AGAIN and not t.lost
             out.append({"id": t.id, "kind": t.kind, "title": t.title, "state": t.state, "mine": mine,
+                        "unsaved": t.loose if t.state != DONE and not t.lost else "",
                         "hold": t.hold, "trouble": t.trouble, "fault": t.fault, "again": again,
                         "recoverable": t.state == FAILED and bool(t.details.get("recoverable")),
                         "partly": (partly := t.state == DONE and previews.incomplete(t.reply)),

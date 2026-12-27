@@ -7,6 +7,14 @@ never share a file, so neither can undo what the other wrote.
 A file is replaced as a whole, after the new one has reached the disk, and the one before is kept as ``.bak``. It has a
 checksum. Paint is in the project copies; videos and finished pictures are never in here.
 
+**A job's copy of the project** is written once and never changed: ``<job>.cleanframe``, and if the job gets another
+one later, ``<job>.<part of its checksum>.cleanframe``. The list names the file, its size and its checksum (``store``).
+A copy is therefore either the one the list means or it is not,
+and no check has to trust that a file with the right name is the right file. A job that gets another copy, because the
+user gave it the project as it is now, gets another file; the earlier one stays until neither the list nor its backup
+names it (``_prune``). Lists written like this have format 2. Versions before 0.4.0-preview.4 leave them alone and say
+that a newer version left jobs.
+
 **Whose a list is.** Beside each list is ``<number>.lock``, which its window holds locked for as long as its process
 lives (lock.py). To take over a list, a window has to get that lock; only one can. With the lock it reads the list,
 writes the jobs into its own, and only then removes the old one. It lets go of the lock when the old list is gone, or
@@ -43,7 +51,7 @@ from .lock import FileLock
 from .session import _running
 
 log = logging.getLogger(__name__)
-FORMAT = 1
+FORMAT = 2  # 1: one copy per job, ``<job>.cleanframe``, replaced in place and not described in the list.
 OLD = 86400.0  # Seconds after which a project copy that no queue knows is thrown away.
 GATE = "taking-over.gate"
 WAIT = 3.0  # Seconds to wait for another window that is taking over.
@@ -51,6 +59,39 @@ WAIT = 3.0  # Seconds to wait for another window that is taking over.
 
 def _sum(tasks: list[dict]) -> str:
     return hashlib.sha256(json.dumps(tasks, sort_keys=True).encode()).hexdigest()[:32]
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def wrong(path: Path | None, copy: dict, full: bool = True) -> str:
+    """Why a file is not the copy of a project that ``copy`` describes: ``gone``, ``changed``, or nothing. Without
+    ``full`` only its size is looked at, which costs nothing and finds a file that is missing or cut short."""
+    try:
+        if path is None or path.stat().st_size != copy.get("size"):
+            return "changed" if path is not None and path.is_file() else "gone"
+        if full and digest(path.read_bytes()) != copy.get("sum"):
+            return "changed"
+    except OSError:
+        return "gone"
+    return ""
+
+
+def name_of(task_id: str, copy: dict | None = None) -> str:
+    """The file name of a job's copy of the project. Lists of format 1 did not say, and it was ``<job>.cleanframe``.
+    ``ValueError`` for anything but a file of this job: a list is data, and does not get to name files elsewhere."""
+    name = (copy or {}).get("name") or f"{task_id}.cleanframe"
+    if not isinstance(name, str) or Path(name).name != name or not name.startswith(f"{task_id}.") or \
+            not name.endswith(".cleanframe"):
+        raise ValueError(name)
+    return name
+
+
+def names_of(tasks: list[dict]) -> set[str]:
+    """The copies of projects that a list needs: those of jobs that are not done."""
+    return {t["snapshot"]["name"] for t in tasks if isinstance(t, dict) and t.get("state") != "done"
+            and isinstance(t.get("snapshot"), dict) and t["snapshot"].get("name")}
 
 
 class Unreadable(Exception):
@@ -65,7 +106,7 @@ def _read(file: Path) -> dict:
     data = read_json(file)
     if data and isinstance(data.get("format"), int) and data["format"] > FORMAT:
         raise Newer
-    if not data or data.get("format") != FORMAT or not isinstance(data.get("tasks"), list) or \
+    if not data or data.get("format") not in (1, FORMAT) or not isinstance(data.get("tasks"), list) or \
             data.get("sum") != _sum(data["tasks"]):
         raise Unreadable
     return data
@@ -87,12 +128,58 @@ class Keep:
         self._me = {"pid": os.getpid(), "started": psutil.Process().create_time()}
         self._lock = FileLock(self.file.with_suffix(".lock"))
         self._claims: list[_Claim] = []
+        self._copies: set[str] = set()  # Project copies in this window's care: it wrote them or took them over.
+        self._named: tuple[set[str], set[str]] = (set(), set())  # Those the list names, and the list before it.
 
     def _at(self, point: str) -> None:
         """Tests stop or end the process at named points of taking over."""
 
-    def snapshot(self, task_id: str) -> Path:
-        return self.folder / f"{task_id}.cleanframe"
+    def snapshot(self, task_id: str, copy: dict | None = None) -> Path:
+        """Where a job's copy of the project is."""
+        return self.folder / name_of(task_id, copy)
+
+    def store(self, task_id: str, data: bytes) -> dict:
+        """Put a job's copy of the project beside the list, and read it back. Returns what the list has to say about
+        it. Raises OSError, and then nothing with a final name was made."""
+        total = digest(data)
+        # A job's first copy has the plain name that every version has used. A later one must not take the place
+        # of a file that a list may still name, so it gets a name of its own.
+        plain, own = self.folder / f"{task_id}.cleanframe", self.folder / f"{task_id}.{total[:12]}.cleanframe"
+        target, partial = plain, self.folder / f"{task_id}.{uuid.uuid4().hex[:8]}.part"
+        try:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            if os.path.lexists(plain):
+                target = own
+            copy = {"name": target.name, "sum": total, "size": len(data)}
+            with partial.open("wb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+            replace_file(partial, target)
+            if wrong(target, copy):
+                raise OSError(errno.EIO, "The copy of the project was not written as it should be")
+        except OSError:
+            with contextlib.suppress(OSError):
+                partial.unlink(missing_ok=True)
+            raise
+        self._copies.add(copy["name"])
+        return copy
+
+    def adopt(self, name: str) -> None:
+        """A copy that came with a list that was taken over is in this window's care from now on."""
+        self._copies.add(name)
+
+    def _prune(self, named: set[str] | None) -> None:
+        """Remove the copies that neither the list just written nor the one before it names. The one before is the
+        backup, and a backup is only one if the copies it needs are there. ``named`` None: no list is left."""
+        self._named = (set(), set()) if named is None else (named, self._named[0])
+        for name in sorted(self._copies - self._named[0] - self._named[1]):
+            try:
+                (self.folder / name).unlink(missing_ok=True)
+            except OSError:
+                log.warning("A copy of a project that is not needed any more could not be removed", exc_info=True)
+                continue
+            self._copies.discard(name)
 
     # -- writing
     def save(self, tasks: list[dict], closed: bool = False) -> bool:
@@ -104,6 +191,7 @@ class Keep:
                 for name in (".json", ".bak"):
                     self.file.with_suffix(name).unlink(missing_ok=True)
                 self._settle()
+                self._prune(None)
                 self._lock.release(remove=True)
                 return True
             self.folder.mkdir(parents=True, exist_ok=True)
@@ -129,6 +217,7 @@ class Keep:
         self.failed, self.ever = "", True
         self._at("saved")
         self._settle()  # Whatever was taken over is in this window's list now, on disk.
+        self._prune(names_of(tasks))
         return True
 
     def release(self) -> None:
@@ -262,6 +351,7 @@ class Keep:
                 known |= {t.get("id") for t in data.get("tasks", []) if isinstance(t, dict)}
         for file in [*self.folder.glob("*.cleanframe"), *self.folder.glob("*.part")]:
             try:
+                # By the job, which is the beginning of the name: every copy a known job ever had stays.
                 if file.name.split(".")[0] not in known and file.stat().st_mtime < time.time() - OLD:
                     file.unlink()
             except OSError:

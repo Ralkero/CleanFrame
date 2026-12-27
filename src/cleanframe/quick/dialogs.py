@@ -95,21 +95,26 @@ class Dialogs:
         dialog.setFileMode(QFileDialog.FileMode.ExistingFiles)
         return dialog.selectedFiles() if self.run(dialog) else []
 
-    def queue_unsaved(self, jobs: int, why: str) -> str:
-        """Closing while the queue is not on disk. ``retry``, ``back`` or ``close``."""
+    def queue_unsaved(self, jobs: int, why: str, copies: str = "") -> str:
+        """Closing while the queue is not on disk. ``retry``, ``elsewhere``, ``back`` or ``close``. ``copies``: the
+        list itself is saved, and this says whose copy of the project is not with it."""
         box = QMessageBox(QMessageBox.Icon.Warning, "The queue is not saved",
                           f"{jobs} job{'s' * (jobs != 1)} in the queue would be lost.",
                           QMessageBox.StandardButton.NoButton)
-        box.setInformativeText(f"The queue could not be written to disk. {why}.\n\nFinished results are kept in any "
-                               "case. You can go back and keep the queue in another folder (Queue ▸ Keep it "
-                               "elsewhere).")
+        what = (f"The list of jobs is saved, but {copies} Without it {'that job' if jobs == 1 else 'those jobs'} "
+                "cannot go on the next time." if copies else "The list of jobs could not be written to disk.")
+        box.setInformativeText(f"{what} {why}.\n\nFinished results are kept in any case, and so are jobs that were "
+                               "saved before. You can try again, keep the queue in another folder, or go back.")
         retry = box.addButton("Try again", QMessageBox.ButtonRole.AcceptRole)
+        elsewhere = box.addButton("Keep it elsewhere…", QMessageBox.ButtonRole.ActionRole)
         back = box.addButton("Go back", QMessageBox.ButtonRole.RejectRole)
         close = box.addButton("Close without saving", QMessageBox.ButtonRole.DestructiveRole)
         box.setDefaultButton(retry)
         box.setEscapeButton(back)
         self.run(box)
-        return "retry" if box.clickedButton() is retry else "close" if box.clickedButton() is close else "back"
+        clicked = box.clickedButton()
+        return "retry" if clicked is retry else "close" if clicked is close else \
+            "elsewhere" if clicked is elsewhere else "back"
 
     def pick_folder(self, title: str, start: str) -> str:
         dialog = QFileDialog(None, title, start)

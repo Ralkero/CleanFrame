@@ -156,7 +156,7 @@ FocusScope {
                             Layout.fillWidth: true; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2
                             text: [({ restored: "From the last time", paused: "Paused", interrupted: "Interrupted", stopped: "Stopped" })[t.look], m.partly ? "Saved with frames missing" : "", m.video, m.areas, t.waits ? (m.how || m.engines) : "", m.reused, m.took, m.over ? m.when : ""].filter(x => x).join("   ·   ")
                         }
-                        Told { visible: text !== ""; Layout.fillWidth: true; text: m.trouble || m.error || m.outdated || m.warning; wrapMode: Text.Wrap; font.pixelSize: Theme.sizeSmall; color: m.state === "failed" ? Theme.c.error : Theme.c.warn }
+                        Told { visible: text !== ""; Layout.fillWidth: true; text: m.trouble || m.error || m.outdated || m.warning || (m.unsaved ? "Not saved yet, so it would not survive closing: " + m.unsaved : ""); wrapMode: Text.Wrap; font.pixelSize: Theme.sizeSmall; color: m.state === "failed" ? Theme.c.error : Theme.c.warn }
                         Flow { // What helps, in words, when something needs a decision.
                             visible: children.some(c => c.visible === true)
                             Layout.fillWidth: true; Layout.topMargin: 3; spacing: 5
