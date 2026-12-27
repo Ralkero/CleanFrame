@@ -20,6 +20,14 @@ This takes about 5 minutes and makes, in `dist/`:
 
 Logs are in `build/logs`, test reports and pictures in `build/reports`.
 
+To keep an earlier build, or one that you are using, give the new one a folder of its own:
+
+```powershell
+scripts/build_all.ps1 -To dist/CleanFrame-0.4.0-preview.2
+```
+
+The scripts for single steps take it from the variable `CLEANFRAME_DIST`.
+
 ## Step by step
 
 | Script | |
@@ -37,7 +45,7 @@ scripts/build_windows.ps1 -Preview
 ```
 
 makes `dist/CleanFrame-UI-Preview`, and leaves `dist/CleanFrame` alone. It is the same program with the same two windows. The only
-differences are its name, its place in the task bar, and that it starts with the new window. It is meant to lie beside an installed
+differences are its name and its place in the task bar. It is meant to lie beside an installed
 CleanFrame and has no installer. `build_portable.ps1 -Preview` packs it, `test_packaged_app.ps1 -Preview` tests it.
 
 ### Tests of the finished files
@@ -53,6 +61,15 @@ scripts/test_packaged_app.ps1 -Install -Engine "$env:USERPROFILE\.cleanframe"
 - `-Engine` names a data folder that has an AI engine and models. It is only read, except for the self-test's note and
   tuning caches. Use a copy if you do not want that.
 - `-Only window,portable` runs only some.
+
+A whole project, from opening a 4K film to a series of videos and back to the classic window, with real AI and sound at very low volume. It needs
+a graphics card, a sound output and about a quarter of an hour:
+
+```powershell
+build/testenv/Scripts/python tools/hidden_desktop.py build/testenv/Scripts/python packaging/acceptance.py --app dist/CleanFrame --films FILMS --out OUT
+```
+
+`tools/acceptance_films.py FILMS` makes the films. `OUT` has to be new.
 
 ## How it is put together
 

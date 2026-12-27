@@ -1,11 +1,11 @@
 """Pictures of the new window for the documents and for looking them over, always of the same generated footage.
 
-    python tools/hidden_desktop.py python tools/screenshots.py --project build/accept/acceptance.cleanframe \\
-        --results RESULTS --engine local/home --out build/shots [--only NAME …]
+    python tools/hidden_desktop.py python tools/screenshots.py --project OUT/work.cleanframe \\
+        --results OUT/world/profile/.cleanframe/results --engine local/home --out build/shots [--only NAME …]
 
-The project is the one that ``tools/acceptance.py`` makes: 4K, three areas, made by three AI engines. That run also
-takes the pictures of the queue and of a job at work. Each picture is made in the window itself, never put together
-afterwards. Results are only read.
+The project is the one that ``packaging/acceptance.py`` makes: 4K, three areas, made by three AI engines. That run also
+takes the pictures of a job at work. Each picture is made in the window itself, never put together afterwards. Results
+are only read. The film gets another sound track, one that looks like speech.
 """
 
 from __future__ import annotations
@@ -35,6 +35,42 @@ from quick_driver import Driver  # noqa: E402
 SHOTS = {}
 
 
+def film() -> Path:
+    """The project again, with the same pictures and a sound that has something to show."""
+    from fractions import Fraction
+
+    import av
+    import numpy as np
+
+    from cleanframe.media import probe
+    from cleanframe.project import Project
+
+    project = Project.load(A.project)
+    video, rate = Path(WORK.name) / "The Quiet Hill.mp4", 48000
+    with av.open(project.source["path"]) as a, av.open(str(video), "w") as b:
+        old = a.streams.video[0]
+        new, sound = b.add_stream_from_template(old), b.add_stream("aac", rate=rate, layout="stereo")
+        seconds, r = float(old.duration * old.time_base), np.random.default_rng(4)
+        t = np.arange(round(seconds * rate)) / rate
+        syllable = np.repeat(r.uniform(0, 1, int(seconds * 5) + 2), rate // 5)[: len(t)]
+        sentence = np.interp(t, np.arange(0, seconds + 1), r.choice([0, 0.25, 1, 1, 0.7], int(seconds) + 1))
+        x = 0.5 * sentence * syllable * np.abs(np.sin(np.pi * 5 * t)) * r.normal(0, 0.5, len(t))
+        x = np.stack([x, 0.8 * x]).astype(np.float32)
+        packets = [p for p in a.demux(old) if p.size]
+        for p in packets:
+            p.stream = new
+        for k in range(0, len(t), 1024):
+            f = av.AudioFrame.from_ndarray(np.ascontiguousarray(x[:, k:k + 1024]), "fltp", "stereo")
+            f.sample_rate, f.pts, f.time_base = rate, k, Fraction(1, rate)
+            packets += sound.encode(f)
+        packets += sound.encode(None)
+        for p in sorted(packets, key=lambda p: float((p.pts if p.dts is None else p.dts) * p.time_base)):
+            b.mux(p)
+    project.source = probe(video)[0].identity()
+    project.save(video.with_suffix(".cleanframe"))
+    return video.with_suffix(".cleanframe")
+
+
 def shot(name: str, size: tuple[int, int] = (1440, 900)):
     def add(work):
         SHOTS[name] = work, size
@@ -44,7 +80,7 @@ def shot(name: str, size: tuple[int, int] = (1440, 900)):
 
 @shot("welcome")
 def welcome(d) -> None:
-    d.s.recent.note(str(A.project.with_name("The Quiet Hill.mp4")), d.s.info.path)
+    d.s.recent.note(d.s.info.path, d.s.info.path)
     d.s.close_file()
 
 
@@ -140,6 +176,97 @@ def loop(d) -> None:
     d.s.play.seek(205)
     d.s.play.toggle()
     d.spin(0.6)
+
+
+@shot("sound")
+def sound(d) -> None:
+    d.s.cmd.run("workspace.timeline")
+    d.s.play.seek(150)
+    d.click("sound settings")
+    d.spin(0.5)
+
+
+@shot("waveform")
+def waveform(d) -> None:
+    d.s.cmd.run("workspace.timeline")
+    d.s.prefs.set("wave_height", 90.0)
+    d.s.play.seek(150)
+    for _ in range(3):
+        d.s.cmd.run("line.in")
+    d.spin(0.5)
+
+
+@shot("range")
+def part(d) -> None:
+    d.s.cmd.run("workspace.timeline")
+    d.s.play.seek(96)
+    d.key("Alt+[")
+    d.s.play.seek(287)
+    d.key("Alt+]")
+    d.s.play.seek(190)
+
+
+@shot("queue")
+def queue(d) -> None:
+    from cleanframe.desk.queue import HELD
+    from cleanframe.project import ExportSettings
+
+    q = d.s.work.queue
+    q.hold_all() if hasattr(q, "hold_all") else None
+    start = q.engine.ask if hasattr(q.engine, "ask") else None
+    del start
+    for name, settings, span in (("The Quiet Hill - cleaned 00m04s-00m12s.mp4", ExportSettings(), (96, 288)),
+                                 ("The Quiet Hill - cleaned.mkv", ExportSettings("libx265", "very_high"), None)):
+        d.s.work.export(str(Path(WORK.name) / name), settings, True, span)
+    for task in q.tasks:
+        task.state, task.hold = "waiting", HELD
+    d.s.cmd.run("queue")
+    d.spin(0.8)
+
+
+@shot("batch", (1600, 900))
+def batch(d) -> None:
+    import shutil
+
+    from cleanframe.desk import targets
+    from cleanframe.media.writer import ENCODERS
+
+    targets.place_trouble = lambda *_a, **_k: ""  # The folder in the picture does not exist here.
+    films = []
+    for n in (5, 6, 7):
+        films.append(Path(WORK.name) / f"The Quiet Hill, episode {n}.mp4")
+        if not films[-1].exists():
+            shutil.copy(FILM.with_suffix(".mp4"), films[-1])
+    d.s.encoders = [e.id for e in ENCODERS]
+    d.s.cmd.run("batch")
+    b = d.s.batch_
+    b.add([str(f) for f in films])
+    d.until(lambda: all(e.info or e.error for e in b.entries) and b.picture is not None, 60, "the videos")
+    b.choose("folder", "C:\\Videos\\Clean")
+    b.select(1)
+    d.spin(1.0)
+
+
+@shot("keys")
+def keys(d) -> None:
+    d.key("F1")
+    d.click("Change keys…")
+    d.spin(0.3)
+
+
+@shot("info")
+def info(d) -> None:
+    d.key("Alt+Return")
+    d.spin(0.3)
+
+
+@shot("overview")
+def overview(d) -> None:
+    d.s.cmd.run("workspace.timeline")
+    d.s.play.seek(230)
+    for _ in range(4):
+        d.s.cmd.run("line.in")
+    d.spin(0.5)
 
 
 @shot("hover")
@@ -238,7 +365,7 @@ def take(name: str) -> None:
     d.window.resize(*size)
     d.window.show()
     try:
-        d.open(A.project)
+        d.open(FILM)
         d.s.prefs.set("autoplay", False)
         d.until(lambda: d.s.engine.hardware.get("gpu"), 60, "the graphics card")
         d.film()
@@ -256,7 +383,7 @@ def take(name: str) -> None:
 
 if __name__ == "__main__":
     A.out.mkdir(parents=True, exist_ok=True)
-    failed = 0
+    failed, FILM = 0, film()
     for each in A.only or SHOTS:
         try:
             take(each)

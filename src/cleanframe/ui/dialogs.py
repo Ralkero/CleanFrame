@@ -96,6 +96,7 @@ class ExportDialog(QDialog):
         self.folder = Path(folder) if folder and Path(folder).is_dir() else source.parent
         self.path = QLineEdit(str(self.folder / f"video{first}"))
         self.path.textEdited.connect(self._typed)
+        self.path.editingFinished.connect(self._follow_name)
         browse = button("Browse…")
         browse.clicked.connect(self._browse)
         row = QHBoxLayout()
@@ -246,6 +247,12 @@ class ExportDialog(QDialog):
         self._named = False
         self._describe()
 
+    def _follow_name(self) -> None:
+        """Whoever writes “film.mkv” wants MKV, not “film.mkv.mp4”."""
+        i = self.container.findData(Path(self.path.text().strip()).suffix.lower())
+        if i >= 0 and i != self.container.currentIndex():
+            self.container.setCurrentIndex(i)
+
     def _into(self, folder: Path) -> None:
         self.folder = folder
         self.path.setText(str(folder / Path(self.path.text()).name))
@@ -275,9 +282,7 @@ class ExportDialog(QDialog):
         if name:
             self.path.setText(name)
             self.folder, self._named = Path(name).parent, False
-            i = self.container.findData(Path(name).suffix.lower())
-            if i >= 0:
-                self.container.setCurrentIndex(i)
+            self._follow_name()
 
     def _container_changed(self) -> None:
         self.path.setText(str(Path(self.path.text()).with_suffix(self._suffix())))
@@ -363,6 +368,7 @@ class ExportDialog(QDialog):
                         for t in lost]
 
     def _accept(self) -> None:
+        self._follow_name()
         target = Path(self.path.text().strip())
         if target.suffix.lower() != self._suffix():
             target = Path(f"{target}{self._suffix()}")

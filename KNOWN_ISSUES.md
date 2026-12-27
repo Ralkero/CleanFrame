@@ -17,6 +17,10 @@
 - Videos longer than a few minutes. Matching results with a 6,190 frame project was measured, but not rendering one.
 - A disk that really fills up. The tests only pretend that it is full.
 - Moving the results or the AI components to another physical drive.
+- **Sound in front of a person.** It was measured where Windows hands it to the output. The time inside the screen, the sound hardware and wireless
+  headphones were not. See [docs/ui/AUDIO.md](docs/ui/AUDIO.md).
+- **Notifications and the icon beside the clock** as they look on a real desktop. The tests check what is handed to Windows.
+- A job over many hours. The longest real one here took minutes; time left, sleep and disk space were tested with pretended work.
 - Two CleanFrame windows working on the same project at the same time.
 - Real downloaded videos with burnt-in captions. Quality was measured on real footage with a caption added by a test
   tool, because that is the only way to know the true background.
@@ -32,10 +36,11 @@
 
 ## The new window
 
-- **No sound during playback**, as in the classic one.
-- **Waiting jobs are not kept** when the program ends. Finished parts of them are.
+- **No sound below half and above double speed**, and no playing backwards.
+- **A video file that was being written** when the program ended has to be written again from its start. The cleaned pictures are kept.
+- **Sound that is cut at its beginning is encoded again** in an exported part, unless its format is lossless. The export window says so.
 - **Pictures in the timeline show the original**, not the cleaned version.
-- **Projects with protection, markers or a loop range** cannot be opened by CleanFrame 0.3.0-beta.1 or older.
+- **Projects with protection, markers, a loop range or an export range** cannot be opened by CleanFrame 0.3.0-beta.1 or older.
 - **On screens with less than about 460 units of height** (1280 × 720 at 150 %), the timeline shows no pictures. Below 840 × 430 units, such as
   1920 × 1080 at 250 %, the window does not fit.
 - **It opens 0.2 s later than the classic one, and needs more memory**: 60 to 185 MB, and 80 to 125 MB on the graphics card.
@@ -59,7 +64,7 @@
 - **Other programs that use graphics memory** (games, many browser tabs) leave less for CleanFrame. It measures this when
   a job starts, not during it.
 - **Film grain** is not recreated in repaired areas, which can look cleaner than their surroundings.
-- **No sound during playback** in the app. Exports have the original sound.
+- **No sound during playback** in the classic window. Exports have the original sound.
 - **Dolby Vision** data is dropped on export, with a warning. Image subtitles cannot go into MP4; choose MKV.
 - Cancelling can take several seconds, because a running GPU step cannot be interrupted. After 12 s the engine is
   restarted; finished frames are kept.

@@ -28,6 +28,7 @@ from ..pipeline.shape import ShapeCache
 from ..pipeline.store import Library
 from ..project import ExportSettings, Project
 from .canvas import color
+from .work import size_text
 
 log = logging.getLogger(__name__)
 WIDEST = 1280  # Of the sample picture.
@@ -464,7 +465,7 @@ class Batch(QObject):
                                                                    for x in self._codecs()],
             "qualities": [{"id": k, "name": v} for k, v in QUALITY_LABELS.items()],
             "count": len(chosen), "unseen": unseen, "why": self._why(),
-            "space": f"about {need / 1e9:.1f} GB of {space / 1e9:,.0f} GB free" if chosen else "",
+            "space": f"about {size_text(need)} of {space / 1e9:,.0f} GB free" if chosen else "",
             "tight": bool(chosen and space and need > space)}
 
     videos = Property("QVariantList", _list, notify=changed)

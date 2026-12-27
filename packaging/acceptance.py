@@ -111,6 +111,19 @@ class Studio(t.PlainStart):
         time.sleep(0.3)
         return name
 
+    def dialog(self, title: str):
+        """Another window of the app, such as the one for exports."""
+        found = []
+
+        def look(handle, _x):
+            if win32gui.IsWindowVisible(handle) and win32gui.GetWindowText(handle) == title and \
+                    win32process.GetWindowThreadProcessId(handle)[1] == self.process.pid:
+                found.append(handle)
+
+        until(lambda: win32gui.EnumWindows(look, None) or found, 20, f"the window “{title}”")
+        time.sleep(0.5)
+        return self.app.window(handle=found[0]).wrapper_object()
+
     def key(self, code: int, *, down: bool = True, up: bool = True) -> None:
         scan = win32api.MapVirtualKey(code, 0) << 16 | 1
         if down:
@@ -159,7 +172,10 @@ class Studio(t.PlainStart):
         dialog, box = until(there, 20, "the file window")
         time.sleep(0.5)
         win32gui.SendMessage(box, win32con.WM_SETTEXT, 0, str(path))
-        win32gui.PostMessage(dialog, win32con.WM_COMMAND, 1, 0)
+        for _ in range(3):  # A window for folders first goes into the folder, then takes it.
+            if win32gui.IsWindow(dialog):
+                win32gui.PostMessage(dialog, win32con.WM_COMMAND, 1, 0)
+                time.sleep(1)
         until(lambda: not win32gui.IsWindow(dialog), 20, "the file window to close")
         time.sleep(0.5)
 
@@ -224,7 +240,7 @@ def tasks(home: Path) -> list[dict]:
     for file in (home / "queue").glob("*.json"):
         with contextlib.suppress(OSError, ValueError, KeyError):
             out += json.loads(file.read_text("utf-8"))["tasks"]
-    return out
+    return sorted(out, key=lambda x: x["created"])
 
 
 def waiting(home: Path) -> list[dict]:
@@ -291,6 +307,7 @@ class Run:
             "[setup]\nseen=test\n[updates]\nauto=false\n[quick]\n"
             'notify="\\"off\\""\nclip=10\nvolume=0.15\nstay_awake=false\n', "utf-8")
         self.log = {}
+        self.fresh = 300  # Around this frame nothing is finished before step 22.
 
     def shot(self, win: Studio, name: str) -> None:
         win.picture(self.out / f"{name}.png")
@@ -324,7 +341,9 @@ class Run:
         lit = [(p[0], n[0]) for p, n in zip(seen, seen[1:], strict=False) if n[1] and not p[1]]
         found = [round(1000 * (min(beeps, key=lambda b, y=y: abs(b - y)) - y)) for _, y in lit] if beeps else []
         return {"beeps": len(beeps), "flashes": len(lit), "beat_off_ms": round(self.even(beeps), 1),
-                "sound_after_picture_ms": found, "picture_every_ms": round(1000 * seconds / max(1, len(seen)))}
+                "sound_after_picture_ms": found, "picture_every_ms": round(1000 * seconds / max(1, len(seen))),
+                "longest_without_a_look_ms": round(1000 * max(b[0] - a[0] for a, b in zip(seen, seen[1:],
+                                                                                      strict=False)))}
 
     def quick(self, win: Studio, box) -> bool:
         if not hasattr(self, "_fit"):
@@ -383,7 +402,7 @@ class Run:
             win.key(win32con.VK_ESCAPE)
             after = self.where(win)
             step(6, "the second track is heard instead of the first", abs(before) < 0.1 and abs(after - 0.5) < 0.1,
-                 track=track, beep_after_the_second=[round(before, 3), round(after, 3)])
+                 track=track, beeps_away_from_the_flash=[before, after])
             win.hit("sound settings")
             time.sleep(0.5)
             win.pick("sound track", "1. ")
@@ -394,8 +413,8 @@ class Run:
                 a = time.monotonic()
                 win.go(i)
                 times.append(round(time.monotonic() - a, 1))
-            line = win.get("timeline").rectangle()
-            win.mouse([(line.left + line.width() // 2, line.top + 60)])
+            line = win.get("timeline field").rectangle()
+            win.mouse([(line.left + line.width() // 2, line.top + 10)])
             time.sleep(0.5)
             half = int(win.value("Frame number"))
             step(7, "going to places all over the film", abs(half - 240) < 6, frames=places, by_click=half)
@@ -531,115 +550,49 @@ class Run:
             step(19, "the export range is between the two markers", kept["export_range"] in ([48, 168], [48, 169]),
                  range=kept["export_range"])
 
-            a, b = kept["export_range"]
-            files = runs(self.home)
-            began = time.monotonic()
-            self.export(win, self.part, "20 export")
-            win.quiet(300)
-            step(20, "only the chosen part is exported, from what is there", self.part.exists() and
-                 runs(self.home) == files, seconds=round(time.monotonic() - began), megabytes=round(
-                     self.part.stat().st_size / 1e6, 1))
-            self.check_part(self.part, a, b)
+            self.exports(win)
 
-            win.go(300)
-            win.pick("More ways to preview", "Length")
-            win.press("3 seconds")
-            time.sleep(0.4)
-            win.hit("preview")
-            until(lambda: any(x["state"] == "running" for x in tasks(self.home)), 30, "the job")
-            self.export(win, self.out / "again.mkv", "22 export")
-            self.export(win, self.out / "third.mp4")
-            time.sleep(6)
-            win.hit("queue")
-            time.sleep(0.6)
-            self.shot(win, "22 queue")
-            now = [x["state"] for x in waiting(self.home)]
-            step(22, "one preview runs and two exports wait", sorted(now) ==
-                 ["running", "waiting", "waiting"], states=now)
-            win.hit("save")
-            time.sleep(1)
-            step(23, "the project is saved", True, kilobytes=self.project.stat().st_size // 1024)
-            self.files = runs(self.home)
-            win.close()
-            left = waiting(self.home)
-            step(24, "it closes with jobs in the queue", len(left) == 3, states=[x["state"] for x in left])
+    def exports(self, win: Studio) -> None:
+        kept = saved(self.project)
+        a, b = kept["export_range"]
+        files = runs(self.home)
+        began = time.monotonic()
+        self.export(win, self.part, "20 export")
+        win.quiet(300)
+        step(20, "only the chosen part is exported, from what is there", self.part.exists() and
+             runs(self.home) == files, seconds=round(time.monotonic() - began), megabytes=round(
+                 self.part.stat().st_size / 1e6, 1))
+        self.check_part(self.part, a, b)
+
+        win.go(self.fresh)
+        win.pick("More ways to preview", "Length")
+        win.press("3 seconds")
+        time.sleep(0.4)
+        win.hit("preview")
+        until(lambda: any(x["state"] == "running" for x in tasks(self.home)), 30, "the job")
+        self.export(win, self.out / "again.mkv", "22 export")
+        self.export(win, self.out / "third.mp4")
+        time.sleep(6)
+        win.hit("queue")
+        time.sleep(0.6)
+        self.shot(win, "22 queue")
+        now = [x["state"] for x in waiting(self.home)]
+        step(22, "one preview runs and two exports wait", sorted(now) ==
+             ["running", "waiting", "waiting"], states=now)
+        win.hit("save")
+        time.sleep(1)
+        step(23, "the project is saved", True, kilobytes=self.project.stat().st_size // 1024)
+        self.files = runs(self.home)
+        win.close()
+        left = waiting(self.home)
+        step(24, "it closes with jobs in the queue", len(left) == 3, states=[x["state"] for x in left])
 
     def second(self) -> None:
         with Studio(self.world, self.app, self.project) as win:
             until(lambda: "film" in win32gui.GetWindowText(win.handle) and win.have("Frame number"), 60, "the film")
             step(25, "it starts again with the project", True, seconds=round(win.seconds, 2))
-            time.sleep(2)
-            win.hit("queue")
-            time.sleep(0.8)
-            self.shot(win, "26 restored")
-            words = win.words()
-            still = [x["state"] for x in waiting(self.home)]
-            step(26, "the queue is back and waits to be started", "3 jobs are left from the last time" in words and
-                 "running" not in still, states=still)
-            before = runs(self.home)
-            win.press("Go on")
-            win.quiet(900)
-            done = {x["title"]: x["state"] for x in tasks(self.home)}
-            now = runs(self.home)
-            step(27, "the queue goes on to its end", (self.out / "again.mkv").exists() and
-                 (self.out / "third.mp4").exists() and set(done.values()) == {"done"}, jobs=done)
-            step(28, "finished results were used again", all(now.get(k) == v for k, v in
-                                                              {**self.files, **before}.items()),
-                 kept=len(before), new=len(now) - len(before), made=[
-                     x.get("reply", {}).get("summary", {}) for x in tasks(self.home)][-3:])
-            win.hit("queue")
-            kept = saved(self.project)["export_range"]
-            self.check_part(self.out / "third.mp4", *kept, number=None)
-
-            win.do("Open video or project…")
-            win.file(self.films / "film-1080p.mp4")
-            until(lambda: "film-1080p" in win32gui.GetWindowText(win.handle), 60, "the other film")
-            time.sleep(1.5)
-            win.do("Use areas from another project…")
-            win.file(self.project)
-            time.sleep(2)
-            self.shot(win, "29 areas of another project")
-            until(lambda: win.have("area 2"), 20, "the areas")
-            time.sleep(1)
-            self.shot(win, "29 areas there")
-            step(29, "the areas of the project are in another video", True)
-            win.do("Open video or project…")
-            win.file(self.project)
-            for _ in range(3):  # The other video was not saved.
-                time.sleep(0.7)
-                if "Don't save" in win.names("Button"):
-                    win.press("Don't save")
-            until(lambda: "film-1080p" not in win32gui.GetWindowText(win.handle), 60, "the project")
-            time.sleep(1)
-            win.do("Use these areas for more videos…")
-            time.sleep(0.8)
-            win.press("Add videos…")
-            win.file(" ".join(f'"{self.films / n}"' for n in ("film-1080p.mp4", "film-1440p.mp4")))
-            time.sleep(4)
-            for n in ("film-1080p.mp4", "film-1440p.mp4"):
-                win.press(n)
-                time.sleep(2)
-            self.shot(win, "30 batch")
-            win.hit("batch folder")
-            (self.out / "batch").mkdir()
-            win.file(self.out / "batch")
-            until(lambda: "Add 2 videos to the queue" in win.everything(), 20, "two videos")
-            before = len(tasks(self.home))
-            win.press("Add 2 videos to the queue")
-            until(lambda: len(tasks(self.home)) >= before + 2, 20, "the jobs")
-            step(30, "two videos are added to the queue", True)
-            win.quiet(900)
-            found = {}
-            for n in ("film-1080p", "film-1440p"):
-                [file] = (self.out / "batch").glob(f"{n}*")
-                (_, ia), (b, ib) = probe(self.films / f"{n}.mp4"), probe(file)
-                errors = repaired(self.films / f"{n}.mp4", file, 0, (5, 50), (FIRST, SECOND, THIRD))
-                found[file.name] = {"frames": [len(ia), len(ib)], "errors": errors, "tracks": len(b.audio),
-                                    "beeps": [round(x, 3) for x in beeps_in(file)]}
-                check(len(ia) == len(ib) and gone(errors) and len(b.audio) == 2 and
-                      np.allclose(found[file.name]["beeps"], [1, 2, 3], atol=0.01), f"{found}")
-            step(31, "both files are whole, repaired and in step", True, **found)
-
+            self.queue_again(win)
+            self.others(win)
             self.before = (runs(self.home), self.project.read_bytes())
             known = {p.pid for p in psutil.process_iter()}
             win.do("Switch to the classic window…")
@@ -671,35 +624,95 @@ class Run:
                  finished=re.findall(r"[\d,]+ of [\d,]+ frames finished|\d+% \w+ done", words)[:2])
             win.close()
 
+    def queue_again(self, win: Studio) -> None:
+        time.sleep(2)
+        win.hit("queue")
+        time.sleep(0.8)
+        self.shot(win, "26 restored")
+        words = win.words()
+        still = [x["state"] for x in waiting(self.home)]
+        step(26, "the queue is back and waits to be started", "3 jobs are left from the last time" in words and
+             "running" not in still, states=still)
+        before = runs(self.home)
+        win.press("Go on")
+        win.quiet(900)
+        done = {x["title"]: x["state"] for x in tasks(self.home)}
+        now = runs(self.home)
+        step(27, "the queue goes on to its end", (self.out / "again.mkv").exists() and
+             (self.out / "third.mp4").exists() and set(done.values()) == {"done"}, jobs=done)
+        step(28, "finished results were used again", all(now.get(k) == v for k, v in
+                                                          {**self.files, **before}.items()),
+             kept=len(before), new=len(now) - len(before), made=[
+                 x.get("reply", {}).get("summary", {}) for x in tasks(self.home)][-3:])
+        win.hit("queue")
+        self.check_part(self.out / "third.mp4", *saved(self.project)["export_range"], number=None)
+
+    def others(self, win: Studio) -> None:
+        win.do("Open video or project…")
+        win.file(self.films / "film-1080p.mp4")
+        self.answer(win, "Save")  # The new previews are remembered in the project.
+        until(lambda: "film-1080p" in win32gui.GetWindowText(win.handle), 60, "the other film")
+        time.sleep(1.5)
+        win.do("Use areas from another project…")
+        win.file(self.project)
+        time.sleep(2)
+        self.shot(win, "29 areas of another project")
+        until(lambda: win.have("area 2"), 20, "the areas")
+        time.sleep(1)
+        self.shot(win, "29 areas there")
+        step(29, "the areas of the project are in another video", True)
+        win.do("Open video or project…")
+        win.file(self.project)
+        self.answer(win, "Don't save")  # The other video.
+        until(lambda: "film-1080p" not in win32gui.GetWindowText(win.handle), 60, "the project")
+        time.sleep(1)
+        win.do("Use these areas for more videos…")
+        time.sleep(0.8)
+        win.press("Add videos…")
+        win.file(" ".join(f'"{self.films / n}"' for n in ("film-1080p.mp4", "film-1440p.mp4")))
+        time.sleep(4)
+        for n in ("film-1080p.mp4", "film-1440p.mp4"):
+            win.press(n)
+            time.sleep(2)
+        self.shot(win, "30 batch")
+        win.hit("batch folder")
+        (self.out / "batch").mkdir()
+        win.file(self.out / "batch")
+        until(lambda: "Add 2 videos to the queue" in win.everything(), 20, "two videos")
+        before = len(tasks(self.home))
+        win.press("Add 2 videos to the queue")
+        until(lambda: len(tasks(self.home)) >= before + 2, 20, "the jobs")
+        step(30, "two videos are added to the queue", True)
+        win.quiet(900)
+        found = {}
+        for n in ("film-1080p", "film-1440p"):
+            [file] = (self.out / "batch").glob(f"{n}*")
+            (_, ia), (b, ib) = probe(self.films / f"{n}.mp4"), probe(file)
+            errors = repaired(self.films / f"{n}.mp4", file, 0, (5, 50), (FIRST, SECOND, THIRD))
+            found[file.name] = {"frames": [len(ia), len(ib)], "errors": errors, "tracks": len(b.audio),
+                                "beeps": [round(x, 3) for x in beeps_in(file)]}
+            check(len(ia) == len(ib) and gone(errors) and len(b.audio) == 2 and
+                  np.allclose(found[file.name]["beeps"], [1, 2, 3], atol=0.01), f"{found}")
+        step(31, "both files are whole, repaired and in step", True, **found)
+
     # -- parts of steps
     def where(self, win: Studio) -> float:
-        """How long after a whole second of the film its beeps are, by the clock on the screen."""
+        """How many seconds the beeps are away from the flashes, which are at the film's whole seconds."""
         win.go(0)
-        with Loopback() as ear:
-            a = time.perf_counter()
-            win.hit("play")
-            time.sleep(4.2)
-            win.hit("play")
-        beeps = ear.beeps(TONE, BEEP, self.level(win) ** 2 * CLICK * 0.08)
-        check(beeps, "nothing was heard")
-        flash = self.flash_after(win)
-        return round((beeps[0] - a - flash) % 1, 3) if (beeps[0] - a - flash) % 1 < 0.9 else 0.0
-
-    def flash_after(self, win: Studio) -> float:
-        """How long after the click on play the film's first whole second is on the screen."""
-        win.go(0)
-        time.sleep(0.3)
-        a = time.perf_counter()
         win.hit("play")
-        was = True
-        while time.perf_counter() < a + 4:
-            now = self.quick(win, (60, 2058, 102, 2100))
-            if now and not was:
-                out = time.perf_counter() - a
-                win.hit("play")
-                return out
-            was = now
-        raise Failed("no flash was seen")
+        found = self.sync(win, 4.5)["sound_after_picture_ms"]
+        win.hit("play")
+        check(len(found) >= 3, "no flashes or nothing heard")
+        return round(float(np.median(np.abs(found))) / 1000, 3)
+
+    @staticmethod
+    def answer(win: Studio, button: str) -> None:
+        """If a question with this answer comes."""
+        for _ in range(3):
+            time.sleep(0.7)
+            if button in win.names("Button"):
+                win.press(button)
+                return
 
     @staticmethod
     def stop(win: Studio) -> None:
@@ -713,17 +726,13 @@ class Run:
     def export(self, win: Studio, target: Path, shot: str = "") -> None:
         before = len(tasks(self.home))
         win.hit("export")
-        button = until(lambda: next((c for w in win.app.windows() if w.window_text() == "Export video"
-                                     for c in w.descendants(control_type="Edit")), None), 20, "the export window")
+        dialog = win.dialog("Export video")
         if shot:
-            handle = next(w for w in win.app.windows() if w.window_text() == "Export video")
-            win.picture(self.out / f"{shot}.png", handle)
-        names = [c for w in win.app.windows() if w.window_text() == "Export video"
-                 for c in w.descendants(control_type="Edit")]
-        box = next((c for c in names if re.search(r"\.(mp4|mkv|mov)$", c.iface_value.CurrentValue)), button)
+            win.picture(self.out / f"{shot}.png", dialog)
+        box = next(c for c in dialog.descendants(control_type="Edit") if
+                   re.search(r"\.(mp4|mkv|mov)$", c.iface_value.CurrentValue))
         box.iface_value.SetValue(str(target))
         time.sleep(0.3)
-        dialog = next(w for w in win.app.windows() if w.window_text() == "Export video")
         go = next(c for c in dialog.descendants(control_type="Button") if c.window_text() == "Export")
         r = go.rectangle()
         win.mouse([((r.left + r.right) // 2, (r.top + r.bottom) // 2)])
@@ -733,9 +742,10 @@ class Run:
         (_, ia), (info, ib) = probe(self.film), probe(file)
         late = max(abs((ia.time(a + i) - ia.time(a)) - (ib.time(i) - ib.time(0))) for i in range(len(ib)))
         errors = repaired(self.film, file, a, (0, 60, b - a - 1), (FIRST, SECOND, THIRD))
-        sound = [beeps_in(file, n) for n in range(len(info.audio))]
-        begin, end = ia.time(a), ia.time(a) + (b - a) / 24
-        wanted = [[s - begin for s in np.arange(1, 20) + shift if begin < s < end] for shift in (0, 0.5)]
+        begin, length = ia.time(a), (b - a) / 24
+        inside = lambda found: [s for s in found if 0.01 < s < length - 0.01]  # noqa: E731  Not those cut in half.
+        sound = [inside(beeps_in(file, n)) for n in range(len(info.audio))]
+        wanted = [inside(np.arange(1, 20) + shift - begin) for shift in (0, 0.5)]
         off = [round(1000 * max(abs(x - y) for x, y in zip(h, w, strict=True)), 2) if len(h) == len(w) else None
                for h, w in zip(sound, wanted, strict=True)]
         good = len(ib) == b - a and late < 0.001 and gone(errors) and all(v is not None and v < 2 for v in off)

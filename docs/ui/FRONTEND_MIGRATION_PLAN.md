@@ -1,7 +1,7 @@
 # Migration
 
-How CleanFrame gets from the classic window to the new one without a day on which it does not work. **Steps B1 to B5 are done, and so is the
-Windows part of D without its installer.** The switch (E) is for the user to decide.
+How CleanFrame gets from the classic window to the new one without a day on which it does not work. **Everything up to E is done on the branch
+`phase-1.4c`, for Windows.** It is not released.
 
 ## Rules
 
@@ -17,23 +17,21 @@ Windows part of D without its installer.** The switch (E) is for the user to dec
 |---|---|---|
 | **B1. Improve the classic window** | Findings A1, A2, A3, A7, A13, A18, A19 of the [audit](UI_UX_AUDIT.md) | done |
 | **B2. New window beside the old one** | `src/cleanframe/quick`, one thread, `cleanframe --new`, the classic dialogs opened from it | done; a 4K project from opening to export is `tools/acceptance.py` |
-| **B3. What the Rust prototype showed** | Lasso, protection, queue and history, markers, loop, comparisons, search, recent files, workspaces, project format 3, recovery copy | done, except scene cuts and overview strip |
+| **B3. What the Rust prototype showed** | Lasso, protection, queue and history, markers, loop, comparisons, search, recent files, workspaces, project format 3, recovery copy | done; scene cuts and overview since 1.4C |
 | **B4. Speed where measured** | Timeline in one item, thumbnails that wait for playback, six helpers for blending | done; [measured](FRONTEND_BENCHMARKS.md) |
 | **B5. Honest progress** | One percentage for the whole job, time left from the latest stretch | done |
-| **C. Sound** | See [FRONTEND_ARCHITECTURE.md](FRONTEND_ARCHITECTURE.md#playback-and-sound) | open |
-| **D. Packaging** | Both windows in one program. `CleanFrame UI Preview` as a folder and a zip | done for Windows; installer with the new window not made or tested, Linux open |
-| **E. Switch** | The new window becomes the usual one, the classic one stays for a release | **the user's decision** |
+| **C. Sound** | See [AUDIO.md](AUDIO.md) | done on Windows; on Linux never tried |
+| **D. Packaging** | Both windows in one program, as an installer and a zip | done for Windows, Linux open |
+| **E. Switch** | The new window becomes the usual one, the classic one stays for a release | done in 0.4.0-preview.2, approved by the user |
 | **F. Clean up** | Classic window removed, its dialogs restyled one by one | after E |
 
 ## The switch itself
 
-It is one line: the usual value in `_choice` in `src/cleanframe/ui/app.py`. Before that, in this order:
+It is in `_choice` in `src/cleanframe/ui/app.py`: the new window, unless the user chose the classic one, or `--legacy` is given. If the new one cannot
+start, the classic one opens and says why. Whoever used the classic one before gets one message about the change, with the way back.
 
-1. A person uses the new window for real work, on a real screen. No test here has replaced that.
-2. The list in [KNOWN_ISSUES.md](../../KNOWN_ISSUES.md) is looked through again.
-3. The installer is built with it, and the update from 0.3 and the way back are tested.
-
-Whoever has chosen a window keeps it.
+The classic window gets no new features. **Only in the new one:** sound and waveform, export of a part, the queue, many videos, timeline, markers and
+loop, protection brush, comparison in more ways, search, workspaces, keys of one's own. What the classic one cannot show, it keeps when saving.
 
 ## Compatibility, as tested
 

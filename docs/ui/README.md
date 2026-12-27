@@ -1,21 +1,21 @@
 # The new window
 
-CleanFrame has two windows: the classic one, and a new one made with Qt Quick. The classic one is still the usual one. **Which should
-be the usual one is not decided yet.**
+CleanFrame has two windows: a new one made with Qt Quick, and the classic one. **Since 0.4.0-preview.2 the new one opens.** The classic one
+stays, complete, and whoever chose a window keeps it. None of this is in a public release yet.
 
 ![The new window](images/new-standard.webp)
 
 ## Trying it
 
-- In CleanFrame: **More → Try the new window…**, and back with **CleanFrame → Switch to the classic window…**.
-- The preview build starts with it: `dist\CleanFrame-UI-Preview\CleanFrame.exe`.
+- **CleanFrame → Switch to the classic window…**, and there **More → Switch to the new window…**.
+- As a program: [build it](../../BUILDING.md), it takes a few minutes.
 - From the source code:
 
 ```powershell
-.venv\Scripts\python -m cleanframe --new
+.venv\Scripts\python -m cleanframe
 ```
 
-`--legacy` starts the classic window. Both use the same projects and finished results.
+`--legacy` starts the classic window, `--new` the new one, whatever was chosen. If the new one cannot start, the classic one opens and says why. Both use the same projects and finished results.
 
 ## Documents
 
@@ -24,11 +24,14 @@ be the usual one is not decided yet.**
 | [USING.md](USING.md) | How to use it, all keys |
 | [PARITY.md](PARITY.md) | What each of the four windows can do |
 | [FRONTEND_BENCHMARKS.md](FRONTEND_BENCHMARKS.md) | Measurements of all four |
-| [FRONTEND_ARCHITECTURE.md](FRONTEND_ARCHITECTURE.md) | How it is built, plan for sound |
+| [FRONTEND_ARCHITECTURE.md](FRONTEND_ARCHITECTURE.md) | How it is built |
+| [AUDIO.md](AUDIO.md) | Sound: how it stays in step, what was measured, the waveform |
+| [EXPORT_RANGE.md](EXPORT_RANGE.md) | Exporting a part: pictures, sound, subtitles |
+| [QUEUE.md](QUEUE.md) | The queue on disk, recovery, many videos, long jobs |
 | [TIMELINE_DESIGN.md](TIMELINE_DESIGN.md) | The timeline |
 | [UI_DESIGN_SYSTEM.md](UI_DESIGN_SYSTEM.md) | Colours, sizes, behaviour |
 | [UI_FEATURE_BACKLOG.md](UI_FEATURE_BACKLOG.md) | Done, next, not planned |
-| [FRONTEND_MIGRATION_PLAN.md](FRONTEND_MIGRATION_PLAN.md) | Steps to the switch, compatibility, risks |
+| [FRONTEND_MIGRATION_PLAN.md](FRONTEND_MIGRATION_PLAN.md) | Steps of the switch, compatibility, risks |
 | [STATE.md](STATE.md) | Where the work stands, what was tested and how |
 | [UI_UX_AUDIT.md](UI_UX_AUDIT.md), [FRONTEND_EVALUATION.md](FRONTEND_EVALUATION.md) | Phase 1.4A: what was wrong with the classic window, and why Qt Quick |
 

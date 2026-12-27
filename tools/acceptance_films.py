@@ -1,6 +1,6 @@
-"""The films for ``packaging/acceptance.py``: generated footage with two sound tracks whose beeps can be found again.
+"""Films for ``packaging/acceptance.py`` and ``tools/measure.py``: generated, with beeps in two sound tracks.
 
-    python experiments/frontend/tools/footage.py --only 4k24 1440p24 1080p24
+    python experiments/frontend/tools/footage.py --only 4k24 1440p24 1080p24 4k60
     python tools/acceptance_films.py FOLDER
 
 Beeps are at every whole second in the first track, together with a white square in the picture, and at every half in
@@ -48,9 +48,33 @@ def make(source: Path, target: Path, seconds: int) -> None:
             b.mux(p)
 
 
+def long_one(target: Path, minutes: int) -> None:
+    """Hardly any picture and two hours of changing sound, for the waveform."""
+    with av.open(str(target), "w") as b:
+        v, s = b.add_stream("libx264", rate=1), b.add_stream("aac", rate=RATE, layout="stereo")
+        v.width, v.height, v.pix_fmt = 64, 36, "yuv420p"
+        s.bit_rate = 128000
+        noise = np.random.default_rng(1).normal(0, 0.1, (2, RATE * 10)).astype(np.float32)
+        at = 0
+        for second in range(minutes * 60):
+            picture = av.VideoFrame.from_ndarray(np.full((36, 64, 3), second % 256, np.uint8), "rgb24")
+            b.mux(v.encode(picture))
+            while at < (second + 1) * RATE:
+                k = at % (RATE * 10 - 1024)
+                f = av.AudioFrame.from_ndarray(np.ascontiguousarray(noise[:, k:k + 1024] * (second % 7 / 7)), "fltp",
+                                               "stereo")
+                f.sample_rate, f.pts, f.time_base = RATE, at, Fraction(1, RATE)
+                b.mux(s.encode(f))
+                at += 1024
+        b.mux(v.encode(None))
+        b.mux(s.encode(None))
+
+
 if __name__ == "__main__":
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
-    for name, to, length in (("4k24", "film", 20), ("1080p24", "film-1080p", 4), ("1440p24", "film-1440p", 4)):
+    for name, to, length in (("4k24", "film", 20), ("1080p24", "film-1080p", 4), ("1440p24", "film-1440p", 4),
+                             ("4k60", "film-4k60", 10)):
         make(ROOT / f"build/p14/media/{name}.mp4", out / f"{to}.mp4", length)
         print(out / f"{to}.mp4")
+    long_one(out / "two-hours.mp4", 120)

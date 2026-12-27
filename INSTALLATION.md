@@ -2,7 +2,10 @@
 
 ## Windows 10 and 11 (64-bit)
 
-1. Download **CleanFrame-Setup-…-x64.exe** from the [releases page](https://github.com/Ralkero/CleanFrame/releases).
+> **There is no published installer yet.** 0.1.0 runs [from source](#from-source-on-windows-or-linux). What follows is for the files of the next release,
+> or for those you [build yourself](BUILDING.md).
+
+1. Get **CleanFrame-Setup-…-x64.exe**, later from the [releases page](https://github.com/Ralkero/CleanFrame/releases).
 2. Start it. No administrator rights are needed.
 3. Start CleanFrame. At the first start it looks at your computer and offers the AI parts that fit.
 
@@ -26,9 +29,9 @@ gh attestation verify .\CleanFrame-Setup-0.3.0-beta.1-x64.exe -R Ralkero/CleanFr
 
 Do not switch off your virus scanner for CleanFrame. If it reports something, please open an issue.
 
-### The preview of the new window
+### Trying a build without installing it
 
-`CleanFrame UI Preview` is a folder with a program of its own. Start `CleanFrame.exe` in it; nothing is installed, and an installed
+The folder `CleanFrame` of a build is a complete program. Start `CleanFrame.exe` in it; nothing is installed, and an installed
 CleanFrame stays as it is. It uses the same data folder, so the AI engine, models, projects and finished results that you have are there at once. To
 keep it apart, set `CLEANFRAME_HOME` to another folder before starting it. To remove it, delete the folder.
 
@@ -79,13 +82,13 @@ compiled for your card, up to about 0.75 GB, and Python about 50 MB.
 | Everything else | `%USERPROFILE%\.cleanframe`, or `Data` in the portable version |
 
 Inside: `runtime` (AI engine), `models`, `results` (finished previews), `gpu-kernels` (tuning for your card), `recovery`
-(unsaved work), `logs`, `settings.ini`. The AI parts can go to another drive under **AI components**, the results under
+(unsaved work), `queue` (jobs), `waveforms`, `logs`, `settings.ini`. The AI parts can go to another drive under **AI components**, the results under
 **More → Storage**. The variable `CLEANFRAME_HOME` moves everything, `CLEANFRAME_CACHE` only temporary files.
 
 ## Updating
 
 Close CleanFrame and run the new setup, or unpack the new portable version over the old one. Settings, projects, finished
-previews, models and AI engines stay. An engine is downloaded again only if the new version needs a different one; the
+previews, models, the queue and AI engines stay. An engine is downloaded again only if the new version needs a different one; the
 old one is used until the new one is complete and has passed its test. **More → Check for updates** tells you about new
 versions. It never installs anything by itself.
 

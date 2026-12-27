@@ -213,6 +213,16 @@ def test_choices_are_remembered_and_names_stay_free(ask, tmp_path, monkeypatch):
     assert e.replace and e.result()
 
 
+def test_the_format_follows_the_end_of_a_typed_name(ask, tmp_path):
+    d = ask(last={"suffix": ".mp4", "encoder": "libx265", "quality": "very_high", "subtitles": True})
+    d.path.setText(str(tmp_path / "Trip 1.mkv"))
+    d.path.editingFinished.emit()
+    assert (d._suffix(), d.codec.currentData().id, Path(d.path.text()).name) == (".mkv", "libx265", "Trip 1.mkv")
+    d.path.setText(str(tmp_path / "Trip v1.5"))  # Not the end of a format.
+    d._accept()
+    assert d.result() and Path(d.path.text()).name == "Trip v1.5.mkv"
+
+
 def test_a_bad_pattern_is_not_kept(desk, clip):
     d = desk(clip)
     assert "{x}" in d.s.badName("{x}") and not d.s.badName("{name} {date}")

@@ -213,7 +213,9 @@ Rectangle {
                 acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                 property string shape: "arrow"
                 cursorShape: ({ "horizontal": Qt.SplitHCursor, "open hand": Qt.OpenHandCursor, "closed hand": Qt.ClosedHandCursor, "pointing": Qt.PointingHandCursor })[shape] ?? Qt.ArrowCursor
+                objectName: "timeline field"
                 Accessible.name: "Timeline"
+                Accessible.role: Accessible.Graphic
                 onPressed: e => {
                     forceActiveFocus() // Whatever is being typed ends here, so that keys are commands again.
                     if (e.button === Qt.RightButton) {

@@ -12,18 +12,22 @@ is typical for places that no frame ever showed.
 
 > **Beta.** It works, but it has only been tested on a few computers. Keep your originals. CleanFrame never changes them.
 
-> **A new window is being tried out**, with a timeline, precise masks and a queue. It is not in a release yet.
-> [Pictures and how to start it](docs/ui/README.md).
+> **This page describes what is published: 0.1.0, from source code.** The branches `phase-1.3` to `phase-1.4c` have a Windows
+> installer and a new window with a timeline, sound, a queue that lasts and exports of a part. **They are not released yet**, so there is nothing to
+> download for them. [Pictures, and how to build it yourself](docs/ui/README.md).
 
 ## Install
 
-**[Download the newest version](https://github.com/Ralkero/CleanFrame/releases)** for Windows 10 or 11, 64-bit:
+The [published version](https://github.com/Ralkero/CleanFrame/releases), 0.1.0, has **no installer**. It runs from the source code:
+[how to set that up](INSTALLATION.md#from-source-on-windows-or-linux).
+
+From the next release on, there will be two files for Windows 10 or 11, 64-bit. Until then you can [build them](BUILDING.md) in a few minutes:
 
 - **CleanFrame-Setup-…-x64.exe** installs it. No administrator rights are needed.
 - **CleanFrame-Portable-…-x64.zip** runs from any folder and keeps its data there.
 
-Windows warns about the file, because it has no paid signature yet.
-[What to do then](INSTALLATION.md#windows-warns-about-the-file), and how to check that it is the right file.
+Windows warns about them, because they have no paid signature.
+[What to do then](INSTALLATION.md#windows-warns-about-the-file).
 
 At the first start, CleanFrame looks at your computer, shows which AI parts fit and how big they are, and downloads only
 what you choose. After that it works offline.
@@ -76,8 +80,8 @@ Every area is rendered and kept on its own, so you can finish one, then take you
 
 ## What it does not do yet
 
-Masks do not move: one painted shape covers a chosen stretch of time. There is no automatic text detection, tracking
-or sound during playback. [KNOWN_ISSUES.md](KNOWN_ISSUES.md) lists the limits and [ROADMAP.md](ROADMAP.md) what is next.
+Masks do not move: one painted shape covers a chosen stretch of time. There is no automatic text detection or tracking, and
+sound during playback only in the new window. [KNOWN_ISSUES.md](KNOWN_ISSUES.md) lists the limits and [ROADMAP.md](ROADMAP.md) what is next.
 
 ## Help
 

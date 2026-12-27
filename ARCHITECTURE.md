@@ -113,7 +113,9 @@ cleaned".
    every audio packet), then renames it into place. It refuses to write over the source.
 
 In the window, `desk/results.py` does step 3 on its own thread after every change. `desk/session.py` keeps a recovery copy
-of unsaved work. `desk/queue.py` gives each job a copy of the project, so painting can go on.
+of unsaved work. `desk/queue.py` gives each job a copy of the project, so painting can go on, and `desk/keep.py` keeps the list on disk
+([docs/ui/QUEUE.md](docs/ui/QUEUE.md)). For a part of a video, `media/cut.py` decides what happens to sound, subtitles and chapters
+([docs/ui/EXPORT_RANGE.md](docs/ui/EXPORT_RANGE.md)). Sound during playback: [docs/ui/AUDIO.md](docs/ui/AUDIO.md).
 
 ## Adding an engine
 
@@ -172,7 +174,7 @@ checked against GitHub's hash, and starting the setup is always a click by the u
 
 | Path | Role |
 |---|---|
-| `media/` | Probing, exact seeking, colour conversion, encoders |
+| `media/` | Probing, exact seeking, colour conversion, encoders, sound, waveform, cutting out a part |
 | `masks/` | Areas: paint, times, settings, locks, undo |
 | `backends/` | The engines behind one interface |
 | `models/` | Pinned downloads, checksums, licences |
@@ -180,8 +182,9 @@ checked against GitHub's hash, and starting the setup is always a click by the u
 | `components/` | AI engines: the list, downloads, installing, repairing |
 | `updates.py`, `about.py` | Looking for new versions; version details and the report for bug reports |
 | `evaluation/` | Test footage and metrics |
-| `desk/` | What both windows share: the worker, the queue, opening, recovery, playing in time, masks as pictures |
+| `desk/` | What both windows share: the worker, the queue, opening, recovery, playing in time, sound output, many videos, masks as pictures |
+| `guard.py` | Keeps tests and tools away from a person's data |
 | `ui/` | The classic window: `chrome.py` is layout, `window.py` behaviour. Also the dialogs both windows use, and `app.py`, which starts one of them |
 | `quick/` | The new window: Python objects that decide, and `ui/*.qml` that show |
 | `worker.py` | The inference process |
-| `project.py` | `.cleanframe` files (a zip of JSON and PNG masks). Format 3 only if there is protection, a marker or a loop range, otherwise 2 |
+| `project.py` | `.cleanframe` files (a zip of JSON and PNG masks). Format 3 only if there is protection, a marker, a loop range or an export range, otherwise 2 |

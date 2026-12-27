@@ -1,7 +1,7 @@
 # Architecture of the new window
 
 One Python program with Qt Quick, beside the classic window and on top of the same core. This page first describes what is in
-`src/cleanframe/quick`, then plans for sound, then the Rust prototype.
+`src/cleanframe/quick`, then the Rust prototype.
 
 ```text
 ┌─────────────────── CleanFrame (Python, Qt Quick) ───────────────────┐
@@ -68,19 +68,9 @@ card. `tools/acceptance.py` does a whole project at 4K with ProPainter. `tools/c
 
 ## Playback and sound
 
-There is no sound in any version. The plan:
+The sound output is the clock, and pictures follow it. See [AUDIO.md](AUDIO.md).
 
-1. FFmpeg decodes the audio stream on the player thread; `swresample` brings it to 48 kHz stereo float.
-2. A ring buffer of 200 ms feeds the sound card, on Rust with `cpal` (Apache 2.0), on Qt with `QAudioSink` (LGPL).
-3. **The sound card is the clock.** The number of samples played gives the time, and the video frame that is due follows
-   from it. This replaces the present clock in one place.
-4. Pause and jump empty the buffer; a request number keeps old samples out, as for frames.
-5. Half and double speed use FFmpeg's `atempo`, which keeps the pitch. Outside 0.5 to 2 the sound is off.
-6. Reverse playback decodes one group of frames forward and shows it backwards. With long groups at 4K that needs up to
-   several GB, so it would use smaller pictures.
-
-J/K/L: L locks an area and K is new for markers. Offering J/K/L means moving those, which is a decision about habits and
-listed in the [backlog](UI_FEATURE_BACKLOG.md).
+Playing backwards is not possible. It would mean decoding a group of frames forward and showing it backwards, which needs up to several GB at 4K.
 
 # The Rust prototype
 

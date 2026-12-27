@@ -1,6 +1,6 @@
 # What each window can do
 
-As of 0.4.0-preview.1. **Yes**: fully there and covered by automatic tests or measurements. Anything less is said in words. "Classic" is the
+As of 0.4.0-preview.2. **Yes**: fully there and covered by automatic tests or measurements. Anything less is said in words. "Classic" is the
 normal window, "New" the Qt Quick window in `src/cleanframe/quick`. The two prototypes are in `experiments/frontend`, are
 experimental as a whole, and are no longer developed.
 
@@ -55,11 +55,11 @@ experimental as a whole, and are no longer developed.
 | Loop range, repeat as a choice | No | Yes | No | Yes |
 | Snapping | No | Yes | Partly | Yes |
 | Height can be changed, compact form | No | Yes | Height | Yes |
-| Overview of the whole video as a strip of its own | No | Yes | No | **Deferred**: a scroll bar, Shift+Z and "Zoom to…" do its work |
-| Detected scene cuts | No | Yes | No | **Deferred**: only used by the engines |
+| Overview of the whole video as a strip of its own | No | Yes | No | Yes, while zoomed in |
+| Detected scene cuts | No | Yes | No | Yes, with jumping from cut to cut |
 | Playback at full size, 4K at 60 fps | Made smaller above 1600 px | Yes | Yes | Yes, see [benchmarks](FRONTEND_BENCHMARKS.md) |
 | Playback speeds | ¼ to 2 | Several | Several | 0.1 to 4 |
-| Sound | No | No | No | **Deferred** |
+| Sound, with volume, tracks, output and waveform | No | No | No | Yes on Windows, [measured](AUDIO.md). Linux unverified |
 
 ## Results and comparison
 
@@ -75,7 +75,7 @@ experimental as a whole, and are no longer developed.
 
 | | Classic | Rust prototype | Qt Quick prototype | New |
 |---|---|---|---|---|
-| Queue with order, history, retry | No | Yes | No | Yes; waiting jobs are not kept for the next start |
+| Queue with order, history, retry | No | Yes | No | Yes, kept after closing and crashes |
 | Pause, stop, stop without losing finished work | Yes | Yes | Stop | Yes |
 | Details: area, frames, speed, memory, working size | Percentage and time | Yes | Percentage | Yes |
 | Says when an edit overtakes a job | No | Partly | No | Yes |
@@ -85,9 +85,13 @@ experimental as a whole, and are no longer developed.
 | | Classic | Rust prototype | Qt Quick prototype | New |
 |---|---|---|---|---|
 | Export with format, quality, subtitles | Yes | H.264 only | H.264 only | Yes, the same dialog |
+| Export of a part, patterns for names | No | No | No | Yes |
+| The same areas for many videos | One at a time | No | No | Yes |
+| Notifications, task bar, staying awake | No | No | No | Yes |
 | Setup, AI components, storage, updates, About | Yes | No | No | Yes, the same windows |
 | Command search, workspaces, panels that can be resized | No | Yes | Partly | Yes |
-| Names for screen readers | Yes | Yes | Without plain texts | Yes; real speech output is unverified |
+| Keys of one's own | No | No | No | Yes |
+| Names for screen readers | Yes | Yes | Without plain texts | Yes, plain texts since 1.4C; real speech output is unverified |
 | Everything reachable by keyboard | Yes | Partly | Partly | Yes, tested control by control |
 | In the Windows package | Yes | No | No | Yes |
 | Linux | Unverified | Unverified | Unverified | Unverified |

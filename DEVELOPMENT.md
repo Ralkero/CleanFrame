@@ -32,6 +32,10 @@ On Windows set `PYTHONUTF8=1` if you print file names.
 | `test_access.py` | The new window without a mouse: every control reachable, named and visibly focused; contrast |
 | `test_graphics.py` | Every pixel of the drawn window against a calculation of its own, on the graphics card and in software |
 | `test_launcher.py` | Which window starts, switching, and falling back to the classic one |
+| `test_sound.py`, `test_wasapi.py`, `test_waveform.py` | Sound in step with a pretended output, every sample handed to Windows, the waveform |
+| `test_range_export.py`, `test_range_window.py`, `test_targets.py` | Exports of a part: every kind of sound, subtitles, chapters; names and places |
+| `test_queue.py`, `test_batch.py`, `test_long_work.py` | The queue after crashes and damage, many videos, time left, notifications |
+| `test_scenes.py` | Scene cuts and jumping between them |
 | `test_isolation.py` | That nothing here can change a person's data |
 | `test_gpu.py` | Each engine on the GPU, and that ProPainter is steadier than LaMa |
 
@@ -42,7 +46,7 @@ The finished Windows files have their own tests, see [BUILDING.md](BUILDING.md).
 
 ### The new window
 
-Start it with `.venv\Scripts\python -m cleanframe --new`. How it is built: [docs/ui/FRONTEND_ARCHITECTURE.md](docs/ui/FRONTEND_ARCHITECTURE.md).
+Start it with `.venv\Scripts\python -m cleanframe`. How it is built: [docs/ui/FRONTEND_ARCHITECTURE.md](docs/ui/FRONTEND_ARCHITECTURE.md).
 
 | Tool | |
 |---|---|
@@ -52,6 +56,8 @@ Start it with `.venv\Scripts\python -m cleanframe --new`. How it is built: [docs
 | `tools/check_pixels.py` | Compares the drawn window with what it should be. `--stale` breaks it on purpose |
 | `tools/check_sizes.py` | One Windows scaling at every screen size: overlaps, missing controls, exact painting |
 | `tools/acceptance.py` | A whole project at 4K with the AI engines: 27 steps in three programs |
+| `tools/check_sync.py`, `tools/loopback.py` | How far sound and picture are apart, recorded from Windows' output. Plays very quiet beeps |
+| `packaging/acceptance.py` | The same with the finished app and 34 steps, see [BUILDING.md](BUILDING.md) |
 | `tools/screenshots.py` | The pictures in the documents |
 | `tools/shaders.py` | Compiles the shaders. The results are in the repository, so this is only needed after a change |
 | `experiments/frontend/tools/bench.py` | Measures all four windows |

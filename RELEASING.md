@@ -48,7 +48,8 @@ $env:CLEANFRAME_HOME = 'D:\cf-test'; dist\CleanFrame\CleanFrame.exe
 ```
 
 Then by hand: complete the setup, open a real video, paint, preview with High quality, export, close, open the project
-again and preview: nothing may be rendered again. Write the date, card and driver into `PROJECT_STATE.md`.
+again and preview: nothing may be rendered again. Listen to the sound, best with a person speaking in the picture. Close with a job in the queue, open
+again, press "Go on". `packaging/acceptance.py` ([BUILDING.md](BUILDING.md)) does most of this by itself, but it cannot hear or see like a person. Write the date, card and driver into `PROJECT_STATE.md`.
 
 If `runtimes.json` changed, also install the engine from nothing, and update from the previous release.
 

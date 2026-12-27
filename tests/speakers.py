@@ -16,6 +16,8 @@ class Gone(Exception):
 class Speakers:
     """Stands in for the module ``wasapi``."""
 
+    __name__ = "tests.speakers"
+
     def __init__(self, rate: int = 48000, wait: float = 0.04, skew: float = 0.0) -> None:
         self.rate, self.wait, self.skew = rate, wait, skew
         self.present, self.usual = {"a": "Speakers", "b": "Headphones"}, "a"

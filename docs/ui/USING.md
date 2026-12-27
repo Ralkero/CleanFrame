@@ -1,15 +1,17 @@
 # Using the new window
 
-CleanFrame has two windows, and both do the same work with the same files:
+CleanFrame has two windows, and both work with the same files:
 
-- the **classic window**, the one of 0.1 to 0.3. It is what CleanFrame starts by itself;
-- the **new window**, in evaluation since 0.4.0-preview.1. Only the separate preview build starts it by itself.
+- the **new window**, which opens by itself since 0.4.0-preview.2;
+- the **classic window**, the one of 0.1 to 0.3. It has no sound, timeline, queue or partial export.
+
+Whoever chose a window keeps it. This page is about the new one.
 
 ## Choosing a window
 
 | From | How |
 |---|---|
-| The classic window | More → "Try the new window…" |
+| The classic window | More → "Switch to the new window…" |
 | The new window | CleanFrame menu → "Switch to the classic window…" |
 | A terminal | `cleanframe --new` or `cleanframe --legacy`, also with a file. This goes before the choice in the app and does not change it |
 
@@ -41,7 +43,13 @@ Protected pixels win over paint, expansion and soft edge. The AI does not get to
 that the decoder gave. Changing the protection makes the finished results of that area out of date, as changing the paint does.
 
 **Settings of an area.** New areas share the project's settings. "Only this area" gives one its own. Finished areas keep the
-settings they were made with. A locked area (**L**) cannot be changed or made again.
+settings they were made with.
+
+| | Repairs it | Shows its paint | Can be changed |
+|---|---|---|---|
+| Eye off (**V**) | yes | no | yes |
+| Area not used (**Shift+V**) | **no**, also not in exports | yes | yes |
+| Locked (**L**) | yes, with what is finished | yes | no. "Unlock" stands above the grey settings |
 
 ## Looking and comparing
 
@@ -81,12 +89,38 @@ only the selected area.
 
 After a preview the clip plays by itself. This, and whether it repeats, are two separate settings.
 
+## Sound
+
+- The loudspeaker below the picture mutes (**Shift+M**), the slider beside it sets the volume, the arrow opens the rest: track, output, and a delay for
+  wireless headphones that do not tell Windows how slow they are. If lips and voice do not fit there, raise it until they do.
+- At speeds from 0.5 to 2 the pitch stays. At others there is no sound.
+- The waveform on the timeline (**W**) helps to find a word or a cut. Pull its lower edge to change its height.
+- All of this only concerns what you hear here. An export always keeps the video's own sound, with all tracks.
+
+How exactly it is in step: [AUDIO.md](AUDIO.md).
+
+## Exporting a part
+
+1. Go to the first frame and press **Alt+[**, go to the last and press **Alt+]**. Or drag the green handles in the ruler, or use "Export range between the
+   markers here".
+2. **Export** (**Ctrl+E**) offers this part or the whole video, and says what happens to the sound and what still has to be cleaned.
+
+Only what the part needs is cleaned, and it stays finished for later. The loop range is something else and does not matter here.
+Details: [EXPORT_RANGE.md](EXPORT_RANGE.md).
+
+The export window remembers format, quality and folder. The pattern for names is in the settings. Exports go into the queue, so you can add several.
+
 ## Queue
 
 Every preview and export goes into the queue (**Ctrl+J**), and the window stays free. Each job works with the areas as they were
 when it was added. If you change one of them afterwards, the job says so, and a click brings it up to date. Waiting
 jobs can be moved and removed. A stopped or failed one can be started again and reuses everything that it had finished.
-Closing asks if something is running. Waiting jobs are not kept for the next start.
+Closing asks if something is running. **The queue is kept**, also after a crash or a power cut. At the next start nothing begins by itself: "Go on"
+continues, and uses everything that was finished.
+
+- Jobs can be paused one by one, moved, and tried again. Point at one that does not start to read why, such as a video that was moved.
+- For long work, the settings have notifications, progress in the task bar, an icon beside the clock, and keeping the computer awake.
+- CleanFrame never switches the computer off.
 
 The details of a running job name the area, the engine, the graphics card, the frames to go, the speed, the time left, the
 working size and the graphics memory. If something is not known, it is left out.
@@ -117,19 +151,26 @@ For a series with the same logo in the same place: open the new video, choose **
 
 "Use a picture as paint" does the same for a single area from a black and white picture.
 
+### Many videos at once
+
+**CleanFrame → Use these areas for more videos…** does this for a whole series. Add the videos, look at each picture and move the areas if the
+logo is a little elsewhere, choose format and folder, and add them all to the queue. Here expansion and soft edge grow and shrink with
+the size, and times go by the clock, so another frame rate does not matter. Every video gets a project and results of its own.
+
 ## Projects and results
 
 | | |
 |---|---|
 | Projects of 0.1 to 0.3 | open in both windows |
 | Finished results | are shared by both windows, and by the installed CleanFrame if it uses the same results folder |
-| Project without protection, markers and loop range | is saved in the format of 0.2 and 0.3, which can open it |
+| Project without protection, markers, loop range and export range | is saved in the format of 0.2 and 0.3, which can open it |
 | Project with one of them | is saved in format 3. CleanFrame 0.3.0-beta.1 and older refuse it. If the project was opened in the older format, a copy "for CleanFrame 0.3" is kept beside it |
-| The classic window of 0.4 | respects protection, and keeps markers and loop range without showing them |
+| The classic window of 0.4 | respects protection, and keeps markers, loop range and export range without showing them |
 
 ## All keys
 
-**F1** shows them in the app, and **Ctrl+K** finds every command, also those without a key.
+**F1** shows them in the app, and "Change keys…" there lets you choose others. If a key is taken already, you are asked. These are the usual ones.
+**Ctrl+K** finds every command, also those without a key.
 
 | | |
 |---|---|
