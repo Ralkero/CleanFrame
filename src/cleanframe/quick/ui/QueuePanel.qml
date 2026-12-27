@@ -85,6 +85,23 @@ FocusScope {
             Told { text: q.whole.work; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2; Layout.fillWidth: true }
         }
         RowLayout {
+            objectName: "queue unsaved"
+            visible: studio.jobs.persist.text !== ""
+            Layout.fillWidth: true; Layout.margins: 14; Layout.topMargin: 0
+            spacing: 9
+            Icon { name: "triangle-alert"; color: Theme.c.warn; Layout.alignment: Qt.AlignTop }
+            ColumnLayout {
+                Layout.fillWidth: true; spacing: 5
+                Told { text: studio.jobs.persist.text; Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: Theme.sizeSmall }
+                Flow {
+                    Layout.fillWidth: true; spacing: 5
+                    TextButton { implicitHeight: 24; font.pixelSize: Theme.sizeSmall; text: "Try again"; onClicked: studio.jobs.act("save", "") }
+                    TextButton { implicitHeight: 24; font.pixelSize: Theme.sizeSmall; text: "Keep it elsewhere…"; onClicked: studio.jobs.act("elsewhere", "") }
+                    TextButton { implicitHeight: 24; font.pixelSize: Theme.sizeSmall; visible: !studio.jobs.persist.accepted; text: "Go on without saving"; tip: "Stops asking. The work itself goes on either way."; onClicked: studio.jobs.act("unkept", "") }
+                }
+            }
+        }
+        RowLayout {
             visible: studio.jobs.held !== "" && !studio.jobs.held.startsWith("A dialog")
             Layout.fillWidth: true; Layout.margins: 14; Layout.topMargin: 0
             Icon { name: "triangle-alert"; color: Theme.c.warn }

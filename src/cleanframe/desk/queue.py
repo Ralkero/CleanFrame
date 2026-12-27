@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import re
+import shutil
 import time
 import uuid
 from collections import deque
@@ -36,6 +37,7 @@ WAITING, RUNNING, PAUSED, STOPPING = "waiting", "running", "paused", "stopping"
 DONE, FAILED, STOPPED, INTERRUPTED = "done", "failed", "stopped", "interrupted"
 AGAIN = (FAILED, STOPPED, INTERRUPTED)  # Can be tried again, or continued.
 OVER = (DONE, *AGAIN)
+RETRY = 20_000  # Milliseconds between attempts to write a list that could not be written.
 #: Why a waiting task does not start by itself: it came from the last time, the user paused it, or something is wrong.
 RESTORED, HELD, TROUBLE = "restored", "paused", "trouble"
 HISTORY = 60  # How many finished tasks are remembered.
@@ -209,6 +211,7 @@ class Queue(QObject):
     emptied = Signal(list)  # Nothing is left that could start. The tasks that ended since work began.
     stuck = Signal(object)  # A task was put aside because something is wrong.
     unsaved = Signal(str)  # The list cannot be kept on disk, and why.
+    kept = Signal()  # Whether the list is on disk changed, one way or the other. See ``persistence``.
 
     def __init__(self, engine: Engine | None, folder: Path, keep: Keep | None = None) -> None:
         """``folder`` is for the copies of projects, if nothing is kept on disk."""
@@ -218,6 +221,9 @@ class Queue(QObject):
         self.notes: list[str] = []  # What to tell about the list from the last time.
         self._soon = QTimer(self, singleShot=True, interval=250, timeout=self.save)
         self.changed.connect(self._soon.start)
+        self._again = QTimer(self, interval=RETRY, timeout=self.save)  # While the list could not be written.
+        self.accepted = False  # The user said to go on without the list on disk.
+        self.trouble = ""  # Why there is no place for the list at all, if so.
         if keep:
             self._load()
         self.held = ""  # Why nothing is started, if so.
@@ -239,22 +245,109 @@ class Queue(QObject):
         if self.tasks:
             self.save()
 
-    def save(self) -> None:
+    def save(self) -> bool:
+        """Write the list. False if it is not on disk afterwards."""
         self._soon.stop()
         over = [t for t in self.tasks if t.state == DONE][HISTORY:]
         for task in over:
             self.tasks.remove(task)
-        if self.keep:
-            before = self.keep.failed
-            if not self.keep.save([to_data(t) for t in self.tasks]) and not before:
-                self.unsaved.emit(self.keep.failed)
-
-    def close(self) -> None:
-        """The window closes. What runs is interrupted, and everything else stays as it is."""
-        self.held = "Closing."
         if not self.keep:
-            return
+            return False
+        before = self.keep.failed
+        ok = self.keep.save([to_data(t) for t in self.tasks])
+        if not ok and not before:
+            self.unsaved.emit(self.keep.failed)
+        if ok:
+            self._again.stop()
+        elif not self._again.isActive():
+            self._again.start()  # It may be a disk that is full for a moment, or a drive that comes back.
+        if bool(before) != bool(self.keep.failed):
+            self.accepted = self.accepted and not ok
+            self.kept.emit()
+        return ok
+
+    def persistence(self) -> dict:
+        """Whether the list is on disk. ``state``: ``saved``; ``unsaved``, when it was written before and the latest
+        changes are not; ``never``, when nothing could be written since the window started; ``none``, when this queue
+        is not meant to be kept. ``at_risk``: there are jobs that closing now would lose."""
+        if not self.keep:
+            return {"state": "none", "why": self.trouble, "at_risk": False, "accepted": False, "folder": ""}
+        state = "saved" if not self.keep.failed else "unsaved" if self.keep.ever else "never"
+        why = f"{self.keep.failed.rstrip('.')} ({self.keep.folder})" if self.keep.failed else ""
+        return {"state": state, "why": why, "folder": str(self.keep.folder),
+                "at_risk": state != "saved" and any(t.state != DONE for t in self.tasks),
+                "accepted": self.accepted and state != "saved"}
+
+    def accept_unsaved(self) -> None:
+        """The user knows, and wants to go on working. Nothing more is asked until it can be written again."""
+        self.accepted = True
+        self.kept.emit()
+
+    def keep_in(self, folder: Path) -> str:
+        """Keep the list in another folder from now on. Returns why not, or nothing if it worked."""
+        new, copied = Keep(folder), []
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            for task in self.tasks:
+                if task.file and task.file.is_file() and task.file != new.snapshot(task.id):
+                    shutil.copy2(task.file, new.snapshot(task.id))
+                    copied.append(task)
+        except OSError as exc:
+            new.failed = exc.strerror or str(exc)
+        if new.failed or not new.save([to_data(t) for t in self.tasks]):
+            for task in copied:
+                new.snapshot(task.id).unlink(missing_ok=True)
+            new.release()
+            return f"{new.failed.rstrip('.')} ({folder})"
+        old, self.keep = self.keep, new
+        for task in copied:
+            task.file = new.snapshot(task.id)
+        if old:  # Its list is in the new place now. Where the old place can still be written, nothing stays there.
+            old.save([], closed=True)
+            old.release()
+        self.trouble, self.accepted = "", False
+        self._again.stop()
+        self.save()
+        self.kept.emit()
+        return ""
+
+    def _closed(self) -> list[dict]:
+        """The list as it is written when the window closes: what runs is interrupted, the rest stays as it is.
+        Changes nothing, so that the window can stay open after all."""
+        out = []
+        for task in self.tasks:
+            data = to_data(task)
+            if task.state in (RUNNING, PAUSED, STOPPING):
+                data["state"] = {STOPPING: STOPPED, PAUSED: WAITING}.get(task.state, INTERRUPTED)
+                data["took"], data["hold"] = round(task.worked(), 1), HELD if task.state == PAUSED else ""
+                if data["state"] == INTERRUPTED:
+                    data["error"] = "CleanFrame was closed while this was running."
+            elif task.state == WAITING and not task.hold:
+                data["hold"] = RESTORED
+            out.append(data)
+        return out
+
+    def save_for_closing(self) -> bool:
+        """Write the list as it has to be found the next time. False if that did not work; see ``persistence``."""
+        if not self.keep:
+            return not any(t.state != DONE for t in self.tasks)
         self._soon.stop()
+        ok = self.keep.save(self._closed(), closed=True)
+        self.kept.emit()
+        return ok
+
+    def close(self) -> bool:
+        """The window closes. What runs is interrupted, and everything else stays as it is. Returns whether the
+        list is on disk."""
+        self.held = "Closing."
+        self._again.stop()
+        if not self.keep:
+            return False
+        self._soon.stop()
+        ok = self.keep.save(self._closed(), closed=True)
+        if not ok:
+            log.error("The queue was not saved when the window closed: %s. Jobs in it: %d", self.keep.failed,
+                      sum(t.state != DONE for t in self.tasks))
         for task in self.tasks:
             if task.state in (RUNNING, PAUSED, STOPPING):
                 task.took, was, task.began = task.worked(), task.state, 0.0
@@ -264,9 +357,9 @@ class Queue(QObject):
                     task.error = "CleanFrame was closed while this was running."
             elif task.state == WAITING and not task.hold:
                 task.hold = RESTORED
-        self.keep.save([to_data(t) for t in self.tasks], closed=True)
         self.keep.release()
         self.keep = None  # From now on the file may belong to another window.
+        return ok
 
     def ready(self) -> list[Task]:
         """What will start by itself, one after the other."""
@@ -345,8 +438,18 @@ class Queue(QObject):
 
     def _copy(self, task: Task, project: Project) -> None:
         task.file = self.keep.snapshot(task.id) if self.keep else self.folder / f"task {task.id}.cleanframe"
-        task.file.parent.mkdir(parents=True, exist_ok=True)
-        project._write(task.file)
+        try:
+            task.file.parent.mkdir(parents=True, exist_ok=True)
+            project._write(task.file)
+        except OSError:
+            if not self.keep:
+                raise
+            # The folder of the queue cannot be written to. The job can still run from a copy that lasts as long as
+            # the window; saving the list will say that it is not on disk.
+            log.warning("A job's copy of the project could not be kept with the queue", exc_info=True)
+            task.file = self.folder / f"task {task.id}.cleanframe"
+            task.file.parent.mkdir(parents=True, exist_ok=True)
+            project._write(task.file)
         task.updated = time.time()
 
     def renew(self, task: Task, project: Project) -> Task | None:

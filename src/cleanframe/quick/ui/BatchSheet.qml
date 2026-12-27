@@ -172,6 +172,14 @@ Sheet {
         }
         Line {}
         RowLayout {
+            objectName: "batch queue unsaved"
+            visible: studio.jobs.persist.text !== ""
+            Layout.fillWidth: true; Layout.leftMargin: 18; Layout.rightMargin: 18; Layout.topMargin: 8
+            spacing: 10
+            Icon { name: "triangle-alert"; color: Theme.c.warn }
+            Told { Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: Theme.sizeSmall; text: studio.jobs.persist.text + " See the queue for what you can do." }
+        }
+        RowLayout {
             Layout.fillWidth: true; Layout.margins: 12; Layout.leftMargin: 18; Layout.rightMargin: 18
             spacing: 10
             Icon { visible: said.color === Theme.c.warn; name: "triangle-alert"; color: Theme.c.warn }

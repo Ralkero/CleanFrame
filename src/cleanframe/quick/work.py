@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from ..desk import previews, targets
 from ..desk.forecast import Ask, Forecast
 from ..desk.keep import Keep
 from ..desk.loading import Loader
-from ..desk.opening import VIDEO_FILTER, Opened, usable
+from ..desk.opening import QUEUE_FOLDER, VIDEO_FILTER, Opened, usable
 from ..desk.queue import (
     AGAIN,
     DONE,
@@ -54,6 +55,9 @@ def span_text(seconds: float) -> str:
     return f"{h} h {m:02d} min" if h else f"{m} min {s % 60:02d} s" if m else f"{s} s"
 
 
+log = logging.getLogger(__name__)
+
+
 class Work(QObject):
     changed = Signal()  # What is finished, or the previews.
     queueChanged = Signal()  # noqa: N815
@@ -62,11 +66,7 @@ class Work(QObject):
     def __init__(self, studio, engine, folder: Path) -> None:
         super().__init__()
         self.s, self.engine, self.folder = studio, engine, folder
-        try:
-            keep = Keep(paths.queue_dir())
-        except OSError:  # Nothing can be written there, so the queue lasts as long as the window.
-            keep = None
-        self.queue = Queue(engine, folder, keep)
+        self.queue = Queue(engine, folder, Keep(self._queue_folder()))
         self.forecast = Forecast()  # How much the waiting jobs are.
         self.forecast.changed.connect(self.progressed)
         self._ended = 0  # Jobs that ended, since each may change what is left for others.
@@ -95,14 +95,109 @@ class Work(QObject):
         q.finished.connect(self._finished)
         q.news.connect(self._news)
         q.stuck.connect(self._stuck)
-        q.unsaved.connect(lambda why: self.s.say(f"The queue cannot be saved, so it is lost when CleanFrame closes. "
-                                                 f"{why}.", kind="warn", stay=True))
+        q.kept.connect(self._kept)
+        self._was_kept = True
         QTimer.singleShot(0, self, self._welcome_back)
+
+    # -- the queue on disk
+    def _queue_folder(self) -> Path:
+        """Where the list of jobs is kept: the usual place, or the folder the user chose instead. Makes nothing;
+        if it cannot be made, saving says so, and the queue works without it."""
+        self._queue_note = ""
+        chosen = self.s.store.value("queue_folder", "")
+        if chosen:
+            if Path(chosen).is_dir():
+                return Path(chosen)
+            self._queue_note = (f"The folder you chose for the queue, {chosen}, is not there. The usual place is "
+                                "used instead.")
+        try:
+            return paths.queue_dir()
+        except OSError as exc:
+            log.warning("The folder for the queue cannot be made", exc_info=True)
+            self._queue_note = f"The folder for the queue cannot be made: {exc.strerror or exc}."
+            return paths.queue_place()
+
+    def _persist(self) -> dict:
+        """Whether the queue is on disk, in words. ``text`` is empty when there is nothing to tell."""
+        p = self.queue.persistence()
+        jobs = sum(t.state != DONE for t in self.queue.tasks)
+        many = f"{jobs} job{'s' * (jobs != 1)}"
+        text = short = ""
+        if p["at_risk"]:
+            short = "Queue not saved"
+            if p["state"] == "never":
+                text = (f"The queue cannot be saved at all, so {many} would be lost if CleanFrame closed. Work goes "
+                        f"on as usual. {p['why']}.")
+            else:
+                text = (f"The latest changes to the queue are not saved, so they would be lost if CleanFrame closed "
+                        f"({many}). What was saved before is still there. {p['why']}.")
+            if p["accepted"]:
+                text = f"The queue is not saved, as you chose ({many}). {p['why']}."
+        return {**p, "text": text, "short": short, "jobs": jobs, "usual": not self.s.store.value("queue_folder", "")}
+
+    def _kept(self) -> None:
+        p = self.queue.persistence()
+        fine = p["state"] == "saved"
+        if fine and not self._was_kept:
+            self.s.say("The queue is saved again.", kind="done")
+        elif not fine and self._was_kept and p["at_risk"]:
+            self.s.say(self._persist()["text"], action="queue", button="Show", kind="warn", stay=True, app=True)
+        self._was_kept = fine or not p["at_risk"]
+        self.queueChanged.emit()
+
+    def save_queue(self) -> None:
+        """Try again now."""
+        if self.queue.save():
+            self.s.say("The queue is saved.", kind="done")
+        else:
+            self.s.say(f"The queue still cannot be saved. {self.queue.persistence()['why']}.", action="queue.elsewhere",
+                       button="Keep it elsewhere…", kind="warn", stay=True)
+        self.queueChanged.emit()
+
+    def keep_queue_elsewhere(self, usual: bool = False) -> None:
+        """Choose another folder for the list of jobs, for this window and those that are started later."""
+        if usual:
+            folder = paths.queue_place()
+        else:
+            start = str(Path.home()) if self.queue.persistence()["state"] != "saved" else str(self.queue.keep.folder)
+            folder = self.s.dialogs.pick_folder("Folder for the queue", start)
+            if not folder:
+                return
+            folder = Path(folder) / QUEUE_FOLDER
+        if self.queue.keep and Path(folder) == self.queue.keep.folder:
+            return self.save_queue()
+        why = self.queue.keep_in(Path(folder))
+        if why:
+            return self.s.say(f"The queue cannot be kept there. {why}.", action="queue.elsewhere",
+                              button="Choose another…", kind="error", stay=True)
+        self.s.store.setValue("queue_folder", "" if usual else str(folder))
+        self.s.say(f"The queue is kept in {folder} from now on.", kind="done")
+        self.queueChanged.emit()
+
+    def may_close(self) -> bool:
+        """Before the window closes: is the queue on disk? If not and jobs would be lost, the user decides."""
+        q = self.queue
+        while not q.save_for_closing():
+            p = self._persist()
+            if not p["at_risk"]:
+                break
+            choice = self.s.dialogs.queue_unsaved(p["jobs"], p["why"])
+            if choice == "back":
+                q.save()  # As an open window's list again, if it works now.
+                return False
+            if choice == "close":
+                log.warning("Closing without the queue on disk, as the user chose: %d jobs", p["jobs"])
+                break
+        return True
 
     def _welcome_back(self) -> None:
         """What was left from the last time. Nothing starts by itself."""
-        for note in self.queue.notes:
-            self.s.say(note, kind="warn", stay=True)
+        for note in (self._queue_note, *self.queue.notes):
+            if note:
+                self.s.say(note, kind="warn", stay=True, app=True)
+        if self._persist()["text"]:  # What was found could not be written into this window's own list.
+            self._was_kept = True
+            self._kept()
         left = self.queue.restored()
         broken = sum(t.state == INTERRUPTED for t in left)
         if left:
@@ -563,6 +658,12 @@ class Work(QObject):
                 q.remove(key)
             case "up" | "down":
                 q.move(key, -1 if what == "up" else 1)
+            case "save":
+                self.save_queue()
+            case "elsewhere":
+                self.keep_queue_elsewhere()
+            case "unkept":
+                q.accept_unsaved()
             case "retry" | "recover":
                 self.trouble = {}
                 if q.held:
@@ -901,6 +1002,7 @@ class Work(QObject):
     waiting = Property(int, lambda s: len(s.queue.waiting()), notify=queueChanged)
     counts = Property("QVariantMap", _counts, notify=queueChanged)
     held = Property(str, lambda s: s.queue.held, notify=queueChanged)
+    persist = Property("QVariantMap", _persist, notify=queueChanged)
     progress = Property("QVariantMap", _progress, notify=progressed)
     overall = Property("QVariantMap", _overall, notify=progressed)
     coverage = Property("QVariantMap", _about, notify=changed)

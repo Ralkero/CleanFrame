@@ -19,6 +19,7 @@ from .session import saved_as_of
 
 VIDEOS = ("mp4", "mkv", "mov", "avi", "webm", "m4v", "ts", "m2ts", "mpg", "mpeg", "wmv", "flv")
 VIDEO_FILTER = f"Videos and projects (*.cleanframe {' '.join(f'*.{s}' for s in VIDEOS)});;All files (*)"
+QUEUE_FOLDER = "CleanFrame queue"  # What the folder is called that the user chose for the queue.
 PROJECT_FILTER = "CleanFrame project (*.cleanframe)"
 PICTURE_FILTER = "Pictures (*.png *.jpg *.bmp *.webp)"
 
@@ -40,8 +41,10 @@ class Opened:
 
     @property
     def queued(self) -> bool:
-        """It is the copy that belongs to a job, so it must not be saved over."""
-        return self.path.parent == paths.queue_dir()
+        """It is the copy that belongs to a job, so it must not be saved over. The queue may be kept in a folder
+        the user chose; those are called "CleanFrame queue"."""
+        return self.path.parent == paths.queue_place() or (
+            self.path.parent.name == QUEUE_FOLDER and self.path.suffix == ".cleanframe")
 
     @property
     def saved_as(self) -> Path | None:

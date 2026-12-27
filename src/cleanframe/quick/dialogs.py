@@ -95,6 +95,22 @@ class Dialogs:
         dialog.setFileMode(QFileDialog.FileMode.ExistingFiles)
         return dialog.selectedFiles() if self.run(dialog) else []
 
+    def queue_unsaved(self, jobs: int, why: str) -> str:
+        """Closing while the queue is not on disk. ``retry``, ``back`` or ``close``."""
+        box = QMessageBox(QMessageBox.Icon.Warning, "The queue is not saved",
+                          f"{jobs} job{'s' * (jobs != 1)} in the queue would be lost.",
+                          QMessageBox.StandardButton.NoButton)
+        box.setInformativeText(f"The queue could not be written to disk. {why}.\n\nFinished results are kept in any "
+                               "case. You can go back and keep the queue in another folder (Queue ▸ Keep it "
+                               "elsewhere).")
+        retry = box.addButton("Try again", QMessageBox.ButtonRole.AcceptRole)
+        back = box.addButton("Go back", QMessageBox.ButtonRole.RejectRole)
+        close = box.addButton("Close without saving", QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(retry)
+        box.setEscapeButton(back)
+        self.run(box)
+        return "retry" if box.clickedButton() is retry else "close" if box.clickedButton() is close else "back"
+
     def pick_folder(self, title: str, start: str) -> str:
         dialog = QFileDialog(None, title, start)
         dialog.setFileMode(QFileDialog.FileMode.Directory)

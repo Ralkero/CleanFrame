@@ -83,6 +83,7 @@ class Keep:
         self.folder = folder
         self.file = folder / f"{uuid.uuid4().hex[:12]}.json"
         self.failed = ""  # Why the last writing did not work.
+        self.ever = False  # Whether anything was written since this window started.
         self._me = {"pid": os.getpid(), "started": psutil.Process().create_time()}
         self._lock = FileLock(self.file.with_suffix(".lock"))
         self._claims: list[_Claim] = []
@@ -113,15 +114,19 @@ class Keep:
                 f.flush()
                 os.fsync(f.fileno())
             if self.file.exists():
-                shutil.copyfile(self.file, self.file.with_suffix(".bak"))
+                # The backup is replaced as a whole as well: one that is cut short would be no backup.
+                before = self.file.with_suffix(".bak-part")
+                shutil.copyfile(self.file, before)
+                replace_file(before, self.file.with_suffix(".bak"))
             replace_file(partial, self.file)
         except OSError as exc:
-            log.warning("The queue could not be saved", exc_info=True)
+            log.warning("The queue could not be saved in %s", self.folder, exc_info=True)
             self.failed = exc.strerror or str(exc)
-            with contextlib.suppress(OSError):
-                partial.unlink(missing_ok=True)
+            for left in (partial, self.file.with_suffix(".bak-part")):
+                with contextlib.suppress(OSError):
+                    left.unlink(missing_ok=True)
             return False
-        self.failed = ""
+        self.failed, self.ever = "", True
         self._at("saved")
         self._settle()  # Whatever was taken over is in this window's list now, on disk.
         return True

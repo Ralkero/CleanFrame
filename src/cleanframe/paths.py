@@ -153,6 +153,11 @@ def queue_dir() -> Path:
     return _sub("queue")
 
 
+def queue_place() -> Path:
+    """Where that is, without making it. It may be impossible to make."""
+    return home() / "queue"
+
+
 def speeds_file() -> Path:
     """How fast this computer was, for estimates."""
     return home() / "speeds.json"

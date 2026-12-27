@@ -203,7 +203,7 @@ class Studio(QObject):
                                     "the next time. Nothing starts by itself then."):
                 self.restart = None
                 return False
-        if not self.may_discard():
+        if not self.may_discard() or not self.work.may_close():
             self.restart = None
             return False
         self.close()
@@ -292,7 +292,7 @@ class Studio(QObject):
             got.info, got.index, opening.default_backend(self.store.value("backend", "")))
         document.markers = tuple(project.markers) if project else ()
         self._dirty, self.shown, self.encoders = got.recovered or got.queued, None, None
-        self._notices = []
+        self._notices = [n for n in self._notices if n.get("app")]  # Those about the video are over.
         self.noticesChanged.emit()
         self.player.set_compositor(None)
         self.view.open(got.info)
@@ -344,7 +344,7 @@ class Studio(QObject):
             self.session.close()
             self.session = None
         self._rescue = None
-        self._notices = []
+        self._notices = [n for n in self._notices if n.get("app")]  # Those about the video are over.
         self.noticesChanged.emit()
         self.opened.emit()
         self.pictureChanged.emit()
@@ -485,13 +485,15 @@ class Studio(QObject):
             self.line.follow()
 
     # -- messages
-    def say(self, text: str, *, action: str = "", button: str = "", kind: str = "info", stay: bool = False) -> None:
-        """A message that does not interrupt. ``action`` is a command that helps. ``kind``: info, done, warn, error."""
+    def say(self, text: str, *, action: str = "", button: str = "", kind: str = "info", stay: bool = False,
+            app: bool = False) -> None:
+        """A message that does not interrupt. ``action`` is a command that helps. ``kind``: info, done, warn, error.
+        ``app``: it is about CleanFrame and not about the open video, so opening another one does not end it."""
         self._notices = [n for n in self._notices if n["text"] != text and not (kind == "info" == n["kind"]
                                                                                 and not n["stay"])][-2:]
         number = next(self._numbers)
         self._notices.append({"id": number, "text": text, "action": action, "button": button, "kind": kind,
-                              "stay": stay})
+                              "stay": stay, "app": app})
         self.noticesChanged.emit()
         if not stay:
             QTimer.singleShot(SOON + 40 * len(text), self, lambda: self.dismiss(number))

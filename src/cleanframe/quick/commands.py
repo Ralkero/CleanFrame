@@ -222,6 +222,15 @@ class Commands(QObject):
             on=lambda: bool(run() and run().state == "paused"))
         add("queue.cancel", "Stop what is running", g, work.queue.cancel, icon="square", video=False,
             why=lambda: "" if run() else idle, words="cancel abort")
+        unkept = lambda: "" if work.queue.persistence()["state"] not in ("saved", "none") else "The queue is saved"  # noqa: E731
+        add("queue.save", "Try to save the queue again", g, work.save_queue, icon="save", video=False, why=unkept,
+            words="persist disk retry")
+        add("queue.elsewhere", "Keep the queue in another folder…", g, work.keep_queue_elsewhere, icon="folder",
+            video=False, words="persist disk storage location")
+        add("queue.usual", "Keep the queue in the usual place again", g, lambda: work.keep_queue_elsewhere(True),
+            icon="folder", video=False, why=lambda: "It is there already" if work.persist["usual"] else "")
+        add("queue.unkept", "Go on without saving the queue", g, work.queue.accept_unsaved, icon="triangle-alert",
+            video=False, why=lambda: unkept() or ("" if work.persist["at_risk"] else "Nothing would be lost"))
         add("queue.cancel all", "Stop everything and empty the queue", g, work.queue.cancel_all, icon="square",
             video=False, why=lambda: "" if run() or work.queue.waiting() else idle)
         add("queue.release", "Start the queue again", g, lambda: work.act("release"), icon="play", video=False,

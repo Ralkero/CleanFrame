@@ -135,7 +135,44 @@ def cf04(folder: Path) -> str:
     return ""
 
 
-FINDINGS = {"cf01": cf01, "cf02": cf02, "cf03": cf03, "cf04": cf04}
+def cf05(folder: Path) -> str:
+    """Queue: a window whose queue cannot be written to disk has to say so, also when it closes."""
+    import os
+
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    sys.path.insert(0, str(isolated.ROOT / "tools"))
+    from PySide6.QtCore import QCoreApplication
+    from quick_driver import Driver
+
+    from cleanframe import paths
+    from cleanframe.desk.queue import Task
+    from cleanframe.quick import dialogs
+
+    asked = []
+    for name, reply in (("ask", True), ("save_first", "drop"), ("queue_unsaved", "close")):
+        setattr(dialogs.Dialogs, name, lambda _s, *a, name=name, reply=reply, **_k: asked.append(name) or reply)
+    blocked = paths.home() / "queue"
+    if blocked.is_dir():
+        blocked.rmdir()
+    blocked.write_text("a file where the folder of the queue should be", "utf-8")
+    d = Driver((1200, 800), False)
+    QCoreApplication.processEvents()
+    work = d.s.work
+    work.queue.tasks.append(Task("preview", "A job that waits", "p", "video.mp4", ranges=[(0, 10)], hold="paused"))
+    saved = work.queue.save()
+    on_disk = work.queue.keep is not None and work.queue.keep.file.is_file()
+    told = [n["text"] for n in d.s.notices if "queue" in n["text"].lower()]
+    print(f"  the folder of the queue cannot be made; a job waits; on disk: {bool(saved) and on_disk}")
+    print(f"  what the window says about it: {told or 'nothing'}")
+    closed = d.s.mayClose()
+    print(f"  closing: {'asked first' if 'queue_unsaved' in asked else 'closed without a word'} (closed: {closed})")
+    blocked.unlink()
+    if not told or "queue_unsaved" not in asked:
+        return "the queue was only in memory, and nothing said so"
+    return ""
+
+
+FINDINGS = {"cf01": cf01, "cf02": cf02, "cf03": cf03, "cf04": cf04, "cf05": cf05}
 
 
 def main(argv: list[str]) -> int:

@@ -33,6 +33,7 @@ Rectangle {
             }
             Told { visible: !p.on && studio.media.open; anchors.fill: parent; horizontalAlignment: Text.AlignRight; text: studio.jobs.coverage.text; font.pixelSize: Theme.sizeSmall; color: Theme.c.text3 }
         }
+        TextButton { flat: true; implicitHeight: 21; visible: studio.jobs.persist.short !== ""; glyph: "triangle-alert"; text: studio.jobs.persist.short; objectName: "queue unsaved note"; tip: studio.jobs.persist.text; onClicked: studio.cmd.run("queue") }
         TextButton { flat: true; implicitHeight: 21; glyph: "list-checks"; text: "Queue" + (studio.jobs.waiting ? "  " + studio.jobs.waiting : ""); objectName: "queue"; keys: "Ctrl+J"; tip: "Everything that runs, waits or is done"; onClicked: studio.cmd.run("queue") }
     }
 }
