@@ -1,3 +1,4 @@
+import gc
 import os
 import sys
 from pathlib import Path
@@ -21,6 +22,14 @@ from cleanframe.masks import MaskDocument, RefineSettings  # noqa: E402
 from cleanframe.media import probe  # noqa: E402
 from cleanframe.pipeline.reconstruct import Engines, Job  # noqa: E402
 from cleanframe.project import ExportSettings, ProcessSettings, Project  # noqa: E402
+
+gc.disable()  # Python would delete objects of Qt in other threads. In the app, desk/tidy.py takes care of that.
+
+
+@pytest.fixture(autouse=True)
+def tidy():
+    yield
+    gc.collect()
 
 
 @pytest.fixture(autouse=True)

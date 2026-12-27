@@ -26,6 +26,7 @@ The new window is now the one that opens. The classic one stays: "Switch to the 
 Fixed:
 
 - The playhead stayed at its old place on the screen when the timeline was scrolled or zoomed.
+- CleanFrame could close without a message, rarely: Python sometimes deleted forgotten parts of the window in a background thread.
 
 ## 0.4.0-preview.1 (unreleased)
 

@@ -55,12 +55,14 @@ def _run(argv: list[str]) -> int:
 
     from PySide6.QtWidgets import QApplication
 
+    from ..desk.tidy import Tidy
     from . import theme
 
     app = QApplication(sys.argv[:1])
     app.setApplicationName("CleanFrame")
     app.setApplicationVersion(__version__)
     app.setWindowIcon(theme.app_icon())
+    app.tidy = Tidy(app)  # Kept, because Qt may be gone before an object that nothing refers to.
     return Launcher(app, chosen == "new", "--new" in argv, file).run()
 
 

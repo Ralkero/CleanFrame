@@ -125,6 +125,8 @@ their size.
 
 - **Qt switches off the window's shortcuts while a `Popup` is open**, even one that is not modal. A panel that stays open must
   be an ordinary item.
+- **Python deletes unused objects in any thread**, and Qt ends the program if one of its own is among them. `desk/tidy.py` leaves that to the
+  window's thread. Only tests in one long process showed it: run `pytest` as a whole now and then, not only `tools/test.py`.
 - **A test of the state is not a test of the picture.** The window once showed an old picture while every value was right.
 - **On a desktop without a screen, Direct3D 11 waits for a refresh that never comes** unless `QT_D3D_NO_VBLANK_THREAD=1`.
 - **AMD's library needs about 10 s at its first use in each process.** Tests that do not need it hide the card
