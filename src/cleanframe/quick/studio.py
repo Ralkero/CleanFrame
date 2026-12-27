@@ -73,6 +73,7 @@ class Studio(QObject):
     # Things that only QML can show.
     markerWanted = Signal(str)  # noqa: N815
     batchWanted = Signal()
+    reportWanted = Signal()  # noqa: N815
     renameWanted = Signal(int)  # noqa: N815
     queueWanted = Signal()  # noqa: N815
     timeWanted = Signal()  # noqa: N815

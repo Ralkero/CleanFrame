@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.fixture
 def person(tmp_path):
-    """A profile that belongs to nobody, with everything CleanFrame keeps in it."""
-    data = tmp_path / "somebody" / ".cleanframe"
+    """A profile that belongs to nobody, with everything CleanFrame keeps in it, where this system keeps it."""
+    data = tmp_path / "somebody" / (".cleanframe" if os.name == "nt" else ".local/share/cleanframe")
     for name in ("results/a/1.run", "sessions/x.json", "queue/1.json", "models/m.pt", "logs/app.log", "temp/t"):
         (data / name).parent.mkdir(parents=True, exist_ok=True)
         (data / name).write_text(f"precious {name}")
@@ -33,9 +33,10 @@ def contents(folder: Path) -> dict:
 
 def program(code: str, person: Path, tmp_path: Path, **more) -> subprocess.CompletedProcess:
     # PYTHONPATH: the program has to use the same source as this run, which CLEANFRAME_SOURCE can change.
-    env = {**os.environ, "CLEANFRAME_KEEP_OUT": str(person), "USERPROFILE": str(person.parent),
+    profile = str(person.parent if os.name == "nt" else person.parents[2])
+    env = {**os.environ, "CLEANFRAME_KEEP_OUT": str(person), "USERPROFILE": profile, "XDG_DATA_HOME": "",
            "PYTHONPATH": os.pathsep.join(filter(None, [str(isolated.SOURCE), os.environ.get("PYTHONPATH", "")])),
-           "HOME": str(person.parent), "CLEANFRAME_KEEP_OUT_REPORT": str(tmp_path / "report.txt"), **more}
+           "HOME": profile, "CLEANFRAME_KEEP_OUT_REPORT": str(tmp_path / "report.txt"), **more}
     env = {k: v for k, v in env.items() if v}
     return subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60,
                           encoding="utf-8")

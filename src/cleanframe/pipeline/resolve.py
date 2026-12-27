@@ -79,6 +79,7 @@ class Piece:
     total: int
     paint: str = ""  # Identifies what was painted, before any settings.
     sizing: dict | None = None
+    planned: dict | None = None  # The sizing as it was first chosen. ``sizing`` may have been lowered since.
     runs: dict[Window, Entry] = field(default_factory=dict)
     ready: np.ndarray = None  # Per frame of the video.
     quick: list[Entry] = field(default_factory=list)  # Quick checks of single frames. Never exported.
@@ -150,6 +151,7 @@ class Piece:
         self.blocked, self.lost, self.runs, self.refused = {}, [], {}, []
         recipe = self.store.recipe()
         self.sizing = recipe["sizing"] if recipe else self.sizing
+        self.planned = recipe.get("planned") if recipe else self.planned
         entries, cut_short = self.store.entries()
         self.damaged = list(cut_short)
         self.lost = [_frames(p) for p in cut_short]

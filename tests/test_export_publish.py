@@ -132,7 +132,8 @@ def test_a_reserved_name_that_was_swapped_is_left_alone(tmp_path, monkeypatch):
     real, done = os.lstat, []
 
     def lstat(path, *a, **k):
-        if not done and Path(os.fsdecode(path)).name == "a.mp4":
+        # Only once the empty file is there: others ask about the name before, to see where it leads.
+        if not done and Path(os.fsdecode(path)).name == "a.mp4" and os.path.exists(path):
             done.append(1)
             os.unlink(path)
             Path(path).write_text("theirs")

@@ -184,6 +184,7 @@ class Worker:
                 log.exception("The graphics card was found but does not work")
                 info["problem"] = f"The graphics card was found but does not work. {type(exc).__name__}: {exc}"
                 info["devices"] = ["cpu"]
+        self._hardware = info
         return {"hardware": info}
 
     def do_self_test(self, message: dict, report) -> dict:
@@ -220,7 +221,20 @@ class Worker:
         log.info("Reconstruct %s: %s", message["ranges"], {k: v for k, v in asdict(done).items() if k != "log"})
         engine = self.engines.loaded()
         return {"summary": asdict(done), "recipes": sorted(job.found.recipes()),
-                "device": self.engines.get(engine).device if engine else ""}
+                "device": self.engines.get(engine).device if engine else "",
+                "diagnostics": self._diagnose("reconstruct", job, [tuple(r) for r in message["ranges"]], done,
+                                              areas=message.get("areas"), quick=message.get("quick", False))}
+
+    def _diagnose(self, kind: str, job, ranges: list, summary=None, **more) -> dict:
+        """What the job did, for its report. Never the reason for a job to fail."""
+        from .pipeline import diagnostics
+
+        try:
+            return diagnostics.collect(kind, job.info, job.index, ranges, job=job if summary is not None else None,
+                                       summary=summary, hardware=getattr(self, "_hardware", None), **more)
+        except Exception as exc:
+            log.exception("The report of this job could not be made")
+            return {"format": diagnostics.FORMAT, "error": f"{type(exc).__name__}: {exc}"}
 
     def do_export(self, message: dict, report) -> dict:
         from .pipeline.composite import Compositor
@@ -240,10 +254,10 @@ class Worker:
         course.expect_like("export", f"export {how}", pixels, n)
         course.expect_like("check", f"check {info.codec}", pixels, n)
         project, info, index, job = self._job(message, report, project)
-        compositor, extra = None, {}
+        compositor, extra, made = None, {}, None
         if message.get("clean", True):
             if any(p.area.start < stop and start < p.area.stop for p in job.found.active()):
-                done = job.run([(start, stop)])
+                made = done = job.run([(start, stop)])
                 extra = {"summary": asdict(done)}
                 log.info("Export needed %s", {k: v for k, v in asdict(done).items() if k != "log"})
             compositor = Compositor(job.found.pieces, strict=True)
@@ -266,7 +280,8 @@ class Worker:
         if n >= 100 and done.encoder != "copy":
             course.speeds.learn(f"export {how}", pixels, (marks[1] - marks[0]) / n)
             course.speeds.learn(f"check {info.codec}", pixels, (clock() - marks[1]) / n)
-        return {**extra, **asdict(done)}
+        result = asdict(done)
+        return {**extra, **result, "diagnostics": self._diagnose("export", job, [(start, stop)], made, export=result)}
 
     def do_clear(self, message: dict, report) -> dict:
         """Delete results the user chose. With ``dry`` only say how much would be freed.

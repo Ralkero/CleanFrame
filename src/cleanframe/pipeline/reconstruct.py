@@ -13,13 +13,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .. import paths
+from .. import __version__, paths
 from ..backends import Backend, Sizing, create
 from ..backends.registry import BACKENDS
 from ..errors import CleanFrameError, OutOfMemory
 from ..hardware import memory_budget
 from ..media import FrameIndex, FrameReader, MediaInfo, YuvCodec
 from ..media.color import planes, to_planar
+from ..models.catalog import CATALOG
 from ..project import Project
 from .course import Course, render_cost, render_kind
 from .integrity import UNREAD, InputError, spans, stand_ins, words
@@ -52,6 +53,9 @@ def work_range(project: Project, start: int, stop: int) -> tuple[int, int]:
     return a, b
 
 
+EVENTS = 200
+
+
 @dataclass
 class Summary:
     """What a job did. Every number is counted, not derived from what should have happened."""
@@ -73,7 +77,23 @@ class Summary:
     # Frames an engine needed that could not be read, and which frame it was given for each. Those of results that
     # were made earlier and used again are here too, with ``made`` saying which is which.
     stand_ins: list = field(default_factory=list)
+    # What was done because memory ran out, in the order it happened: a run cut in two, shorter runs from then on,
+    # or smaller pictures. At most ``EVENTS`` are kept, and ``events_dropped`` counts the rest.
+    events: list = field(default_factory=list)
+    events_dropped: int = 0
     message: str = ""
+
+    def note(self, **event) -> None:
+        if len(self.events) < EVENTS:
+            self.events.append(event)
+        else:
+            self.events_dropped += 1
+
+
+def model_identity(model_id: str | None) -> str:
+    """Which weights and code an engine runs, as the catalog knows them. Empty for engines without a model."""
+    spec = CATALOG.get(model_id or "")
+    return f"{spec.name} {spec.identity}" if spec else ""
 
 
 class Engines:
@@ -159,6 +179,9 @@ class Job:
         self._first: tuple | None = None  # A result that was made while settling the run length.
         self._strict = False
         self._stood: dict[tuple[int, Window], dict[int, int]] = {}  # Stand-ins of the runs inferred in this job.
+        self._retried: dict[tuple[int, Window], int] = {}  # And how often each ran out of memory.
+        self._now: tuple[str, list[int]] = ("", [])  # The area and run that an engine is working on.
+        self._tries = 0
         self.limits: dict[tuple, int] = {}  # Longest run that fits in memory, by engine, size and scale.
         with self._timed("lookup"):
             self.found = Resolution(project.document, project.defaults(), len(index), info.fingerprint, self.library,
@@ -261,6 +284,7 @@ class Job:
         for piece in pieces:
             if piece.sizing is None:
                 piece.sizing = self._sizing(piece)
+                piece.planned = dict(piece.sizing)
         # Until it is known what is missing, expect that everything has to be made that is not ready yet.
         self._expect([(p, sum(int(np.count_nonzero(~p.ready[a:b] | (force and self._only is None)))
                               for a, b in ranges)) for p in pieces])
@@ -461,7 +485,8 @@ class Job:
     def _save_recipe(piece: Piece) -> None:
         r = piece.region.rect
         piece.store.save_recipe({"sizing": piece.sizing, "engine": piece.settings.backend, "crop": [r.x, r.y, r.w, r.h],
-                                 "settings": asdict(piece.settings)})
+                                 "settings": asdict(piece.settings),
+                                 **({"planned": piece.planned} if piece.planned else {})})
 
     def _fit(self, engine: Backend, piece: Piece, windows: list[Window]) -> list[Window]:
         """Settle the run length of a new recipe by trying it. The estimate of what fits is sometimes too high, and
@@ -486,8 +511,10 @@ class Job:
         if s["window"] >= 32:
             window = max(24, s["window"] * 4 // 5)
             piece.sizing = {**s, "window": window, "overlap": min(s["overlap"], window // 3)}
+            self.summary.note(what="window", area=piece.area.name, was=s["window"], now=window)
         else:
             piece.sizing = {**s, "scale": max(0.3, round(s["scale"] - 0.05, 2))}
+            self.summary.note(what="scale", area=piece.area.name, was=s["scale"], now=piece.sizing["scale"])
         gc.collect()
         engine.free_cache()
         found = sorted({w for a, b in self.ranges for w in piece.windows(a, b, self.found.cuts)})
@@ -507,12 +534,23 @@ class Job:
             if part := n.part(window):
                 masks[part[0] - window.start : part[1] - window.start] |= n.hole
         self.lowest = scale
-        return self._infer(engine, frames, masks, scale, tick), self.lowest
+        self._now, self._tries = (piece.area.name, [window.start, window.stop]), 0
+        try:
+            return self._infer(engine, frames, masks, scale, tick), self.lowest
+        finally:
+            self._retried[id(piece), window] = self._tries
 
     def _provenance(self, piece: Piece, window: Window) -> dict:
         """What a result has to say about how it was made, beyond its pixels."""
         stood = self._stood.get((id(piece), window))
-        return {"stood_in": sorted(map(list, stood.items())), "stood_reason": UNREAD} if stood else {}
+        kind = BACKENDS[piece.settings.backend]
+        # For the report of a job, also when this result is used again much later. See pipeline/diagnostics.py.
+        # No time of day: the same work must give the same file, and the file has a date of its own.
+        sizing = piece.sizing or {}  # A check of single frames has none.
+        made = {"engine": piece.settings.backend, "model": model_identity(kind.model_id),
+                "window": sizing.get("window", 0) if piece.temporal else 0, "planned_scale": sizing.get("scale", 1.0),
+                "retries": self._retried.get((id(piece), window), 0), "app": __version__}
+        return made | ({"stood_in": sorted(map(list, stood.items())), "stood_reason": UNREAD} if stood else {})
 
     def _read(self, piece: Piece, window: Window, crops: dict[int, np.ndarray]) -> dict[int, int]:
         """Put the pictures of a run into ``crops``. A damaged file can leave frames out. Returns which other frame
@@ -558,6 +596,11 @@ class Job:
                 return self._scaled(engine, frames, masks, scale, tick)
             except OutOfMemory:
                 self.summary.failed_calls += 1
+                self._tries += 1
+                then = "nothing smaller is left" if n < 2 * 12 and scale <= 0.3 else \
+                    "shorter runs" if self._strict else "run cut in two" if n >= 2 * 12 else "smaller pictures"
+                self.summary.note(what="memory", area=self._now[0], window=self._now[1], frames=n,
+                                  scale=round(scale, 3), then=then)
                 if n < 2 * 12 and scale <= 0.3:
                     raise
             if self._strict:

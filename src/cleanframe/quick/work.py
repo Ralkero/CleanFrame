@@ -7,11 +7,13 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+from PySide6.QtGui import QGuiApplication
 
 from .. import paths
 from ..backends.registry import BACKENDS
 from ..components import runtimes
 from ..desk import previews, targets
+from ..desk import report as reporting
 from ..desk.forecast import Ask, Forecast
 from ..desk.keep import Keep
 from ..desk.loading import Loader
@@ -61,6 +63,7 @@ log = logging.getLogger(__name__)
 class Work(QObject):
     changed = Signal()  # What is finished, or the previews.
     queueChanged = Signal()  # noqa: N815
+    reportChanged = Signal()  # noqa: N815
     progressed = Signal()
 
     def __init__(self, studio, engine, folder: Path) -> None:
@@ -104,6 +107,7 @@ class Work(QObject):
         """Where the list of jobs is kept: the usual place, or the folder the user chose instead. Makes nothing;
         if it cannot be made, saving says so, and the queue works without it."""
         self._queue_note = ""
+        self._report: dict | None = None  # Of the job whose report is open.
         chosen = self.s.store.value("queue_folder", "")
         if chosen:
             if Path(chosen).is_dir():
@@ -660,6 +664,8 @@ class Work(QObject):
                 q.move(key, -1 if what == "up" else 1)
             case "save":
                 self.save_queue()
+            case "report" if task:
+                self.show_report(task)
             case "elsewhere":
                 self.keep_queue_elsewhere()
             case "unkept":
@@ -998,6 +1004,60 @@ class Work(QObject):
                        self.s.project_id, Path(self.s.info.path).name, areas=sorted({e["area_id"] for e in stood}),
                        ranges=[tuple(r) for r in merged], force=True, only=[list(r) for r in ranges]))
 
+    # -- the report of a job
+    def show_report(self, task: Task) -> None:
+        self._report = reporting.make(task)
+        self.reportChanged.emit()
+        self.s.reportWanted.emit()
+
+    def report_last(self) -> None:
+        """Of the job that ended last."""
+        over = [t for t in self.queue.tasks if t.state in OVER]
+        if over:
+            self.show_report(max(over, key=lambda t: t.updated))
+
+    def _shown_report(self) -> dict:
+        r = self._report
+        if not r:
+            return {}
+        row = lambda c: {**c, "label": reporting.LABEL[c["state"]]}  # noqa: E731
+        return {"state": r["state"], "label": reporting.LABEL[r["state"]],
+                "title": f"{reporting.KIND.get(r['job']['kind'], '')}: {r['job']['title']}",
+                "lines": reporting.brief(r), "problems": [row(c) for c in reporting.problems(r)],
+                "checks": [row(c) for c in r["checks"]], "text": reporting.text(r)}
+
+    @Slot()
+    def closeReport(self) -> None:  # noqa: N802
+        self._report = None
+
+    @Slot()
+    def copyReport(self) -> None:  # noqa: N802
+        if self._report:
+            QGuiApplication.clipboard().setText(reporting.text(self._report))
+            self.s.say("The report is on the clipboard.", kind="done")
+
+    @Slot(str)
+    def saveReport(self, kind: str) -> None:  # noqa: N802
+        """As text for reading or as JSON for programs, where the user says. Nothing is sent anywhere."""
+        r = self._report
+        if not r:
+            return
+        safe = "".join(c if c.isalnum() or c in " -_()." else "_" for c in r["job"]["title"])[:60].strip() or "job"
+        stamp = time.strftime("%Y-%m-%d %H%M", time.localtime(r["job"]["ended"] or r["written_at"]))
+        start = Path(self.s.store.value("report_folder", "") or self.s.store.value("folder", "") or Path.home())
+        name = self.s.dialogs.pick("Save the report", str(start / f"CleanFrame report {safe} {stamp}.{kind}"),
+                                   "Structured data (*.json)" if kind == "json" else "Text (*.txt)", save=True)
+        if not name:
+            return
+        try:
+            Path(name).write_text(reporting.as_json(r) if kind == "json" else reporting.text(r) + "\n", "utf-8")
+        except OSError as exc:
+            self.s.say(f"The report could not be saved: {exc.strerror or exc}.", kind="error", stay=True)
+            return
+        self.s.store.setValue("report_folder", str(Path(name).parent))
+        self.s.say(f"Saved {Path(name).name}", kind="done")
+
+    jobReport = Property("QVariantMap", _shown_report, notify=reportChanged)  # noqa: N815
     tasks = Property("QVariantList", _tasks, notify=queueChanged)
     waiting = Property(int, lambda s: len(s.queue.waiting()), notify=queueChanged)
     counts = Property("QVariantMap", _counts, notify=queueChanged)

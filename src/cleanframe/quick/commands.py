@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QKeySequence
 
+from ..desk.queue import OVER
 from .tools import TOOLS
 
 NO_VIDEO = "Open a video first"
@@ -223,6 +224,9 @@ class Commands(QObject):
         add("queue.cancel", "Stop what is running", g, work.queue.cancel, icon="square", video=False,
             why=lambda: "" if run() else idle, words="cancel abort")
         unkept = lambda: "" if work.queue.persistence()["state"] not in ("saved", "none") else "The queue is saved"  # noqa: E731
+        add("queue.report", "Report of the last job: what it did and what was checked…", g, work.report_last,
+            icon="file-text", video=False, words="diagnostics details checks log",
+            why=lambda: "" if any(t.state in OVER for t in work.queue.tasks) else "No job has ended yet")
         add("queue.save", "Try to save the queue again", g, work.save_queue, icon="save", video=False, why=unkept,
             words="persist disk retry")
         add("queue.elsewhere", "Keep the queue in another folder…", g, work.keep_queue_elsewhere, icon="folder",
@@ -519,7 +523,7 @@ class Commands(QObject):
 
     @Slot(str)
     def run(self, key: str) -> None:
-        for what in ("retry", "recover"):
+        for what in ("retry", "recover", "report"):
             if key.startswith(f"queue.{what} "):
                 return self.s.work.act(what, key.partition(" ")[2])
         c = self.all[key]

@@ -138,6 +138,7 @@ def test_no_change_from_an_open_folder(person, tmp_path, through, attempt):  # n
     done = program(f"""
 import os
 from pathlib import Path
+from cleanframe import guard
 o = Path({str(tmp_path)!r})
 d = os.open({str(way)!r}, os.O_RDONLY)
 assert os.listdir(d), "reading is allowed"
@@ -186,7 +187,12 @@ except Exception:
     print("swallowed")
 print("went on")
 """, person, tmp_path)
-    assert done.returncode and "went on" not in done.stdout and "Trespass" in done.stderr, done.stderr[-600:]
+    if "spawnve" in start and not WINDOWS:
+        # There this is a copy of the program that then becomes the new one. The copy is what is refused, so the
+        # program that asked goes on, without the other one ever having started.
+        assert "went on" in done.stdout and "Trespass" in done.stderr
+    else:
+        assert done.returncode and "went on" not in done.stdout and "Trespass" in done.stderr, done.stderr[-600:]
     assert "without CLEANFRAME_KEEP_OUT" in done.stderr and contents(person) == before
 
 

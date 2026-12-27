@@ -33,6 +33,7 @@ ApplicationWindow {
         function onInfoWanted() { info.sheet().open() }
         function onQueueWanted() { queue.visible ? queue.close() : queue.open() }
         function onBatchWanted() { batch.sheet().open() }
+        function onReportWanted() { report.sheet().open() }
         function onMarkerWanted(id) { marker.sheet().edit(id) }
         function onOpened() { if (!studio.media.open) root.quiet = false; viewport.focusPicture() }
         function onEscaped() {
@@ -89,5 +90,6 @@ ApplicationWindow {
     Later { id: keys; sourceComponent: KeysSheet {} }
     Later { id: info; sourceComponent: InfoSheet {} }
     Later { id: batch; sourceComponent: BatchSheet {} }
+    Later { id: report; sourceComponent: ReportSheet {} }
     Later { id: marker; sourceComponent: MarkerSheet {} }
 }

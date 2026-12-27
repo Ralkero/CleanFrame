@@ -591,6 +591,7 @@ def _validate(partial: Path, info: MediaInfo, index: FrameIndex, wrote: _Written
             abs(made.sar[0] * info.sar[1] / max(1, made.sar[1] * info.sar[0]) - 1) > 0.01:
         raise fail("size", f"The picture is {made.width} × {made.height}, turned by {made.rotation}°.")
     checks["size"] = PASSED
+    looked = 0
     if kept:
         checks["pictures"] = NOT_APPLICABLE  # They were copied as they are, not made.
     else:
@@ -623,8 +624,8 @@ def _validate(partial: Path, info: MediaInfo, index: FrameIndex, wrote: _Written
         checked.append("sound and subtitles against the source")
     log.info("Validated export: %d of %d frames, other tracks %s", len(source), frames.expected, wrote.tracks)
     return checked, frames.report(checks, timing_ms=round(float(drift.max()) * 1000, 3),
-                                  shift_ms=round(head * 1000, 3), pictures_compared=len(wrote.samples) if not kept
-                                  else 0, sound_compared="with the source" if cut and "audio" in kinds else
+                                  shift_ms=round(head * 1000, 3), pictures_compared=looked,
+                                  sound_compared="with the source" if cut and "audio" in kinds else
                                   "by counting its pieces" if "audio" in kinds else "")
 
 

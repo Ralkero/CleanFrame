@@ -178,6 +178,7 @@ FocusScope {
                         Small { visible: t.waits; glyph: "arrow-down"; label: "Later"; onClicked: studio.jobs.act("down", m.id) }
                         Small { visible: m.state === "done" && m.mine && m.kind !== "export"; glyph: "arrow-right"; label: "Go there"; onClicked: studio.jobs.act("go", m.id) }
                         Small { visible: m.state === "done" && m.kind === "export"; glyph: "folder-open"; label: "Show in folder"; onClicked: studio.jobs.act("reveal", m.id) }
+                        Small { visible: m.over; glyph: "file-text"; label: "Report: what it did and what was checked"; objectName: "job report " + index; onClicked: studio.jobs.act("report", m.id) }
                         Small { glyph: "ellipsis-vertical"; label: "More for this job"; objectName: "job more " + index; onClicked: { rowMenu.m = m; rowMenu.popup(this, width - rowMenu.width, height + 2) } }
                         Small { glyph: "x"; label: "Take off the list"; onClicked: studio.jobs.act("remove", m.id) }
                     }
@@ -195,6 +196,7 @@ FocusScope {
         Choice { visible: !!rowMenu.m.again; text: rowMenu.m.state === "interrupted" ? "Go on" : "Try again"; glyph: "rotate-cw"; onTriggered: studio.jobs.act("retry", rowMenu.m.id) }
         Choice { visible: !!rowMenu.m.mine && (rowMenu.waits || !!rowMenu.m.again); enabled: !!rowMenu.m.refreshable; text: "Use the areas as they are now"; glyph: "refresh-cw"; onTriggered: studio.jobs.act("refresh", rowMenu.m.id) }
         Choice { visible: !!rowMenu.m.mine; text: "Add another one with the present areas"; glyph: "list-plus"; onTriggered: studio.jobs.act("renew", rowMenu.m.id) }
+        Choice { visible: !!rowMenu.m.over; text: "Report: what it did and what was checked"; glyph: "file-text"; onTriggered: studio.jobs.act("report", rowMenu.m.id) }
         Choice { visible: !!rowMenu.m.openable; text: "Open its project"; glyph: "folder-open"; onTriggered: studio.jobs.act("open", rowMenu.m.id) }
         Choice { visible: rowMenu.m.kind === "export" && rowMenu.m.state !== "done"; text: "Save elsewhere…"; glyph: "folder-output"; onTriggered: studio.jobs.act("redirect", rowMenu.m.id) }
         Choice { visible: rowMenu.m.kind === "export" && rowMenu.m.state === "done"; text: "Show in folder"; glyph: "folder-open"; onTriggered: studio.jobs.act("reveal", rowMenu.m.id) }
