@@ -43,7 +43,7 @@ jobs:
         run: >
           uv run --no-sync pytest -q -rs
           tests/test_isolation.py tests/test_isolation_links.py tests/test_export_publish.py
-          tests/test_queue_recovery.py tests/test_targets.py tests/test_scene_math.py
+          tests/test_queue_recovery.py tests/test_targets.py tests/test_scene_math.py tests/test_audit_findings.py
       - name: Sixteen made-up scenes, exact checks and the recorded quality
         run: uv run --no-sync pytest -q -rs tests/test_visual_regression.py
       - name: The audited version shows the findings that are about this system
@@ -61,7 +61,8 @@ jobs:
           done
       - name: The new tests fail with the audited version
         run: |
-          for file in tests/test_isolation_links.py tests/test_export_publish.py tests/test_queue_recovery.py; do
+          for file in tests/test_isolation_links.py tests/test_export_publish.py tests/test_queue_recovery.py \
+                      tests/test_audit_findings.py; do
             if CLEANFRAME_SOURCE="$PWD/build/audited/src" uv run --no-sync pytest -q -p no:cacheprovider "$file" > out.txt 2>&1; then
               tail -5 out.txt; echo "::error::$file passes with the audited source"; exit 1
             fi
