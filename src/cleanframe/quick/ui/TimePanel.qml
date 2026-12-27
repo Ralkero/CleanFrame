@@ -189,9 +189,9 @@ Rectangle {
                                 id: icons
                                 anchors { right: parent.right; rightMargin: 3; verticalCenter: parent.verticalCenter }
                                 component Tiny: IconButton { implicitWidth: 18; implicitHeight: Math.min(20, lanes.row - 2); glyphSize: 12; focusPolicy: Qt.NoFocus }
-                                Tiny { visible: track.hovered || !track.model.on; glyph: "power"; tint: track.model.on ? Theme.c.text2 : Theme.c.warn; label: track.model.on ? "Switch off" : "Switch on"; onClicked: studio.paint.flip(track.index, "on") }
-                                Tiny { visible: track.hovered || !track.model.seen; glyph: track.model.seen ? "eye" : "eye-off"; label: track.model.seen ? "Hide its paint" : "Show its paint"; onClicked: studio.paint.flip(track.index, "seen") }
-                                Tiny { visible: track.hovered || track.model.locked; glyph: track.model.locked ? "lock" : "lock-open"; tint: track.model.locked ? Theme.c.accent : Theme.c.text2; label: track.model.locked ? "Unlock" : "Lock"; onClicked: studio.paint.flip(track.index, "locked") }
+                                Tiny { visible: track.hovered || !track.model.on; glyph: "power"; tint: track.model.on ? Theme.c.text2 : Theme.c.warn; label: track.model.on ? "Switch off: previews and exports leave this area out" : "Switch on: previews and exports clean this area again"; onClicked: studio.paint.flip(track.index, "on") }
+                                Tiny { visible: track.hovered || !track.model.seen; glyph: track.model.seen ? "eye" : "eye-off"; label: track.model.seen ? "Hide its paint. Only what you see here changes, not the result" : "Show its paint. It is cleaned either way"; onClicked: studio.paint.flip(track.index, "seen") }
+                                Tiny { visible: track.hovered || track.model.locked; glyph: track.model.locked ? "lock" : "lock-open"; tint: track.model.locked ? Theme.c.accent : Theme.c.text2; label: track.model.locked ? "Unlock, so that it can be changed again" : "Lock against changes by accident. It is still cleaned"; onClicked: studio.paint.flip(track.index, "locked") }
                             }
                         }
                     }

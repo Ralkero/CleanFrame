@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QKeySequence
 
 from .tools import TOOLS
@@ -30,8 +30,16 @@ class Command:
     search: bool = True
 
 
+# Keys with Shift arrive as the sign they make. Shortcuts are written with the key itself.
+PLAIN = dict(zip('{}<>+_?:"|!@#$%^&*()~', "[],.=-/;'\\1234567890`", strict=True))
+TAKEN = {"Q": "Q shows the original while it is held", "X": "X shows the magnifier while it is held",
+         "Tab": "Tab goes from one control to the next", "Return": "Return confirms what is typed",
+         "Enter": "Enter confirms what is typed", "Alt+F4": "Alt+F4 closes the window"}
+
+
 class Commands(QObject):
     ticked = Signal()  # Something may be possible now that was not, or the other way round.
+    keysChanged = Signal()  # noqa: N815
 
     def __init__(self, studio) -> None:
         super().__init__()
@@ -40,6 +48,8 @@ class Commands(QObject):
         self._tick = 0
         self._soon = QTimer(self, singleShot=True, interval=15, timeout=self._ticked)  # Many changes come together.
         self._fill()
+        self.usual = {c.id: c.keys for c in self.all.values()}
+        self._take_keys()
         s = studio
         for signal in (s.told, s.opened, s.edit.changed, s.edit.maskChanged, s.work.changed, s.work.queueChanged,
                        s.play.stateChanged, s.line.markersChanged, s.cuts.made, s.prefs.changed, s.view.looked,
@@ -100,6 +110,8 @@ class Commands(QObject):
             words="import mask paint preset template watermark logo reuse")
         add("batch", "Use these areas for more videos…", g, s.batch_.show, icon="list-video",
             words="batch several many files folder same logo watermark queue")
+        add("project.info", "About this video and project…", g, s.infoWanted.emit, "Alt+Return", icon="info",
+            words="information properties codec size details")
         add("close file", "Close this video", g, s.close_file, "Ctrl+W", icon="x")
         add("recent.clear", "Clear the list of recent files", g, lambda: s.recent.clear(False), icon="trash-2",
             video=False, words="history privacy")
@@ -164,6 +176,9 @@ class Commands(QObject):
             why=locked, on=lambda: edit.preset_name() == "precision", words="1 pixel hair line art")
         add("mask.standard", "Mask preset: Standard", g, lambda: edit.preset("standard"), icon="circle-dashed",
             why=locked, on=lambda: edit.preset_name() == "standard")
+
+        add("device.auto", "Let CleanFrame choose the device", g, lambda: s.limit("device", "auto"), icon="cpu",
+            on=lambda: s.limits["device"] == "auto", words="graphics card processor")
 
         g = "Preview"
         why = work.why_not
@@ -415,6 +430,75 @@ class Commands(QObject):
             words="legacy old interface")
         add("escape", "Give up", g, s.escape, "Esc", video=False, search=False)
 
+    # -- keys that the user chose
+    def _take_keys(self) -> None:
+        own = self.s.prefs.get("keys")
+        for c in self.all.values():
+            mine = own.get(c.id)
+            c.keys = tuple(k for k in mine if isinstance(k, str) and k) if isinstance(mine, list) else self.usual[c.id]
+        self.keysChanged.emit()
+
+    @Slot(str, int, int, result="QVariantMap")
+    def pressed(self, key: str, code: int, modifiers: int) -> dict:
+        """What a press means for a command: the ``keys``, how they are ``shown``, who has them already (``clash``), or
+        why they cannot be used (``problem``). All empty while only Shift, Ctrl or Alt are down."""
+        out = {"keys": "", "shown": "", "clash": "", "problem": ""}
+        if code in (Qt.Key.Key_Shift, Qt.Key.Key_Control, Qt.Key.Key_Alt, Qt.Key.Key_Meta, Qt.Key.Key_AltGr, 0,
+                    Qt.Key.Key_unknown):
+            return out
+        held = modifiers & ~Qt.KeyboardModifier.KeypadModifier.value & ~Qt.KeyboardModifier.GroupSwitchModifier.value
+        shift = bool(held & Qt.KeyboardModifier.ShiftModifier.value)
+        name = QKeySequence(code).toString(QKeySequence.SequenceFormat.PortableText)
+        if name == "Backtab":
+            name = "Tab"
+        name = PLAIN.get(name, name) if shift else name
+        mod = Qt.KeyboardModifier
+        parts = [n for n, m in (("Ctrl", mod.ControlModifier), ("Alt", mod.AltModifier), ("Shift", mod.ShiftModifier),
+                                ("Meta", mod.MetaModifier)) if held & m.value]
+        text = "+".join([*parts, name])
+        if text in TAKEN:
+            return {**out, "problem": TAKEN[text] + "."}
+        clash = next((c.title.rstrip("…") for c in self.all.values() if c.id != key and self._same(text, c.keys)), "")
+        return {**out, "keys": text, "shown": pretty((text,)), "clash": clash}
+
+    @staticmethod
+    def _same(text: str, keys: tuple[str, ...]) -> bool:
+        """Whether one of them is the same. The order of Shift and Alt does not matter."""
+        return any(QKeySequence(k) == QKeySequence(text) for k in keys)
+
+    @Slot(str, str)
+    def setKeys(self, key: str, text: str) -> None:  # noqa: N802
+        """Give a command these keys and no others, or none. Whatever had them loses them."""
+        own = dict(self.s.prefs.get("keys"))
+        for c in self.all.values():
+            if text and c.id != key and self._same(text, c.keys):
+                own[c.id] = [k for k in c.keys if not self._same(text, (k,))]
+        own[key] = [text] if text else []
+        self._store(own)
+
+    @Slot(str)
+    def resetKeys(self, key: str) -> None:  # noqa: N802
+        """The usual ones for one command, or for all. A key that something else uses now stays there."""
+        if not key:
+            return self._store({})
+        own = {k: v for k, v in self.s.prefs.get("keys").items() if k != key}
+        free = [k for k in self.usual[key] if not any(
+            self._same(k, tuple(own.get(c.id, self.usual[c.id]))) for c in self.all.values() if c.id != key)]
+        if len(free) < len(self.usual[key]):
+            own[key] = free
+            self.s.say("Something else uses its usual keys now.")
+        return self._store(own)
+
+    def _store(self, own: dict) -> None:
+        own = {k: v for k, v in own.items() if k in self.usual and tuple(v) != self.usual[k]}
+        self.s.prefs.set("keys", own)
+        self._take_keys()
+
+    def _table(self) -> list[dict]:
+        return [{"id": c.id, "title": c.title, "group": c.group, "keys": pretty(c.keys), "changed":
+                 c.keys != self.usual[c.id], "usual": pretty(self.usual[c.id])} for c in self.all.values()
+                if c.id != "escape"]
+
     # -- for QML
     def blocked(self, c: Command) -> str:
         if c.video and self.s.info is None:
@@ -435,7 +519,7 @@ class Commands(QObject):
 
     @Slot(str, result="QVariantMap")
     def info(self, key: str) -> dict:
-        """What never changes about a command."""
+        """What a command is. Only its keys can change."""
         c = self.all[key]
         return {"title": c.title, "keys": pretty(c.keys), "icon": c.icon, "toggle": c.on is not None}
 
@@ -483,8 +567,10 @@ class Commands(QObject):
         return [{"group": g, "rows": rows} for g, rows in out.items()]
 
     tick = Property(int, lambda s: s._tick, notify=ticked)
-    shortcuts = Property("QVariantList", _shortcuts, constant=True)
-    keyList = Property("QVariantList", _keys, constant=True)  # noqa: N815
+    shortcuts = Property("QVariantList", _shortcuts, notify=keysChanged)
+    keyList = Property("QVariantList", _keys, notify=keysChanged)  # noqa: N815
+    keyTable = Property("QVariantList", _table, notify=keysChanged)  # noqa: N815
+    changed = Property(int, lambda s: sum(c.keys != s.usual[c.id] for c in s.all.values()), notify=keysChanged)
 
 
 HELD = (("Q", "Show the original for as long as it is held"), ("X", "Magnifier for as long as it is held"),

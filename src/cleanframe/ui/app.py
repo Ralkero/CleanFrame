@@ -71,11 +71,12 @@ def _settings():
 
 
 def _choice(argv: list[str]) -> tuple[str, str]:
-    """Which window, and the file to open. ``--new`` and ``--legacy`` go before what the user chose in the app."""
+    """Which window, and the file to open. ``--new`` and ``--legacy`` go before what the user chose in the app. Who
+    never chose gets the new one."""
     files = [a for a in argv if a not in ("--new", "--legacy")]
     chosen = "new" if "--new" in argv else "classic" if "--legacy" in argv else \
-        _settings().value("interface", "new" if about.preview() else "")
-    return "new" if chosen == "new" else "classic", files[0] if files else ""
+        _settings().value("interface", "")
+    return "classic" if chosen == "classic" else "new", files[0] if files else ""
 
 
 class Launcher:
@@ -123,8 +124,15 @@ class Launcher:
             self.settings.remove("quick/starting")
         return box.clickedButton() is not classic
 
+    def _changed_over(self) -> bool:
+        """Whether this is the first new window of somebody who used the classic one, without having asked for it."""
+        used = any(self.settings.contains(k) for k in ("folder", "export_folder", "backend"))
+        return used and not any(self.settings.contains(k) for k in ("interface", "quick/met"))
+
     def _open_new(self) -> None:
         from . import theme
+
+        changed_over = not self.asked and self._changed_over()
 
         self.settings.setValue("quick/starting", "yes")
         self.settings.sync()
@@ -132,7 +140,13 @@ class Launcher:
             from ..quick.app import colours, start
 
             theme.apply(self.app, colours())
-            self.shell = start(self.file, lambda: self.settings.remove("quick/starting"), self._failed)
+            def shown() -> None:
+                self.settings.remove("quick/starting")
+                self.settings.setValue("quick/met", "yes")
+
+            self.shell = start(self.file, shown, self._failed)
+            if changed_over:
+                self.shell.studio.introduce()
         except Exception as exc:
             log.exception("The new window could not start")
             self._failed(f"{type(exc).__name__}: {exc}")

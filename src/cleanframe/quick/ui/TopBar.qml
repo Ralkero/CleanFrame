@@ -22,6 +22,7 @@ Rectangle {
                 CmdChoice { command: "save as" }
                 CmdChoice { command: "areas.load" }
                 CmdChoice { command: "batch" }
+                CmdChoice { command: "project.info" }
                 CmdChoice { command: "recover" }
                 CmdChoice { command: "close file" }
                 Gap {}
@@ -79,7 +80,8 @@ Rectangle {
             text: studio.media.title; font.pixelSize: Theme.sizeTitle; font.weight: Font.DemiBold; elide: Text.ElideMiddle
         }
         Words { id: facts; visible: middle.to - middle.from > 320; anchors { left: name.right; leftMargin: 14 } height: parent.height; text: studio.media.size + "   " + studio.media.rate; font.pixelSize: Theme.sizeSmall; color: Theme.c.text2 }
-        HoverHandler { id: over }
+        HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
+        TapHandler { onTapped: studio.cmd.run("project.info") }
         Tip { visible: over.hovered; text: studio.media.more + (studio.status.dirty ? "\n\nNot saved" : studio.media.project ? "\n\nSaved" : "") }
     }
     RowLayout {

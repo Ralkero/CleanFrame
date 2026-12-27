@@ -608,3 +608,18 @@ def test_dropping_a_video_opens_it(app, win, clip, tmp_path):
     assert enter.isAccepted()
     app.sendEvent(win, QDropEvent(QPointF(300, 300), copy, data, left, none))
     until(app, lambda: win.info and Path(win.info.path).name == other.name)
+
+
+def test_the_classic_window_keeps_what_only_the_new_one_shows(app, win, tmp_path):
+    from cleanframe.project import Marker, Project
+
+    win.document.rectangle(5, 5, 60, 60)
+    p, file = win._project(), tmp_path / "p.cleanframe"
+    p.markers, p.loop, p.export_range = [Marker(3, "Here")], (2, 9), (4, 20)
+    p.save(file)
+    win._dirty = False
+    win.open(str(file))
+    until(app, lambda: win._project_path == file)
+    win._project().save(file)
+    again = Project.load(file)
+    assert (again.markers, again.loop, again.export_range) == (p.markers, p.loop, p.export_range)

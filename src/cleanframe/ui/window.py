@@ -343,7 +343,7 @@ class Window(Chrome):
         self.info, self.index = info, index
         self.project_id = project.id if project else uuid.uuid4().hex
         self._opened_format = project.opened_format if project else 0
-        self.carried = {"markers": project.markers, "loop": project.loop, "extra": project.extra} if project else {}
+        self.carried = {k: getattr(project, k) for k in ("markers", "loop", "export_range", "extra")} if project else {}
         if project and not recovered:
             self.project_id = opening.tell_copies_apart(self.project_id, path)
         self.session = Session(self.project_id, info.path, self._project_path)
@@ -365,8 +365,9 @@ class Window(Chrome):
         self.title.setText(Path(info.path).name)
         self.title.setToolTip(f"{w}×{h}, {rate}, {info.codec}, {info.bit_depth}-bit {info.hdr}".strip())
         notes = opening.notes(info)
-        if project and (project.markers or project.loop):
-            notes.append("This project has markers or a loop range. They are kept, but only the new window shows them.")
+        if project and (project.markers or project.loop or project.export_range):
+            notes.append("This project has markers, a loop range or an export range. They are kept, but only the new "
+                         "window shows and uses them.")
         self.banner_text.setText("\n".join(notes))
         self.banner.setVisible(bool(notes))
         self.pages.setCurrentIndex(1)
@@ -1104,9 +1105,9 @@ class Window(Chrome):
         """Close this window and open the new one, now and from now on."""
         if self.job:
             return self._status("Wait for the current job to finish, or cancel it, before switching.")
-        if not ask(self, "Try the new window?", "CleanFrame opens the new window now and when you start it again. "
+        if not ask(self, "Switch to the new window?", "CleanFrame opens the new window now and when you start it again. "
                    "Projects and finished results work in both, and its menu brings you back here.\n\nProjects "
-                   "with protected areas, markers or a loop range cannot be opened by CleanFrame 0.3.0 and older.",
+                   "with protected areas, markers or a loop range cannot be opened by CleanFrame 0.3 and older.",
                    "Switch"):
             return None
         if not self._may_discard():

@@ -30,6 +30,7 @@ ApplicationWindow {
         function onSearchWanted() { palette_.sheet().open() }
         function onSettingsWanted() { settings.sheet().open() }
         function onShortcutsWanted() { keys.sheet().open() }
+        function onInfoWanted() { info.sheet().open() }
         function onQueueWanted() { queue.visible ? queue.close() : queue.open() }
         function onBatchWanted() { batch.sheet().open() }
         function onMarkerWanted(id) { marker.sheet().edit(id) }
@@ -74,7 +75,7 @@ ApplicationWindow {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     Viewport { id: viewport; anchors.fill: parent; visible: root.open }
                     Loader { anchors.fill: parent; active: !root.open; sourceComponent: Welcome {} }
-                    Notices { anchors { right: parent.right; bottom: parent.bottom; margins: 14 } }
+                    Notices { anchors { right: parent.right; bottom: parent.bottom; margins: 14; rightMargin: queue.visible && parent.width - queue.width > 320 ? queue.width + 24 : 14 } }
                     QueuePanel { id: queue; parent: viewport.parent; onClosed: viewport.focusPicture() }
                 }
             }
@@ -86,6 +87,7 @@ ApplicationWindow {
     Later { id: palette_; sourceComponent: CommandSearch {} }
     Later { id: settings; sourceComponent: SettingsSheet {} }
     Later { id: keys; sourceComponent: KeysSheet {} }
+    Later { id: info; sourceComponent: InfoSheet {} }
     Later { id: batch; sourceComponent: BatchSheet {} }
     Later { id: marker; sourceComponent: MarkerSheet {} }
 }

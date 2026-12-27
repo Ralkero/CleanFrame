@@ -32,6 +32,8 @@ DEFAULTS = {
     # Long work. ``notify`` is "off", "job" for each one, or "queue" for when everything is done.
     "notify": "queue", "notify_sound": False, "taskbar": True, "tray": False, "to_tray": False, "stay_awake": True,
     "queue_details": False,
+    # Keys of commands that are not the usual ones: a list for each command.
+    "keys": {},
     # Files
     "history": True, "reopen": False,
     # Layout

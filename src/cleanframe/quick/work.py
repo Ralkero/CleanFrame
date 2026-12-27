@@ -509,8 +509,8 @@ class Work(QObject):
                     self.s.say(f"{task.outdated}. The result was kept, but it is not what you see now. Preview "
                                "again, or undo.", action="preview", button="Preview", kind="warn")
                 elif task.kind == "rest":
-                    self.s.say("The whole video is clean. Export it when you are happy with it.", action="export",
-                               button="Export", kind="done")
+                    self.s.say("The whole video is clean, but there is no video file yet. Export it to get one.",
+                               action="export", button="Export", kind="done", stay=True)
                 else:
                     self._show(task.ranges)
             loops = task.kind != "rest" and self.s.prefs.get("loop") == "preview" and self.s.prefs.get("autoplay")

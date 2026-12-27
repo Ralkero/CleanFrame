@@ -46,7 +46,9 @@ def go(*_a):
     def look():
         l = found[0]
         print("NEW" if l.shell else "CLASSIC" if l.window else "NOTHING", "|".join(boxes),
-              l.settings.value("interface", "-"), l.settings.value("quick/starting", "-"), sep=";", flush=True)
+              l.settings.value("interface", "-"), l.settings.value("quick/starting", "-"),
+              "introduced" if l.shell and any("new window" in n["text"] for n in l.shell.studio._notices) else "",
+              sep=";", flush=True)
         if l.shell: l.shell.window.close()
         if l.window: l.window._dirty = False; l.window.close()
         QTimer.singleShot(0, QApplication.quit)
@@ -74,8 +76,11 @@ def start(home, *arguments, broken="", answer="", settings=""):
 
 def test_the_choice_is_read_from_arguments_and_settings(monkeypatch, tmp_path):
     monkeypatch.setenv("CLEANFRAME_HOME", str(tmp_path))
-    assert app._choice([]) == ("classic", "")
+    assert app._choice([]) == ("new", "")
     assert app._choice(["--new", "a.mp4"]) == ("new", "a.mp4")
+    (tmp_path / "settings.ini").write_text("[General]\ninterface=classic\n", "utf-8")
+    assert app._choice(["a.mp4"]) == ("classic", "a.mp4")
+    assert app._choice(["--new"]) == ("new", "")
     (tmp_path / "settings.ini").write_text("[General]\ninterface=new\n", "utf-8")
     assert app._choice(["a.mp4"]) == ("new", "a.mp4")
     assert app._choice(["--legacy"]) == ("classic", "")
@@ -86,7 +91,12 @@ def test_every_way_to_start(tmp_path):
     chosen = "[General]\ninterface=new\n"
     died = chosen + "[quick]\nstarting=yes\n"
     cases = {
-        "plain": (dict(), ["CLASSIC", "", "-", "-"]),
+        "plain": (dict(), ["NEW", "", "-", "-", ""]),
+        "after an update": (dict(settings="[General]\nfolder=C:/x\n"), ["NEW", "", "-", "-", "introduced"]),
+        "met before": (dict(settings="[General]\nfolder=C:/x\n[quick]\nmet=yes\n"), ["NEW", "", "-", "-", ""]),
+        "stayed classic": (dict(settings="[General]\ninterface=classic\n"), ["CLASSIC", "", "classic", "-", ""]),
+        "plain but broken": (dict(broken="raises"),
+                             ["CLASSIC", "The new window cannot be shown on this computer.", "-", "-", ""]),
         "asked": (dict(arguments=("--new",)), ["NEW", "", "-", "-"]),
         "chosen": (dict(settings=chosen), ["NEW", "", "new", "-"]),
         "legacy": (dict(arguments=("--legacy",), settings=chosen), ["CLASSIC", "", "new", "-"]),
@@ -104,7 +114,7 @@ def test_every_way_to_start(tmp_path):
                    for name, (how, _) in cases.items()}
         for name, (_, wanted) in cases.items():
             code, seen, errors = running[name].result()
-            assert (code, seen) == (0, wanted), (name, errors[-2000:])
+            assert (code, seen) == (0, [*wanted, ""][:5]), (name, errors[-2000:])
 
 
 def test_a_start_that_takes_the_program_down_is_remembered(tmp_path):

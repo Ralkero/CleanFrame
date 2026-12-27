@@ -44,7 +44,7 @@ from .timeline import Timeline
 from .tools import OUTLINES, ROUND, TOOLS, Tools
 from .view import View
 from .waves import Waves
-from .work import Work
+from .work import Work, size_text
 
 log = logging.getLogger(__name__)
 LAYOUTS = {  # What each workspace shows and how large.
@@ -79,6 +79,7 @@ class Studio(QObject):
     searchWanted = Signal()  # noqa: N815
     settingsWanted = Signal()  # noqa: N815
     shortcutsWanted = Signal()  # noqa: N815
+    infoWanted = Signal()  # noqa: N815
     fullscreenWanted = Signal()  # noqa: N815
     quietWanted = Signal()  # noqa: N815
     escaped = Signal()
@@ -167,6 +168,12 @@ class Studio(QObject):
             self.open(last["path"])
         if self.store.value("updates/auto", False, type=bool) and updates.due():
             QTimer.singleShot(8000, self, self._look_for_updates)  # Starting up comes first.
+
+    def introduce(self) -> None:
+        """Once, to somebody who knows the classic window and gets this one after an update."""
+        self.say("This is CleanFrame's new window. Your projects, finished results and AI models are all here. The "
+                 "classic window stays available in the CleanFrame menu.", action="classic", button="Classic window…",
+                 stay=True)
 
     def _look_for_updates(self) -> None:
         """Quietly: a failure is not worth a message."""
@@ -550,8 +557,15 @@ class Studio(QObject):
         if layer.locked and painting:
             return tip(f"“{layer.name}” is locked, so it cannot be changed.", "lock", "Unlock", "warn")
         if not any(not x.is_empty() for x in doc.layers):
-            return tip("Go to a frame where the unwanted thing is visible, then paint over all of it, with its "
-                       "outline and shadow.")
+            text = "Go to a frame where the unwanted thing is visible, then paint over all of it, with its "\
+                   "outline and shadow."
+            if any(Path(i["path"]).suffix == ".cleanframe" for i in self.recent.items):
+                return tip(text, "areas.load", "Or use areas of another project")
+            return tip(text)
+        devices = self.engine.hardware.get("devices") if self.engine else None
+        if devices and self.limits["device"] not in ("auto", *devices):
+            return tip("This project asks for the graphics card, which cannot be used here.", "device.auto",
+                       "Use what is there", "warn")
         if not layer.enabled:
             return tip(f"“{layer.name}” is switched off, so previews and exports leave it out.", "area.on",
                        "Switch on", "warn")
@@ -782,6 +796,44 @@ class Studio(QObject):
                 "title": self.project_path.stem if self.project_path else Path(self.info.path).stem,
                 "size": f"{w} × {h}", "rate": f"{rate}{' VFR' if self.index.is_variable else ''}",
                 "more": "\n".join(about), "devices": ["auto", *devices], "limits": dict(self.limits)}
+
+    @Slot(result="QVariantList")
+    def facts(self) -> list[dict]:
+        """Everything worth knowing about the open video and its project."""
+        if self.info is None:
+            return []
+        i, doc, path = self.info, self.edit.document, Path(self.info.path)
+        w, h = i.display_size
+        shown = f"{w} × {h}" + ("" if (w, h) == (i.width, i.height) else f", stored as {i.width} × {i.height}")
+        video = [("File", path.name), ("Folder", str(path.parent)), ("Picture", shown),
+                 ("Frame rate", f"{i.frame_rate:.5g} fps{', variable' if self.index.is_variable else ''}"),
+                 ("Length", f"{clock(self.index.duration)}, {len(self.index):,} frames"),
+                 ("Codec", f"{i.codec}, {i.bit_depth} bit {i.hdr}".strip())]
+        if path.is_file():
+            video.insert(2, ("Size", size_text(path.stat().st_size)))
+        sound = [(f"Track {n}", ", ".join(x for x in (t["name"].partition(". ")[2], t["note"]) if x))
+                 for n, t in enumerate(self.hearing.tracks, 1)]
+        found = self.work.found
+        project = [("File", str(self.project_path) if self.project_path else "Not saved yet"),
+                   ("State", "Changes are not saved" if self._dirty else "Saved" if self.project_path else "New"),
+                   ("Areas", f"{len(doc.layers)}, {len(doc.used_layers())} in use"),
+                   ("Finished", self.work.coverage["text"])]
+        for layer in doc.used_layers():
+            state = found.areas.get(layer.id)
+            if state is not None:
+                project.append((layer.name, "finished" if state.done == state.needed else
+                                f"{state.done:,} of {state.needed:,} frames finished"))
+        if self.part:
+            project.append(("Export range", self.line._part_text()))
+        if self.work.last_export:
+            project.append(("Last export", self.work.last_export))
+        parts = [("Video", video), *([("Sound", sound)] if sound else []), ("Project", project)]
+        return [{"title": t, "rows": [{"name": n, "value": v} for n, v in rows]} for t, rows in parts]
+
+    @Slot()
+    def revealProject(self) -> None:  # noqa: N802
+        if self.project_path:
+            self.reveal(str(self.project_path))
 
     def look_for_rescue(self) -> None:
         self._rescue = None

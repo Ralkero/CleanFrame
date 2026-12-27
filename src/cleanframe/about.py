@@ -42,7 +42,7 @@ def channel() -> str:
 
 
 def preview() -> bool:
-    """A build for trying the new window. It opens that one unless the classic window was chosen."""
+    """A build with a name of its own, to have beside the installed one."""
     return bool(build().get("preview"))
 
 

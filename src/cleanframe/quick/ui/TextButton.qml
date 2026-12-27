@@ -10,7 +10,7 @@ AbstractButton {
     property bool menu: false // Shows an arrow.
     property bool listed: false // The text at the left edge and the arrow at the right one, for lists to choose from.
     property string command // Optional: take everything from this command.
-    readonly property var about: command ? studio.cmd.info(command) : null
+    readonly property var about: { studio.cmd.keyList; return command ? studio.cmd.info(command) : null }
     property string why: command ? studio.cmd.why(command, studio.cmd.tick) : ""
     readonly property color ink: !enabled ? Theme.c.text3 : primary ? Theme.c.on_accent : Theme.c.text
     text: about ? about.title.replace("…", "") : ""

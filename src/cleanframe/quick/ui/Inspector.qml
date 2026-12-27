@@ -38,7 +38,19 @@ Rectangle {
                     corner: [
                         CmdButton { command: "area.duplicate"; implicitWidth: 25 },
                         CmdButton { command: "area.delete"; implicitWidth: 25 },
-                        CmdButton { command: "area.add"; implicitWidth: 25 }
+                        CmdButton { command: "area.add"; implicitWidth: 25 },
+                        IconButton {
+                            glyph: "chevron-down"; glyphSize: 13; implicitWidth: 18; label: "Areas from and for other videos"
+                            onClicked: reuse.popup(this, width - reuse.width, height + 3)
+                            Choices {
+                                id: reuse
+                                CmdChoice { command: "areas.load" }
+                                CmdChoice { command: "batch" }
+                                Gap {}
+                                CmdChoice { command: "mask.load" }
+                                CmdChoice { command: "mask.save" }
+                            }
+                        }
                     ]
                     ListView {
                         id: list
@@ -57,6 +69,18 @@ Rectangle {
                             state_: model.state
                             onMenuWanted: (x, y) => areaMenu.popup(this, x, y)
                         }
+                    }
+                }
+                Rectangle { // Why everything below is grey.
+                    objectName: "locked notice"
+                    visible: area.locked === true
+                    Layout.fillWidth: true; implicitHeight: Theme.control + 14
+                    color: Theme.c.raised
+                    RowLayout {
+                        anchors { fill: parent; leftMargin: Theme.pad; rightMargin: Theme.pad }
+                        Icon { name: "lock"; color: Theme.c.accent }
+                        Words { text: "This area is locked"; Layout.fillWidth: true }
+                        TextButton { text: "Unlock"; implicitHeight: Theme.control; onClicked: studio.cmd.run("lock") }
                     }
                 }
                 Section {

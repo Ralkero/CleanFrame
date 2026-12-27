@@ -1061,3 +1061,114 @@ def test_folded_sections_are_remembered(desk, clip, caplog):
     assert not [r for r in caplog.records if r.levelname == "ERROR"]
     d.s.store.sync()
     assert Prefs(d.s.store).get("sections") == now, "after the next start"
+
+
+# -- keys that the user chooses
+def test_a_command_gets_other_keys_and_keeps_them(desk, clip):
+    d = desk(clip)
+    s, cmd = d.s, d.s.commands
+    assert cmd.pressed("fit", ord("J"), 0) == {"keys": "J", "shown": "J", "clash": "", "problem": ""}
+    cmd.setKeys("mute", "J")
+    d.spin(0.05)
+    assert cmd.info("mute")["keys"] == "J"
+    d.key("J")
+    assert s.prefs.get("muted")
+    d.key("Shift+M")  # Its old ones do nothing any more.
+    assert s.prefs.get("muted") and cmd.changed == 1
+    d.close()
+    e = desk(clip)
+    e.key("J")
+    assert not e.s.prefs.get("muted")
+    e.s.commands.resetKeys("mute")
+    e.key("Shift+M")
+    assert e.s.prefs.get("muted") and e.s.commands.changed == 0
+
+
+def test_keys_belong_to_one_command(desk, clip):
+    d = desk(clip)
+    cmd = d.s.commands
+    assert cmd.pressed("fit", ord("B"), 0)["clash"] == "Brush"
+    cmd.setKeys("fit", "B")
+    d.spin(0.05)
+    d.s.cmd.run("tool.eraser")
+    d.key("B")
+    assert d.s.tools.tool == "eraser"
+    keys = [k for c in cmd.shortcuts for k in c["keys"]]
+    assert len(keys) == len(set(keys))
+    cmd.resetKeys("tool.brush")  # Taken, so it stays without.
+    assert cmd.info("tool.brush")["keys"] == ""
+    cmd.resetKeys("fit")
+    cmd.resetKeys("tool.brush")
+    assert cmd.info("tool.brush")["keys"] == "B" and cmd.info("fit")["keys"] == "F" and cmd.changed == 0
+
+
+def test_signs_with_shift_are_the_key_itself_and_some_keys_are_taken(desk):
+    from PySide6.QtCore import Qt
+
+    cmd, shift = desk().s.commands, Qt.KeyboardModifier.ShiftModifier.value
+    assert cmd.pressed("fit", ord("{"), shift)["clash"].startswith("Loop range starts")
+    assert cmd.pressed("fit", Qt.Key.Key_Shift, shift) == {"keys": "", "shown": "", "clash": "", "problem": ""}
+    assert "original" in cmd.pressed("fit", ord("Q"), 0)["problem"]
+    assert cmd.pressed("fit", ord("Q"), Qt.KeyboardModifier.ControlModifier.value)["keys"] == "Ctrl+Q"
+
+
+def test_choosing_keys_in_the_window(desk, clip):
+    d = desk(clip)
+    d.key("F1")
+    d.spin(0.3)
+    d.click("Change keys…")
+    d.spin(0.1)
+    d.type("mute")
+    d.spin(0.1)
+    d.click("keys mute")
+    d.key("Ctrl+K")  # The search has it.
+    d.spin(0.1)
+    assert d.there("Use it here")
+    assert d.s.commands.info("mute")["keys"] != "Ctrl+K"
+    d.click("Cancel")
+    d.click("keys mute")
+    d.key("Ctrl+Alt+Z")
+    assert d.s.commands.info("mute")["keys"] == "Ctrl+Alt+Z"
+    d.key("Esc")
+    d.spin(0.3)
+    d.key("Ctrl+Alt+Z")
+    assert d.s.prefs.get("muted")
+
+
+# -- knowing what is going on
+def test_what_is_known_about_the_video(desk, clip):
+    d = desk(clip)
+    s = d.s
+    s.edit.document.rectangle(10, 10, 60, 60)
+    s.edit.edited()
+    d.settle()
+    parts = {p["title"]: {r["name"]: r["value"] for r in p["rows"]} for p in s.facts()}
+    assert parts["Video"]["File"] == clip.name and parts["Video"]["Picture"] == "426 × 240"
+    assert parts["Project"]["File"] == "Not saved yet" and parts["Project"]["Area 1"].startswith("0 of 50")
+    d.key("Alt+Return")
+    d.spin(0.3)
+    assert d.there("Close information")
+
+
+def test_a_locked_area_says_why_its_settings_are_grey(desk, clip):
+    d = desk(clip)
+    assert not d.there("locked notice")
+    d.key("L")
+    d.spin(0.05)
+    assert d.there("locked notice")
+    d.click("Unlock")
+    assert not d.s.edit.document.layer.locked
+
+
+def test_a_project_for_a_card_that_is_not_there_says_so(desk, clip):
+    from types import SimpleNamespace
+
+    d = desk(clip)
+    s = d.s
+    s.edit.document.rectangle(10, 10, 60, 60)
+    s.engine = SimpleNamespace(hardware={"devices": ["cpu"]}, close=lambda: None)
+    s.limits["device"] = "cuda"
+    assert s.guide()["action"] == "device.auto"
+    s.commands.run("device.auto")
+    assert s.limits["device"] == "auto" and s.guide()["action"] != "device.auto"
+    s.engine = None

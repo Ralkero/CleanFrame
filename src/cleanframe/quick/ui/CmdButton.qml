@@ -2,7 +2,7 @@ import QtQuick
 // An icon button for one of the commands in commands.py: name, key, icon and state all come from there.
 IconButton {
     property string command
-    readonly property var about: studio.cmd.info(command)
+    readonly property var about: { studio.cmd.changed; studio.cmd.keyList; return studio.cmd.info(command) }
     label: about.title.replace("…", "")
     objectName: command
     keys: about.keys

@@ -5,7 +5,7 @@ Column {
     id: all
     spacing: 7
     z: 5
-    width: Math.min(420, parent.width - 28)
+    width: Math.min(420, parent.width - anchors.rightMargin - 14)
     Repeater {
         model: studio.notices
         Rectangle {

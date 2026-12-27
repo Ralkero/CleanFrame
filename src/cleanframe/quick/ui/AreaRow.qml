@@ -67,9 +67,9 @@ Rectangle {
         visible: !r.editing
         anchors { right: parent.right; rightMargin: 3; verticalCenter: parent.verticalCenter }
         component Small: IconButton { implicitWidth: 21; implicitHeight: 22; glyphSize: 14 }
-        Small { id: a; visible: over.hovered || !r.on || visualFocus; glyph: "power"; label: r.on ? "Switch off: leave it out" : "Switch on"; tint: r.on ? Theme.c.text2 : Theme.c.warn; onClicked: studio.paint.flip(r.index, "on") }
-        Small { id: b; visible: over.hovered || r.chosen || !r.seen || visualFocus; glyph: r.seen ? "eye" : "eye-off"; label: r.seen ? "Hide its paint" : "Show its paint"; tint: r.seen ? Theme.c.text2 : Theme.c.warn; onClicked: studio.paint.flip(r.index, "seen") }
-        Small { id: c; visible: over.hovered || r.chosen || r.locked || visualFocus; glyph: r.locked ? "lock" : "lock-open"; label: r.locked ? "Unlock" : "Lock: nothing about it can change"; tint: r.locked ? Theme.c.accent : Theme.c.text2; onClicked: studio.paint.flip(r.index, "locked") }
+        Small { id: a; visible: over.hovered || !r.on || visualFocus; glyph: "power"; label: r.on ? "Switch off: previews and exports leave this area out" : "Switch on: previews and exports clean this area again"; tint: r.on ? Theme.c.text2 : Theme.c.warn; onClicked: studio.paint.flip(r.index, "on") }
+        Small { id: b; visible: over.hovered || r.chosen || !r.seen || visualFocus; glyph: r.seen ? "eye" : "eye-off"; label: r.seen ? "Hide its paint. Only what you see here changes, not the result" : "Show its paint. It is cleaned either way"; tint: r.seen ? Theme.c.text2 : Theme.c.warn; onClicked: studio.paint.flip(r.index, "seen") }
+        Small { id: c; visible: over.hovered || r.chosen || r.locked || visualFocus; glyph: r.locked ? "lock" : "lock-open"; label: r.locked ? "Unlock, so that it can be changed again" : "Lock against changes by accident. It is still cleaned"; tint: r.locked ? Theme.c.accent : Theme.c.text2; onClicked: studio.paint.flip(r.index, "locked") }
         Small { id: d; visible: over.hovered || r.chosen; glyph: "ellipsis-vertical"; label: "More for this area"; onClicked: { studio.paint.select(r.index); r.menuWanted(r.width, r.height) } }
     }
 }
