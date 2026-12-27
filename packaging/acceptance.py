@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import ctypes
 import json
 import re
 import sys
@@ -153,6 +154,18 @@ class Studio(t.PlainStart):
         self.enter("Frame number", frame + 1)
         until(lambda: self.value("Frame number") == str(frame + 1), 10, f"frame {frame + 1}")
 
+    def focus(self) -> None:
+        """Give the window the keyboard, as Windows does by itself for the owner of a window that closes. On a desktop
+        that nobody sees it does not, and then letters go nowhere."""
+        user = ctypes.windll.user32
+        user.SetFocus.argtypes = user.SetActiveWindow.argtypes = [ctypes.c_void_p]
+        me, its = win32api.GetCurrentThreadId(), win32process.GetWindowThreadProcessId(self.handle)[0]
+        user.AttachThreadInput(me, its, True)
+        user.SetActiveWindow(self.handle)
+        user.SetFocus(self.handle)
+        user.AttachThreadInput(me, its, False)
+        time.sleep(0.2)
+
     def file(self, path: Path | str) -> None:
         """Answer Windows' own file window."""
         def there():
@@ -170,6 +183,8 @@ class Studio(t.PlainStart):
             return None
 
         dialog, box = until(there, 20, "the file window")
+        if win32gui.GetWindow(dialog, win32con.GW_OWNER) != self.handle:
+            raise Failed("the file window does not belong to the main window, which would not get the keyboard back")
         time.sleep(0.5)
         win32gui.SendMessage(box, win32con.WM_SETTEXT, 0, str(path))
         for _ in range(3):  # A window for folders first goes into the folder, then takes it.
@@ -178,6 +193,7 @@ class Studio(t.PlainStart):
                 time.sleep(1)
         until(lambda: not win32gui.IsWindow(dialog), 20, "the file window to close")
         time.sleep(0.5)
+        self.focus()
 
     # -- looking
     def fitted(self):
