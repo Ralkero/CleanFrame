@@ -45,7 +45,10 @@ def test_the_suites_cover_what_was_asked_for():
             assert size in R.SIZES and set(engines) <= set(R.ENGINES) and set(scenes or ()) <= set(SCENARIOS)
     extended = R.SUITES["extended"]
     assert {size for size, *_ in extended} == {"1080p", "2160p"}
-    assert all(set(engines) == set(R.ENGINES) for *_, engines in extended)
+    for size in ("1080p", "2160p"):  # Every engine at every size, though not every scene with every engine.
+        assert {e for s, *_, engines in extended if s == size for e in engines} == set(R.ENGINES)
+    assert {scene for size, _, scenes, _ in extended if size == "1080p" for scene in (scenes or SCENARIOS)} == \
+        set(SCENARIOS)
 
 
 def test_the_baseline_has_exactly_the_scenes_of_the_suite():

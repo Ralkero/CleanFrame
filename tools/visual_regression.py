@@ -89,6 +89,8 @@ def main() -> int:
     parser.add_argument("--sizes", help="of " + ",".join(R.SIZES))
     parser.add_argument("--frames", type=int)
     parser.add_argument("--repeat", type=int, default=1, help="run each case this often, to see how much runs differ")
+    parser.add_argument("--repeat-scenes", help="repeat only these scenes; the others run once")
+    parser.add_argument("--resume", action="store_true", help="keep the cases already in OUT/results.json")
     parser.add_argument("--baseline", type=Path, help="an earlier results.json to compare with")
     parser.add_argument("--write-baseline", type=Path, help="save this run as a baseline, with what it allows")
     parser.add_argument("--clips", action="store_true", help="also save moving comparisons")
@@ -110,6 +112,15 @@ def main() -> int:
     earlier = R.load(args.baseline) if args.baseline else {}
     about_then = json.loads(args.baseline.read_text("utf-8"))["about"] if args.baseline and earlier else {}
     cases, broken, failed, worse, spreads, differ = [], [], [], [], {}, {}
+    if args.resume:
+        cases = list(R.load(out / "results.json").values())
+        have = {R.key(c) for c in cases}
+        todo = [c for c in todo if f"{c[2]}/{c[3]}/{R.SIZES[c[0]][0]}p" not in have]
+        for c in cases:
+            for m, v in c.get("repeat_spread", {}).items():
+                spreads[m] = max(spreads.get(m, 0.0), v)
+        print(f"{len(cases)} cases were already measured and are kept", flush=True)
+    again = set(args.repeat_scenes.split(",")) if args.repeat_scenes else None
     engines, loaded = None, None
     began = time.perf_counter()
     for n, (size, frames, scene, engine) in enumerate(todo):
@@ -124,7 +135,7 @@ def main() -> int:
         try:
             scenario = SCENARIOS[scene](frames, h, w)
             runs = []
-            for k in range(args.repeat):
+            for k in range(args.repeat if again is None or scene in again else 1):
                 shutil.rmtree(out / "work" / "results", ignore_errors=True)  # Every run starts with nothing made.
                 numbers, pictures = R.run_case(scenario, engine, work, engines=engines, keep_export=args.keep)
                 runs.append((numbers, pictures["result"]))
@@ -159,6 +170,7 @@ def main() -> int:
                         differ.setdefault(name, []).append(line)
                     print(f"{'WORSE' if same else 'DIFFERENT HARDWARE, NOT JUDGED'} {name}: {line}", flush=True)
             print(json.dumps({k: first.get(k) for k in ("psnr", "ssim", "error", "seconds", "device")}), flush=True)
+            R.save(out / "results.json", cases, {"unfinished": True})  # So that a run that is cut short keeps them.
         except Exception:  # noqa: BLE001 - one case must not end the others; it is listed.
             broken.append(f"{name}: {traceback.format_exc().strip().splitlines()[-1][:300]}")
             print(f"COULD NOT RUN {name}\n  " + traceback.format_exc().replace("\n", "\n  "), flush=True)

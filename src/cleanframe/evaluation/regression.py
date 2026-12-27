@@ -310,10 +310,15 @@ def sheet(path: Path, pictures: dict, frames: list[int], title: str, width: int 
 def clip(path: Path, pictures: dict) -> Path:
     """True picture, overlay and result next to each other and moving, for judging shimmer."""
     tiles = []
+    ys, xs = np.nonzero(pictures["mask"].any(0))
+    h, w = pictures["mask"].shape[1:]
+    # At most 960 × 540 of each, around the middle of what was removed and at full size: scaling down would hide
+    # exactly the shimmer this is for.
+    top = min(max(0, int(ys.mean()) - 270), max(0, h - 540))
+    left = min(max(0, int(xs.mean()) - 480), max(0, w - 960))
     for name in ("truth", "source", "result"):
-        frames = pictures[name]
-        frames = frames[:, : frames.shape[1] // 2 * 2, : frames.shape[2] // 2 * 2]
-        tiles.append(frames)
+        frames = pictures[name][:, top : top + 540, left : left + 960]
+        tiles.append(frames[:, : frames.shape[1] // 2 * 2, : frames.shape[2] // 2 * 2])
     path.parent.mkdir(parents=True, exist_ok=True)
     return synth.write_video(path, np.concatenate(tiles, 2), fps=FPS, audio=False, options={"crf": "14"})
 
@@ -385,8 +390,10 @@ SUITES = {
     "routine": [("270p", ROUTINE_FRAMES, None, ENGINES)],
     # What the automatic tests run everywhere, Linux included.
     "tests": [("180p", ROUTINE_FRAMES, None, ("opencv",))],
-    # Full size. 4K only for the scenes above, with fewer frames.
-    "extended": [("1080p", 48, None, ENGINES), ("2160p", 24, AT_4K, ENGINES)],
+    # Full size. At 4K fewer frames, the engine CleanFrame uses unless told otherwise on the scenes above, and the
+    # other three on three of them: every engine at every size, without every combination.
+    "extended": [("1080p", 48, None, ENGINES), ("2160p", 24, AT_4K, ("propainter",)),
+                 ("2160p", 24, AT_4K[1:4], ("opencv", "lama", "sttn"))],
 }
 # How much worse a number may be than the baseline before it is reported, per engine kind. Where these come from
 # is in docs/VISUAL_REGRESSION.md: the spread measured between repeated runs, times three, and never less than the

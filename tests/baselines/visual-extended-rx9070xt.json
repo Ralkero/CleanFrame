@@ -1,0 +1,4304 @@
+{
+ "format": 1,
+ "about": {
+  "cleanframe": "0.4.0-preview.2",
+  "made": "2026-12-27 04:10",
+  "suite": "extended",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "devices": [
+   "cpu",
+   "cuda"
+  ],
+  "repeat": 2,
+  "largest_spread_between_runs": {
+   "psnr": 0.0,
+   "ssim": 0.0,
+   "error": 0.0,
+   "edge_error": 0.0,
+   "flicker": 0.0,
+   "cut_leak_percent": 0.0
+  },
+  "allowed": {
+   "psnr": [
+    0.1,
+    true
+   ],
+   "ssim": [
+    0.005,
+    true
+   ],
+   "error": [
+    0.25,
+    false
+   ],
+   "edge_error": [
+    0.25,
+    false
+   ],
+   "flicker": [
+    0.25,
+    false
+   ],
+   "cut_leak_percent": [
+    0.5,
+    false
+   ]
+  },
+  "engines_not_run": {},
+  "cases_that_could_not_run": [],
+  "pytorch": "2.15.0+rocm10.2.0",
+  "gpu": "AMD Radeon RX 9070 XT",
+  "note": "Measured on the source of phase 1.4D before its version number was raised to 0.4.0-preview.3; no code changed in between."
+ },
+ "cases": [
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 8.101,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 14.93,
+   "ssim": 0.8943,
+   "untouched_psnr": 6.67,
+   "untouched_ssim": 0.3507,
+   "error": 30.883,
+   "edge_error": 2.684,
+   "flicker": 4.421,
+   "warp_error": 3.115,
+   "format": 1,
+   "scenario": "big_logo",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 8.101,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 14.7,
+   "ssim": 0.9266,
+   "untouched_psnr": 6.92,
+   "untouched_ssim": 0.4333,
+   "error": 32.433,
+   "edge_error": 2.736,
+   "flicker": 4.235,
+   "warp_error": 2.895,
+   "format": 1,
+   "scenario": "big_logo",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 8.101,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 14.98,
+   "ssim": 0.8912,
+   "untouched_psnr": 6.67,
+   "untouched_ssim": 0.3507,
+   "error": 29.557,
+   "edge_error": 1.921,
+   "flicker": 3.657,
+   "warp_error": 1.699,
+   "format": 1,
+   "scenario": "big_logo",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 8.101,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 14.91,
+   "ssim": 0.9369,
+   "untouched_psnr": 6.92,
+   "untouched_ssim": 0.4333,
+   "error": 30.375,
+   "edge_error": 2.253,
+   "flicker": 4.022,
+   "warp_error": 1.849,
+   "format": 1,
+   "scenario": "big_logo",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 8.101,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 17.33,
+   "ssim": 0.8529,
+   "untouched_psnr": 6.67,
+   "untouched_ssim": 0.3507,
+   "error": 21.126,
+   "edge_error": 1.375,
+   "flicker": 4.007,
+   "warp_error": 2.796,
+   "format": 1,
+   "scenario": "big_logo",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 53,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 8.101,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 15.26,
+   "ssim": 0.8675,
+   "untouched_psnr": 6.92,
+   "untouched_ssim": 0.4333,
+   "error": 26.732,
+   "edge_error": 1.493,
+   "flicker": 5.614,
+   "warp_error": 4.706,
+   "format": 1,
+   "scenario": "big_logo",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 0.55,
+   "window": 31,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 8.101,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 15.17,
+   "ssim": 0.8725,
+   "untouched_psnr": 6.67,
+   "untouched_ssim": 0.3507,
+   "error": 30.583,
+   "edge_error": 2.794,
+   "flicker": 3.367,
+   "warp_error": 1.777,
+   "format": 1,
+   "scenario": "big_logo",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 8.101,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 13.98,
+   "ssim": 0.9139,
+   "untouched_psnr": 6.92,
+   "untouched_ssim": 0.4333,
+   "error": 36.629,
+   "edge_error": 2.704,
+   "flicker": 3.11,
+   "warp_error": 1.943,
+   "format": 1,
+   "scenario": "big_logo",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 22.44,
+   "ssim": 0.9393,
+   "untouched_psnr": 10.44,
+   "untouched_ssim": 0.5156,
+   "error": 12.368,
+   "edge_error": 2.266,
+   "flicker": 12.823,
+   "warp_error": 4.221,
+   "format": 1,
+   "scenario": "fast_camera",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 19.83,
+   "ssim": 0.9226,
+   "untouched_psnr": 10.44,
+   "untouched_ssim": 0.5156,
+   "error": 15.269,
+   "edge_error": 1.981,
+   "flicker": 15.661,
+   "warp_error": 2.948,
+   "format": 1,
+   "scenario": "fast_camera",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 23.77,
+   "ssim": 0.9556,
+   "untouched_psnr": 10.44,
+   "untouched_ssim": 0.5156,
+   "error": 8.258,
+   "edge_error": 1.162,
+   "flicker": 9.841,
+   "warp_error": 2.543,
+   "format": 1,
+   "scenario": "fast_camera",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 80,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 21.54,
+   "ssim": 0.9207,
+   "untouched_psnr": 10.44,
+   "untouched_ssim": 0.5156,
+   "error": 12.936,
+   "edge_error": 2.616,
+   "flicker": 14.213,
+   "warp_error": 4.249,
+   "format": 1,
+   "scenario": "fast_camera",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 33.28,
+   "ssim": 0.9862,
+   "untouched_psnr": 10.41,
+   "untouched_ssim": 0.5059,
+   "error": 4.145,
+   "edge_error": 1.823,
+   "flicker": 0.478,
+   "warp_error": 0.558,
+   "format": 1,
+   "scenario": "flat_colour",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 30.46,
+   "ssim": 0.9879,
+   "untouched_psnr": 10.41,
+   "untouched_ssim": 0.5059,
+   "error": 3.943,
+   "edge_error": 0.307,
+   "flicker": 0.77,
+   "warp_error": 0.575,
+   "format": 1,
+   "scenario": "flat_colour",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 37.32,
+   "ssim": 0.9894,
+   "untouched_psnr": 10.41,
+   "untouched_ssim": 0.5059,
+   "error": 2.158,
+   "edge_error": 0.757,
+   "flicker": 0.666,
+   "warp_error": 0.573,
+   "format": 1,
+   "scenario": "flat_colour",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 80,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 4.907,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 29.14,
+   "ssim": 0.9854,
+   "untouched_psnr": 10.91,
+   "untouched_ssim": 0.6673,
+   "error": 4.376,
+   "edge_error": 0.744,
+   "flicker": 0.891,
+   "warp_error": 0.835,
+   "format": 1,
+   "scenario": "flat_colour",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 0.7,
+   "window": 38,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 33.46,
+   "ssim": 0.984,
+   "untouched_psnr": 10.41,
+   "untouched_ssim": 0.5059,
+   "error": 2.591,
+   "edge_error": 1.002,
+   "flicker": 0.35,
+   "warp_error": 0.31,
+   "format": 1,
+   "scenario": "flat_colour",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 19.67,
+   "ssim": 0.9021,
+   "untouched_psnr": 10.12,
+   "untouched_ssim": 0.5244,
+   "error": 15.347,
+   "edge_error": 3.082,
+   "flicker": 5.918,
+   "warp_error": 4.511,
+   "format": 1,
+   "scenario": "gradual_fade",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 17.4,
+   "ssim": 0.8763,
+   "untouched_psnr": 10.12,
+   "untouched_ssim": 0.5244,
+   "error": 18.001,
+   "edge_error": 2.987,
+   "flicker": 5.747,
+   "warp_error": 3.265,
+   "format": 1,
+   "scenario": "gradual_fade",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 19.82,
+   "ssim": 0.8798,
+   "untouched_psnr": 10.12,
+   "untouched_ssim": 0.5244,
+   "error": 13.62,
+   "edge_error": 2.396,
+   "flicker": 5.685,
+   "warp_error": 3.522,
+   "format": 1,
+   "scenario": "gradual_fade",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 80,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 18.64,
+   "ssim": 0.8512,
+   "untouched_psnr": 10.12,
+   "untouched_ssim": 0.5244,
+   "error": 16.853,
+   "edge_error": 4.415,
+   "flicker": 6.174,
+   "warp_error": 3.898,
+   "format": 1,
+   "scenario": "gradual_fade",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 19.88,
+   "ssim": 0.8533,
+   "untouched_psnr": 10.5,
+   "untouched_ssim": 0.5599,
+   "error": 11.876,
+   "edge_error": 2.639,
+   "flicker": 11.35,
+   "warp_error": 5.89,
+   "format": 1,
+   "scenario": "hair_strands",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 4.907,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 21.68,
+   "ssim": 0.8897,
+   "untouched_psnr": 11.07,
+   "untouched_ssim": 0.675,
+   "error": 10.24,
+   "edge_error": 1.793,
+   "flicker": 8.87,
+   "warp_error": 4.887,
+   "format": 1,
+   "scenario": "hair_strands",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 16.53,
+   "ssim": 0.6629,
+   "untouched_psnr": 10.5,
+   "untouched_ssim": 0.5599,
+   "error": 20.904,
+   "edge_error": 5.967,
+   "flicker": 15.142,
+   "warp_error": 4.903,
+   "format": 1,
+   "scenario": "hair_strands",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 4.907,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 18.84,
+   "ssim": 0.7814,
+   "untouched_psnr": 11.07,
+   "untouched_ssim": 0.675,
+   "error": 15.399,
+   "edge_error": 4.133,
+   "flicker": 13.36,
+   "warp_error": 4.625,
+   "format": 1,
+   "scenario": "hair_strands",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 18.28,
+   "ssim": 0.7815,
+   "untouched_psnr": 10.5,
+   "untouched_ssim": 0.5599,
+   "error": 14.276,
+   "edge_error": 4.559,
+   "flicker": 13.505,
+   "warp_error": 5.84,
+   "format": 1,
+   "scenario": "hair_strands",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 80,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 4.907,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 20.01,
+   "ssim": 0.809,
+   "untouched_psnr": 11.07,
+   "untouched_ssim": 0.675,
+   "error": 12.678,
+   "edge_error": 3.415,
+   "flicker": 12.545,
+   "warp_error": 5.866,
+   "format": 1,
+   "scenario": "hair_strands",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 0.7,
+   "window": 37,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 17.86,
+   "ssim": 0.7499,
+   "untouched_psnr": 10.5,
+   "untouched_ssim": 0.5599,
+   "error": 17.198,
+   "edge_error": 5.589,
+   "flicker": 14.707,
+   "warp_error": 6.471,
+   "format": 1,
+   "scenario": "hair_strands",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 4.907,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 19.2,
+   "ssim": 0.8087,
+   "untouched_psnr": 11.07,
+   "untouched_ssim": 0.675,
+   "error": 16.081,
+   "edge_error": 3.834,
+   "flicker": 11.605,
+   "warp_error": 4.449,
+   "format": 1,
+   "scenario": "hair_strands",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 23.04,
+   "ssim": 0.9595,
+   "untouched_psnr": 10.47,
+   "untouched_ssim": 0.5101,
+   "error": 8.214,
+   "edge_error": 2.033,
+   "flicker": 3.612,
+   "warp_error": 1.763,
+   "cut_error": 8.057,
+   "shot_error": 8.228,
+   "cut_pixels_asked": 284223,
+   "cut_leak_percent": 0.543,
+   "format": 1,
+   "scenario": "hard_cut",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0,
+    "cut_leak_percent": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 20.5,
+   "ssim": 0.9465,
+   "untouched_psnr": 10.47,
+   "untouched_ssim": 0.5101,
+   "error": 9.843,
+   "edge_error": 1.26,
+   "flicker": 3.629,
+   "warp_error": 1.048,
+   "cut_error": 9.436,
+   "shot_error": 9.88,
+   "cut_pixels_asked": 284223,
+   "cut_leak_percent": 0.515,
+   "format": 1,
+   "scenario": "hard_cut",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0,
+    "cut_leak_percent": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 22.75,
+   "ssim": 0.9544,
+   "untouched_psnr": 10.47,
+   "untouched_ssim": 0.5101,
+   "error": 6.736,
+   "edge_error": 1.285,
+   "flicker": 3.51,
+   "warp_error": 1.623,
+   "cut_error": 6.407,
+   "shot_error": 6.766,
+   "cut_pixels_asked": 284223,
+   "cut_leak_percent": 0.329,
+   "format": 1,
+   "scenario": "hard_cut",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 80,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0,
+    "cut_leak_percent": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 4.907,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 18.75,
+   "ssim": 0.9562,
+   "untouched_psnr": 10.68,
+   "untouched_ssim": 0.6668,
+   "error": 13.734,
+   "edge_error": 1.58,
+   "flicker": 5.586,
+   "warp_error": 2.412,
+   "cut_error": 14.332,
+   "shot_error": 13.614,
+   "cut_pixels_asked": 1527807,
+   "cut_leak_percent": 4.674,
+   "format": 1,
+   "scenario": "hard_cut",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 0.7,
+   "window": 37,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0,
+    "cut_leak_percent": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 21.44,
+   "ssim": 0.9349,
+   "untouched_psnr": 10.47,
+   "untouched_ssim": 0.5101,
+   "error": 9.147,
+   "edge_error": 2.252,
+   "flicker": 3.885,
+   "warp_error": 1.569,
+   "cut_error": 8.454,
+   "shot_error": 9.21,
+   "cut_pixels_asked": 284223,
+   "cut_leak_percent": 0.48,
+   "format": 1,
+   "scenario": "hard_cut",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0,
+    "cut_leak_percent": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 17.26,
+   "ssim": 0.8453,
+   "untouched_psnr": 9.65,
+   "untouched_ssim": 0.5488,
+   "error": 13.296,
+   "edge_error": 4.419,
+   "flicker": 11.672,
+   "warp_error": 4.95,
+   "format": 1,
+   "scenario": "lines_through_text",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 11.5,
+   "ssim": 0.519,
+   "untouched_psnr": 9.65,
+   "untouched_ssim": 0.5488,
+   "error": 38.927,
+   "edge_error": 16.631,
+   "flicker": 16.957,
+   "warp_error": 8.501,
+   "format": 1,
+   "scenario": "lines_through_text",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 14.74,
+   "ssim": 0.7393,
+   "untouched_psnr": 9.65,
+   "untouched_ssim": 0.5488,
+   "error": 18.074,
+   "edge_error": 5.821,
+   "flicker": 12.195,
+   "warp_error": 2.975,
+   "format": 1,
+   "scenario": "lines_through_text",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 80,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 13.3,
+   "ssim": 0.6586,
+   "untouched_psnr": 9.65,
+   "untouched_ssim": 0.5488,
+   "error": 24.399,
+   "edge_error": 7.643,
+   "flicker": 12.086,
+   "warp_error": 3.003,
+   "format": 1,
+   "scenario": "lines_through_text",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 17.27,
+   "ssim": 0.8705,
+   "untouched_psnr": 9.78,
+   "untouched_ssim": 0.541,
+   "error": 21.381,
+   "edge_error": 2.769,
+   "flicker": 6.407,
+   "warp_error": 3.676,
+   "format": 1,
+   "scenario": "live_texture",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 4.907,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 16.84,
+   "ssim": 0.9298,
+   "untouched_psnr": 10.29,
+   "untouched_ssim": 0.6715,
+   "error": 23.64,
+   "edge_error": 3.226,
+   "flicker": 7.891,
+   "warp_error": 3.99,
+   "format": 1,
+   "scenario": "live_texture",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 15.44,
+   "ssim": 0.8322,
+   "untouched_psnr": 9.78,
+   "untouched_ssim": 0.541,
+   "error": 23.406,
+   "edge_error": 2.317,
+   "flicker": 6.018,
+   "warp_error": 2.017,
+   "format": 1,
+   "scenario": "live_texture",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 4.907,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 15.31,
+   "ssim": 0.9061,
+   "untouched_psnr": 10.29,
+   "untouched_ssim": 0.6715,
+   "error": 25.718,
+   "edge_error": 2.856,
+   "flicker": 7.738,
+   "warp_error": 2.514,
+   "format": 1,
+   "scenario": "live_texture",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 17.66,
+   "ssim": 0.8622,
+   "untouched_psnr": 9.78,
+   "untouched_ssim": 0.541,
+   "error": 18.055,
+   "edge_error": 1.975,
+   "flicker": 5.936,
+   "warp_error": 2.754,
+   "format": 1,
+   "scenario": "live_texture",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 80,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 4.907,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 16.84,
+   "ssim": 0.9034,
+   "untouched_psnr": 10.29,
+   "untouched_ssim": 0.6715,
+   "error": 21.327,
+   "edge_error": 2.566,
+   "flicker": 7.662,
+   "warp_error": 3.822,
+   "format": 1,
+   "scenario": "live_texture",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 0.7,
+   "window": 37,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 16.93,
+   "ssim": 0.8243,
+   "untouched_psnr": 9.78,
+   "untouched_ssim": 0.541,
+   "error": 21.515,
+   "edge_error": 3.412,
+   "flicker": 6.718,
+   "warp_error": 3.168,
+   "format": 1,
+   "scenario": "live_texture",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 4.907,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 15.26,
+   "ssim": 0.8903,
+   "untouched_psnr": 10.29,
+   "untouched_ssim": 0.6715,
+   "error": 31.889,
+   "edge_error": 4.185,
+   "flicker": 7.627,
+   "warp_error": 3.23,
+   "format": 1,
+   "scenario": "live_texture",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 18.06,
+   "ssim": 0.8636,
+   "untouched_psnr": 9.42,
+   "untouched_ssim": 0.5381,
+   "error": 18.718,
+   "edge_error": 3.628,
+   "flicker": 9.336,
+   "warp_error": 3.925,
+   "format": 1,
+   "scenario": "moving_background",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 15.16,
+   "ssim": 0.8282,
+   "untouched_psnr": 9.42,
+   "untouched_ssim": 0.5381,
+   "error": 23.806,
+   "edge_error": 2.853,
+   "flicker": 9.929,
+   "warp_error": 2.573,
+   "format": 1,
+   "scenario": "moving_background",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 18.92,
+   "ssim": 0.8749,
+   "untouched_psnr": 9.42,
+   "untouched_ssim": 0.5381,
+   "error": 13.869,
+   "edge_error": 2.101,
+   "flicker": 8.489,
+   "warp_error": 3.23,
+   "format": 1,
+   "scenario": "moving_background",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 80,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 16.36,
+   "ssim": 0.8033,
+   "untouched_psnr": 9.42,
+   "untouched_ssim": 0.5381,
+   "error": 21.113,
+   "edge_error": 3.774,
+   "flicker": 10.56,
+   "warp_error": 3.952,
+   "format": 1,
+   "scenario": "moving_background",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 3.169,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 23.64,
+   "ssim": 0.7082,
+   "untouched_psnr": 11.51,
+   "untouched_ssim": 0.2796,
+   "error": 12.575,
+   "edge_error": 5.766,
+   "flicker": 8.349,
+   "warp_error": 8.63,
+   "format": 1,
+   "scenario": "moving_fabric",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 3.169,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 21.55,
+   "ssim": 0.3082,
+   "untouched_psnr": 11.51,
+   "untouched_ssim": 0.2796,
+   "error": 15.981,
+   "edge_error": 9.59,
+   "flicker": 7.686,
+   "warp_error": 4.839,
+   "format": 1,
+   "scenario": "moving_fabric",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 3.169,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 22.5,
+   "ssim": 0.3743,
+   "untouched_psnr": 11.51,
+   "untouched_ssim": 0.2796,
+   "error": 14.67,
+   "edge_error": 6.507,
+   "flicker": 8.711,
+   "warp_error": 6.932,
+   "format": 1,
+   "scenario": "moving_fabric",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 80,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 3.169,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 22.43,
+   "ssim": 0.301,
+   "untouched_psnr": 11.51,
+   "untouched_ssim": 0.2796,
+   "error": 14.92,
+   "edge_error": 10.034,
+   "flicker": 7.607,
+   "warp_error": 6.285,
+   "format": 1,
+   "scenario": "moving_fabric",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 5.885,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 20.1,
+   "ssim": 0.9105,
+   "untouched_psnr": 7.44,
+   "untouched_ssim": 0.3923,
+   "error": 15.079,
+   "edge_error": 2.053,
+   "flicker": 4.418,
+   "warp_error": 2.84,
+   "format": 1,
+   "scenario": "overlapping",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 2,
+   "pieces": 2,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 5.885,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 17.76,
+   "ssim": 0.886,
+   "untouched_psnr": 7.44,
+   "untouched_ssim": 0.3923,
+   "error": 17.982,
+   "edge_error": 1.447,
+   "flicker": 3.913,
+   "warp_error": 1.37,
+   "format": 1,
+   "scenario": "overlapping",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 2,
+   "pieces": 2,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 5.885,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 17.35,
+   "ssim": 0.888,
+   "untouched_psnr": 7.44,
+   "untouched_ssim": 0.3923,
+   "error": 16.991,
+   "edge_error": 1.153,
+   "flicker": 4.279,
+   "warp_error": 2.029,
+   "format": 1,
+   "scenario": "overlapping",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 2,
+   "pieces": 2,
+   "scale": 1.0,
+   "window": 80,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 5.885,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 18.8,
+   "ssim": 0.881,
+   "untouched_psnr": 7.44,
+   "untouched_ssim": 0.3923,
+   "error": 15.876,
+   "edge_error": 2.408,
+   "flicker": 3.827,
+   "warp_error": 1.886,
+   "format": 1,
+   "scenario": "overlapping",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 2,
+   "pieces": 2,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 5.958,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 7525,
+   "protected_luma": 0,
+   "psnr": 15.6,
+   "ssim": 0.8899,
+   "untouched_psnr": 10.14,
+   "untouched_ssim": 0.6278,
+   "error": 27.53,
+   "edge_error": 4.624,
+   "flicker": 4.956,
+   "warp_error": 3.253,
+   "format": 1,
+   "scenario": "protected",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 5.958,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 7525,
+   "protected_luma": 0,
+   "psnr": 14.32,
+   "ssim": 0.8731,
+   "untouched_psnr": 10.14,
+   "untouched_ssim": 0.6278,
+   "error": 31.143,
+   "edge_error": 3.813,
+   "flicker": 3.956,
+   "warp_error": 1.657,
+   "format": 1,
+   "scenario": "protected",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 5.958,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 7525,
+   "protected_luma": 0,
+   "psnr": 15.91,
+   "ssim": 0.8534,
+   "untouched_psnr": 10.14,
+   "untouched_ssim": 0.6278,
+   "error": 23.167,
+   "edge_error": 2.471,
+   "flicker": 4.249,
+   "warp_error": 2.39,
+   "format": 1,
+   "scenario": "protected",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 80,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 5.992,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 30149,
+   "protected_luma": 0,
+   "psnr": 15.4,
+   "ssim": 0.8789,
+   "untouched_psnr": 10.21,
+   "untouched_ssim": 0.6874,
+   "error": 26.856,
+   "edge_error": 3.806,
+   "flicker": 5.5,
+   "warp_error": 4.126,
+   "format": 1,
+   "scenario": "protected",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 0.65,
+   "window": 33,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 5.958,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 7525,
+   "protected_luma": 0,
+   "psnr": 14.56,
+   "ssim": 0.8314,
+   "untouched_psnr": 10.14,
+   "untouched_ssim": 0.6278,
+   "error": 32.263,
+   "edge_error": 16.335,
+   "flicker": 4.028,
+   "warp_error": 2.172,
+   "format": 1,
+   "scenario": "protected",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "repeat_spread": {
+    "psnr": 0.0,
+    "ssim": 0.0,
+    "error": 0.0,
+    "edge_error": 0.0,
+    "flicker": 0.0
+   },
+   "repeat_largest_pixel_difference": 0,
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 21.76,
+   "ssim": 0.9499,
+   "untouched_psnr": 8.83,
+   "untouched_ssim": 0.5337,
+   "error": 10.848,
+   "edge_error": 4.375,
+   "flicker": 2.483,
+   "warp_error": 2.578,
+   "cut_error": 11.105,
+   "shot_error": 10.762,
+   "cut_pixels_asked": 1202254,
+   "cut_leak_percent": 0.301,
+   "format": 1,
+   "scenario": "saturated_cuts",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 15.77,
+   "ssim": 0.9207,
+   "untouched_psnr": 8.83,
+   "untouched_ssim": 0.5337,
+   "error": 16.599,
+   "edge_error": 3.47,
+   "flicker": 3.687,
+   "warp_error": 4.716,
+   "cut_error": 18.055,
+   "shot_error": 16.113,
+   "cut_pixels_asked": 1202254,
+   "cut_leak_percent": 4.963,
+   "format": 1,
+   "scenario": "saturated_cuts",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 21.94,
+   "ssim": 0.949,
+   "untouched_psnr": 8.83,
+   "untouched_ssim": 0.5337,
+   "error": 8.112,
+   "edge_error": 3.449,
+   "flicker": 2.478,
+   "warp_error": 2.055,
+   "cut_error": 8.543,
+   "shot_error": 7.968,
+   "cut_pixels_asked": 1202254,
+   "cut_leak_percent": 0.657,
+   "format": 1,
+   "scenario": "saturated_cuts",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 80,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.965,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 20.54,
+   "ssim": 0.92,
+   "untouched_psnr": 8.83,
+   "untouched_ssim": 0.5337,
+   "error": 11.928,
+   "edge_error": 4.422,
+   "flicker": 2.845,
+   "warp_error": 3.208,
+   "cut_error": 12.583,
+   "shot_error": 11.71,
+   "cut_pixels_asked": 1202254,
+   "cut_leak_percent": 1.221,
+   "format": 1,
+   "scenario": "saturated_cuts",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 5.131,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 20.53,
+   "ssim": 0.9207,
+   "untouched_psnr": 8.06,
+   "untouched_ssim": 0.4509,
+   "error": 14.188,
+   "edge_error": 2.979,
+   "flicker": 5.165,
+   "warp_error": 3.467,
+   "format": 1,
+   "scenario": "several_areas",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 3,
+   "pieces": 3,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 5.131,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 16.14,
+   "ssim": 0.8732,
+   "untouched_psnr": 8.06,
+   "untouched_ssim": 0.4509,
+   "error": 19.583,
+   "edge_error": 2.29,
+   "flicker": 5.559,
+   "warp_error": 2.41,
+   "format": 1,
+   "scenario": "several_areas",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 3,
+   "pieces": 3,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 5.131,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 24.27,
+   "ssim": 0.9249,
+   "untouched_psnr": 8.06,
+   "untouched_ssim": 0.4509,
+   "error": 5.926,
+   "edge_error": 1.769,
+   "flicker": 4.018,
+   "warp_error": 2.254,
+   "format": 1,
+   "scenario": "several_areas",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 3,
+   "pieces": 3,
+   "scale": 1.0,
+   "window": 80,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 24,
+    "export": 24,
+    "compared": 24
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    3840,
+    2160
+   ],
+   "changed_percent": 5.135,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 17.56,
+   "ssim": 0.8556,
+   "untouched_psnr": 8.13,
+   "untouched_ssim": 0.5591,
+   "error": 16.662,
+   "edge_error": 2.1,
+   "flicker": 7.72,
+   "warp_error": 5.762,
+   "format": 1,
+   "scenario": "several_areas",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    3840,
+    2160
+   ],
+   "areas": 3,
+   "pieces": 3,
+   "scale": 0.8,
+   "window": 26,
+   "stand_ins": 0,
+   "memory_events": 2,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 5.131,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 19.61,
+   "ssim": 0.8895,
+   "untouched_psnr": 8.06,
+   "untouched_ssim": 0.4509,
+   "error": 13.409,
+   "edge_error": 3.614,
+   "flicker": 5.12,
+   "warp_error": 2.869,
+   "format": 1,
+   "scenario": "several_areas",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 3,
+   "pieces": 3,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 1.478,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 24.24,
+   "ssim": 0.932,
+   "untouched_psnr": 9.66,
+   "untouched_ssim": 0.3663,
+   "error": 6.732,
+   "edge_error": 2.752,
+   "flicker": 3.808,
+   "warp_error": 2.769,
+   "format": 1,
+   "scenario": "small_letters",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 1.478,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 18.71,
+   "ssim": 0.8475,
+   "untouched_psnr": 9.66,
+   "untouched_ssim": 0.3663,
+   "error": 13.129,
+   "edge_error": 3.721,
+   "flicker": 4.125,
+   "warp_error": 3.173,
+   "format": 1,
+   "scenario": "small_letters",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 1.478,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 31.65,
+   "ssim": 0.9669,
+   "untouched_psnr": 9.66,
+   "untouched_ssim": 0.3663,
+   "error": 2.825,
+   "edge_error": 1.467,
+   "flicker": 2.254,
+   "warp_error": 1.315,
+   "format": 1,
+   "scenario": "small_letters",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 80,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 1.478,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 23.11,
+   "ssim": 0.8974,
+   "untouched_psnr": 9.66,
+   "untouched_ssim": 0.3663,
+   "error": 7.913,
+   "edge_error": 3.448,
+   "flicker": 3.915,
+   "warp_error": 1.937,
+   "format": 1,
+   "scenario": "small_letters",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "STTN 8834861fa2dd46b0"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.897,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 13.45,
+   "ssim": 0.8581,
+   "untouched_psnr": 14.04,
+   "untouched_ssim": 0.7854,
+   "error": 34.721,
+   "edge_error": 3.406,
+   "flicker": 9.402,
+   "warp_error": 4.855,
+   "format": 1,
+   "scenario": "translucent",
+   "engine": "lama",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "LaMa 998c07da0505e512"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.897,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 12.46,
+   "ssim": 0.8125,
+   "untouched_psnr": 14.04,
+   "untouched_ssim": 0.7854,
+   "error": 37.839,
+   "edge_error": 2.86,
+   "flicker": 8.816,
+   "warp_error": 3.938,
+   "format": 1,
+   "scenario": "translucent",
+   "engine": "opencv",
+   "device": "cpu",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 8,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": ""
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.897,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 13.98,
+   "ssim": 0.8336,
+   "untouched_psnr": 14.04,
+   "untouched_ssim": 0.7854,
+   "error": 28.908,
+   "edge_error": 2.033,
+   "flicker": 8.587,
+   "warp_error": 4.356,
+   "format": 1,
+   "scenario": "translucent",
+   "engine": "propainter",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 80,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "ProPainter e6adeda03a6a075a"
+  },
+  {
+   "frames": {
+    "source": 48,
+    "export": 48,
+    "compared": 48
+   },
+   "timing_ms": 0.0,
+   "picture": [
+    1920,
+    1080
+   ],
+   "changed_percent": 4.897,
+   "outside_luma": 0,
+   "outside_colour": 0,
+   "protected_pixels": 0,
+   "protected_luma": null,
+   "psnr": 13.84,
+   "ssim": 0.818,
+   "untouched_psnr": 14.04,
+   "untouched_ssim": 0.7854,
+   "error": 34.052,
+   "edge_error": 4.151,
+   "flicker": 8.271,
+   "warp_error": 3.69,
+   "format": 1,
+   "scenario": "translucent",
+   "engine": "sttn",
+   "device": "cuda",
+   "size": [
+    1920,
+    1080
+   ],
+   "areas": 1,
+   "pieces": 1,
+   "scale": 1.0,
+   "window": 100,
+   "stand_ins": 0,
+   "memory_events": 0,
+   "integrity": {
+    "frames": "passed",
+    "order": "passed",
+    "timing": "passed",
+    "pictures": "passed",
+    "size": "passed",
+    "sound": "passed",
+    "subtitles": "not applicable",
+    "chapters": "not applicable"
+   },
+   "model": "STTN 8834861fa2dd46b0"
+  }
+ ]
+}
