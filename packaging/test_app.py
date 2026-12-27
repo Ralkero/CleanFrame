@@ -453,17 +453,23 @@ class Tests:
         del w.env["CLEANFRAME_SILENT"]  # Really through Windows, 80 dB below full volume.
         w.home.mkdir()
         (w.home / "settings.ini").write_text("[setup]\nseen=test\n[updates]\nauto=false\n[quick]\nvolume=0.01\n"
-                                             "loop=video\n", "utf-8")
-        # ``loop=video``: the clip lasts under two seconds. Without repeating, a slow computer reaches its end
-        # before the log has been read, and then there is nothing left to pause.
+                                             'loop=\\"video\\"\n', "utf-8")
+        # The clip lasts under two seconds, so it is set to repeat: without that a slow computer reaches its end
+        # before the log has been read, and then there is nothing left to pause. The setting is written as the app
+        # writes it (a text in quotes). Until 1.4D.1 it said ``loop=video``, which the app cannot read and ignores,
+        # so the clip did not repeat and the test passed only where "Pause" was pressed within the clip's length.
+        # Now "Pause" is looked for only after more than that length, on every computer: a clip that does not
+        # repeat fails here always, and not once in a while on a slow machine.
         with NewWindow(w, self.app, self.clip) as win:
             win.find("Picture")
             until(lambda: any((w.home / "waveforms").rglob("*")), 30, "the waveform")
             win.press("Play")
+            began = time.monotonic()
             log = w.home / "logs/app.log"
             found = until(lambda: re.search(r"Sound (?:plays|output).+", log.read_text("utf-8")), 15, "the sound")
             self.numbers["sound"] = found[0]  # A computer without an output says so there.
             check(found[0].startswith("Sound plays") or "CI" in os.environ, found[0])
+            time.sleep(max(0.0, 3.0 - (time.monotonic() - began)))
             win.press("Pause")
             win.close()
 

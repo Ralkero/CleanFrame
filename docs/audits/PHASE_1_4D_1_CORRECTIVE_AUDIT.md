@@ -465,7 +465,9 @@ Found by running, not by reading: the first Linux run on GitHub showed that four
 (never run before, since Windows skips them) and that the Linux half of the CF-10 reproduction called itself without end.
 Both were test-side and are corrected (`963ed55`, `798b86f`). The acceptance walkthrough showed that "nothing is deleted"
 needed its exact meaning said (B21, `b330bbd`). And the last run on GitHub before the end showed that one test of this phase
-(E23) could fail when a second ended between two reports it compares; that is corrected in the test as well.
+(E23) could fail when a second ended between two reports it compares; that is corrected in the test as well. The run after that failed in the packaged test
+`sound` of 1.4D, which depended on the speed of the machine because a setting it relied on was written in a form the app
+does not read; the failure was reproduced here and the test corrected (details in the verification document).
 
 ## Each finding once more, against the grain
 

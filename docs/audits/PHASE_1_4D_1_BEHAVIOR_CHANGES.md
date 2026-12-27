@@ -235,7 +235,7 @@ Nothing else. No kind of video, mask, engine, preset, format or export that work
 
 ## Files
 
-`git diff --stat 427ebd2c53d9737747827ce0150f0bde24ebf505` at the commit that adds this document: 86 files changed, 14265 insertions(+), 403 deletions(-).
+`git diff --stat 427ebd2c53d9737747827ce0150f0bde24ebf505` at the commit that adds this document: 87 files changed, 14288 insertions(+), 406 deletions(-).
 No file was moved or deleted.
 
 | File | | Lines added | Lines removed |
@@ -246,10 +246,10 @@ No file was moved or deleted.
 | `KNOWN_ISSUES.md` | changed | 33 | 5 |
 | `PROJECT_STATE.md` | changed | 17 | 3 |
 | `docs/VISUAL_REGRESSION.md` | changed | 70 | 7 |
-| `docs/audits/PHASE_1_4D_1_BEHAVIOR_CHANGES.md` | added | 358 | 0 |
-| `docs/audits/PHASE_1_4D_1_CORRECTIVE_AUDIT.md` | added | 503 | 0 |
+| `docs/audits/PHASE_1_4D_1_BEHAVIOR_CHANGES.md` | added | 359 | 0 |
+| `docs/audits/PHASE_1_4D_1_CORRECTIVE_AUDIT.md` | added | 505 | 0 |
 | `docs/audits/PHASE_1_4D_1_PATH_COVERAGE.md` | added | 183 | 0 |
-| `docs/audits/PHASE_1_4D_1_VERIFICATION.md` | added | 561 | 0 |
+| `docs/audits/PHASE_1_4D_1_VERIFICATION.md` | added | 573 | 0 |
 | `docs/audits/evidence-1.4d.1/packaged-app-a.json` | added | 36 | 0 |
 | `docs/audits/evidence-1.4d.1/packaged-app-b.json` | added | 38 | 0 |
 | `docs/audits/evidence-1.4d.1/packaged-app-d.json` | added | 60 | 0 |
@@ -258,7 +258,7 @@ No file was moved or deleted.
 | `docs/audits/evidence-1.4d.1/reproductions-windows-audited-source.txt` | added | 54 | 0 |
 | `docs/audits/evidence-1.4d.1/reproductions-windows-this-source.txt` | added | 175 | 0 |
 | `docs/audits/evidence-1.4d.1/test-groups.json` | added | 60 | 0 |
-| `docs/audits/evidence-1.4d.1/test-suite-windows.txt` | added | 36 | 0 |
+| `docs/audits/evidence-1.4d.1/test-suite-windows.txt` | added | 35 | 0 |
 | `docs/audits/evidence-1.4d.1/tests-of-the-findings-on-the-audited-source.md` | added | 9 | 0 |
 | `docs/audits/evidence-1.4d.1/visual-regression-extended.md` | added | 121 | 0 |
 | `docs/audits/evidence-1.4d.1/visual-regression-routine-first-attempt-against-a-record-with-other-scenes.md` | added | 141 | 0 |
@@ -268,6 +268,7 @@ No file was moved or deleted.
 | `docs/audits/evidence-1.4d.1/walkthrough.md` | added | 72 | 0 |
 | `docs/ui/EXPORT_RANGE.md` | changed | 5 | 0 |
 | `docs/ui/QUEUE.md` | changed | 19 | 2 |
+| `packaging/test_app.py` | changed | 9 | 3 |
 | `src/cleanframe/__init__.py` | changed | 1 | 1 |
 | `src/cleanframe/__main__.py` | changed | 16 | 3 |
 | `src/cleanframe/desk/forecast.py` | changed | 2 | 2 |

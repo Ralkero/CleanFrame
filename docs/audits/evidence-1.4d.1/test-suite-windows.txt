@@ -1,36 +1,35 @@
-SKIPPED [2] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
 SKIPPED [1] tests\test_export_publish.py:85: needs the right to make symbolic links, which this is not about on Windows
 SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
 SKIPPED [2] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
-SKIPPED [1] tests\test_export_publish.py:85: needs the right to make symbolic links, which this is not about on Windows
-SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
-SKIPPED [3] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
-SKIPPED [1] tests\test_export_publish.py:181: Windows has one way, see the next test
-SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
-SKIPPED [2] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
-SKIPPED [1] tests\test_export_publish.py:214: renameat2 is a call of Linux
-SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
-SKIPPED [3] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
-SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
-SKIPPED [1] tests\test_export_publication.py:635: Windows moves the file in one step; there is no second name to tidy away
-SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
-SKIPPED [1] tests\test_audit_findings.py:31: CF-07 is about renaming on POSIX; Windows refuses an existing name in every version
-SKIPPED [3] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
-SKIPPED [1] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
-SKIPPED [3] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
-SKIPPED [1] tests\test_export_publication.py:224: Windows has its own step, which cannot be missing
-SKIPPED [1] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
-SKIPPED [3] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
 SKIPPED [1] tests\test_export_publish.py:127: Windows takes a name in one step and has no reserving
 SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
 SKIPPED [1] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
 SKIPPED [1] tests\test_export_publication.py:224: Windows has its own step, which cannot be missing
 SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
-SKIPPED [1] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
-SKIPPED [1] tests\test_export_publication.py:224: Windows has its own step, which cannot be missing
-SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
 SKIPPED [3] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
+SKIPPED [1] tests\test_export_publication.py:224: Windows has its own step, which cannot be missing
+SKIPPED [1] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
+SKIPPED [1] tests\test_export_publish.py:85: needs the right to make symbolic links, which this is not about on Windows
+SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
+SKIPPED [2] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
 SKIPPED [1] tests\test_export_publish.py:156: Windows takes a name in one step and has no reserving
 SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
-slowest: test_stopping_keeps_what_is_finished_and_the_next_job_runs 39.83 s, test_worker_crash_is_reported_and_recovered 26.33 s, test_a_worker_that_dies_is_started_again 26.31 s, test_the_ai_engines_keep_the_exact_rules[propainter] 25.50 s
-1363 passed, 59 skipped of 1422, 0 parts with problems, 223 s
+SKIPPED [3] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
+SKIPPED [1] tests\test_export_publish.py:181: Windows has one way, see the next test
+SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
+SKIPPED [2] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
+SKIPPED [1] tests\test_export_publication.py:224: Windows has its own step, which cannot be missing
+SKIPPED [1] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
+SKIPPED [1] tests\test_audit_findings.py:31: CF-07 is about renaming on POSIX; Windows refuses an existing name in every version
+SKIPPED [4] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
+SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
+SKIPPED [3] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
+SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
+SKIPPED [1] tests\test_export_publication.py:635: Windows moves the file in one step; there is no second name to tidy away
+SKIPPED [3] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
+SKIPPED [1] tests\test_export_publish.py:214: renameat2 is a call of Linux
+SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
+SKIPPED [3] tests\test_isolation_links.py:100: this Windows account may not make symbolic links (needs Developer Mode or an administrator); the junction cases run here, and GitHub's runners run this one
+SKIPPED [2] tests\test_isolation_links.py:132: Windows has no calls that take a path from an open folder; see the test below
+slowest: test_stopping_keeps_what_is_finished_and_the_next_job_runs 41.47 s, test_a_worker_that_dies_is_started_again 28.55 s, test_the_window_hears_about_the_card_at_once_and_a_preview_uses_it 27.30 s, test_worker_crash_is_reported_and_recovered 26.61 s
+1363 passed, 59 skipped of 1422, 0 parts with problems, 229 s

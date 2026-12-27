@@ -105,7 +105,7 @@ against them. They are scenarios that were thought of afterwards and tried, not 
 .venv\Scripts\python tools\test.py
 ```
 
-Final run, on commit `3be727d` (the same code as `da79032`, the source of the build; the commit between them changes documents), Windows, 223 s:
+Final run, on commit `28f31b0`, the last commit that changes a test of the suite, Windows, 229 s. (The run before it, on `3be727d`, which is the one that step 64 of the walkthrough read, had the same counts.)
 
 | | Tests |
 |---|---:|
@@ -188,6 +188,7 @@ No existing test was removed, skipped or loosened to let a correction pass. Thes
 | `test_components.py::test_remove` | Says for Windows and for other systems what is true of each | It asserted on Linux what only Windows does, and failed there since it was written |
 | `test_setup.py::test_stop_and_continue` | The slow download is slow for as long as needed | A fast machine finished before "Stop" was clicked. Seen on Linux |
 | `test_isolation_links.py` (one test) | Waits until the file system's clock has moved | It failed about every second run on Windows, also before this phase |
+| `packaging/test_app.py`, `sound` | The clip is set to repeat in the form the app reads, and "Pause" is looked for only after more than the clip's length | The setting was written in a form the app ignores, so the test passed or failed by the speed of the machine. It failed once on GitHub's Windows machine; reproduced here |
 | `test_incremental.py` 18, `test_tidy.py` | Damages a picture, not "the middle of the file"; waits half as long again for a five-second timer | Both depended on chance; found on GitHub's Linux machine, see the corrective audit |
 
 Tests added in this phase that later had to be corrected themselves (D14, D18, F15, F16, E20, G05, G11, G18, C08, C18): each
@@ -372,7 +373,8 @@ basic fill (OpenCV) always runs on the processor and is named as such wherever i
 the last change to `src/` (commit `da79032`), and the app's own `build.json` says `da7903298b5c`. The build report, written
 some minutes later, adds "with local changes": at that moment five documents (`KNOWN_ISSUES.md`, `PROJECT_STATE.md`,
 `DEVELOPMENT.md`, `docs/ui/QUEUE.md`, `docs/ui/EXPORT_RANGE.md`) were edited and not yet committed. None of them goes into
-the app. Commits after `da79032` change documents only.
+the app. Commits after `da79032` change documents and two tests (E23 and the packaged test `sound`, see
+[Linux and GitHub](#linux-and-github)); the packaged tests below were run before that change, and `sound` again after it.
 
 ```text
 6bbc620357813c98567d77bd58ab1467eb5e56c856decf47877935cc3952a0a2  CleanFrame-Portable-0.4.0-preview.4-x64.zip
@@ -415,7 +417,7 @@ Numbers from these runs: first start s 2.73; second start s 1.08; new first star
 only if its assertion ran and held; a step whose part ended early is "not performed", and the tool ends with an error if
 any step is not `ok`.
 
-Result of the last run, with the build described above and the test run above: **64 of 64 steps shown, 0 wrong, not reached or not performed.** It was run twice in full (once with each build), with the same result.
+Result of the last run, with the build described above: **64 of 64 steps shown, 0 wrong, not reached or not performed.** It was run twice in full (once with each build), with the same result.
 
 | Step | What has to be so | State | What was found (shortened; folders of the test run left out) |
 |---:|---|---|---|
@@ -517,6 +519,16 @@ phase, E23 in `tests/test_diagnostics_truth.py`. It compares the text of the rep
 a report made a moment later, and a report says when it was written, to the second; on that run a second ended between
 the two. The required jobs passed. It is a fault of the test, which now compares the two as written at the same moment
 (the commit after `34bcb12`). The other tests of this phase were searched for the same pattern; there is none.
+
+And on the commit that corrected it (`28f31b0`) the required Windows job "Build and test the app" failed in the packaged
+test `sound`, a test of 1.4D that this phase had not touched: "waited 20 s in vain for: Pause". The code under test was
+the same as in the run of `3be727d`, where it passed. The test plays a clip of 1.7 seconds and had been given the setting
+`loop=video` so that a slow machine cannot run past its end; but the app stores that setting as a quoted text and ignores
+the bare word, so the clip never repeated, and the test passed only where "Pause" was pressed within the clip's length.
+On that run the machine was slower. This was reproduced here on purpose (the old setting, with "Pause" looked for after
+3 seconds: the same failure), and corrected in the test: the setting is written as the app writes it, and "Pause" is
+looked for only after more than the clip's length on every computer, so the repeat is really tested and the result no
+longer depends on speed. Nothing in the app was wrong or changed.
 
 The Linux workflow does not allow a failure anywhere in its required job. The whole suite also runs there in a second job
 "for information", which is allowed to fail without failing the workflow; it is listed here with its real result and not
