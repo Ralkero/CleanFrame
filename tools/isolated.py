@@ -8,7 +8,13 @@
 Call it before anything of CleanFrame or Qt is imported. Afterwards settings, recent files, recovery copies, the queue,
 results, caches, logs, waveforms and Qt's own files are all inside that folder, for this process and for all it starts:
 the worker, a second window, the packaged app. Whatever still tries to change the real data ends with an error at once,
-see ``cleanframe.guard``. ``python tools/isolated.py`` prints what is protected.
+see ``cleanframe.guard``, which also says what it cannot see.
+
+Because of that there is a second check that does not depend on the first: ``enter`` records what is in the real data
+folders (names, sizes, times and rights; installed engines and models are only listed), and when the program ends it
+looks again. Anything new, gone or different is printed as ``PROTECTED DATA CHANGED`` and the program ends with exit
+code 3. It cannot tell who made the change: using the installed CleanFrame while a tool runs looks the same.
+``python tools/isolated.py`` prints what is protected.
 """
 
 from __future__ import annotations
@@ -103,7 +109,95 @@ def lend(home: Path, components: Path | None = None) -> bool:
     return True
 
 
+class Snapshot:
+    """What is in some folders at one moment, to find out later whether anything changed. This does not depend on
+    how a change was made, so it also finds what the watching above cannot see.
+
+    ``shallow``: names of folders directly inside that are only listed, not looked into, because they are huge and
+    only ever read (installed engines and models)."""
+
+    def __init__(self, folders, shallow: tuple[str, ...] = ()) -> None:
+        self.folders = [os.fspath(f) for f in folders]
+        self.shallow = {s.lower() for s in shallow}
+        self.before = self._look()
+
+    def _look(self) -> dict[str, tuple]:
+        found: dict[str, tuple] = {}
+        for root in self.folders:
+            try:
+                first = os.lstat(root)
+            except OSError:
+                found[root] = ("missing",)
+                continue
+            found[root] = ("folder", first.st_mode)
+            todo = [root]
+            while todo:
+                folder = todo.pop()
+                try:
+                    entries = sorted(os.scandir(folder), key=lambda e: e.name)
+                except OSError as exc:
+                    found[folder] = ("unreadable", type(exc).__name__)
+                    continue
+                for entry in entries:
+                    try:
+                        s = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        found[entry.path] = ("unreadable",)
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        found[entry.path] = ("folder", s.st_mode)
+                        if not (folder == root and entry.name.lower() in self.shallow):
+                            todo.append(entry.path)
+                    else:
+                        found[entry.path] = ("file", s.st_size, s.st_mtime_ns, s.st_mode)
+        return found
+
+    def changes(self) -> list[str]:
+        """One line for everything that is new, gone or different. Empty if nothing is."""
+        now, out = self._look(), []
+        for path in sorted(set(self.before) | set(now)):
+            was, here = self.before.get(path), now.get(path)
+            if was != here:
+                out.append(f"{'new' if was is None else 'gone' if here is None else 'changed'}: {path}")
+        return out
+
+
+PICTURE: Snapshot | None = None  # The real data, at the moment this program entered.
+CHANGED = 3  # The exit code of a program during which the real data changed.
+
+
+def changed() -> list[str]:
+    """What is different in the real data folders since ``enter``."""
+    return PICTURE.changes() if PICTURE is not None else []
+
+
+def _look_again() -> None:
+    different = changed()
+    if not different:
+        return
+    lines = ["PROTECTED DATA CHANGED while this program ran. It was not stopped, so it happened in a way that Python",
+             "does not report, or CleanFrame itself was used in the meantime:", *(f"  {d}" for d in different[:40])]
+    if len(different) > 40:
+        lines.append(f"  and {len(different) - 40} more")
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except (OSError, ValueError, AttributeError):
+            pass
+    try:
+        print("\n".join(lines), file=sys.stderr, flush=True)
+        if report := os.environ.get("CLEANFRAME_KEEP_OUT_REPORT"):
+            with open(report, "a", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+    finally:
+        os._exit(CHANGED)
+
+
 def enter(home: str | Path | None = None, *, models: bool | Path = False) -> Path:
+    global PICTURE
+    if PICTURE is None:
+        PICTURE = Snapshot([str(r) for r in real_homes()], shallow=("models", "runtime"))
+        atexit.register(_look_again)  # Registered first, so it runs last, after everything else has cleaned up.
     if home is None:
         home = Path(tempfile.mkdtemp(prefix="cleanframe-alone-"))
         atexit.register(shutil.rmtree, home, ignore_errors=True)

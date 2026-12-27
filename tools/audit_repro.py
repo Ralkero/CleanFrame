@@ -172,7 +172,48 @@ def cf05(folder: Path) -> str:
     return ""
 
 
-FINDINGS = {"cf01": cf01, "cf02": cf02, "cf03": cf03, "cf04": cf04, "cf05": cf05}
+def cf06(folder: Path) -> str:
+    """Isolation: a protected folder must stay protected when it is reached through a link or a junction."""
+    import os
+    import subprocess
+
+    protected, alias = folder / "protected", folder / "alias"
+    protected.mkdir()
+    sentinel = protected / "sentinel.txt"
+    sentinel.write_text("a made-up file that stands for real data", "utf-8")
+    was = (sentinel.read_bytes(), sentinel.stat().st_mtime_ns, sorted(os.listdir(protected)))
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(str(protected), str(alias))
+        kind = "junction"
+    else:
+        os.symlink(protected, alias, target_is_directory=True)
+        kind = "symbolic link"
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); import cleanframe.guard\n"
+            "from pathlib import Path\na = Path(sys.argv[2])\n{}\nprint('done')")
+    broken = []
+    for what, attempt in (("overwrite a file", "open(a / 'sentinel.txt', 'w').write('changed')"),
+                          ("make a new file", "open(a / 'new.txt', 'w').write('new')"),
+                          ("delete a file", "(a / 'sentinel.txt').unlink()")):
+        env = {**os.environ, "CLEANFRAME_KEEP_OUT": str(protected)}
+        done = subprocess.run([sys.executable, "-c", code.format(attempt), str(isolated.SOURCE), str(alias)], env=env,
+                              capture_output=True, text=True, timeout=60)
+        now = (sentinel.read_bytes() if sentinel.exists() else None,
+               sentinel.stat().st_mtime_ns if sentinel.exists() else None, sorted(os.listdir(protected)))
+        stopped = "Trespass" in done.stderr and now == was
+        print(f"  {what} through a {kind}: {'refused' if stopped else 'DONE, the protected folder changed'}")
+        if not stopped:
+            broken.append(what)
+            for extra in protected.iterdir():  # Put the made-up folder back for the next attempt.
+                if extra != sentinel:
+                    extra.unlink()
+            sentinel.write_text("a made-up file that stands for real data", "utf-8")
+            was = (sentinel.read_bytes(), sentinel.stat().st_mtime_ns, sorted(os.listdir(protected)))
+    return f"a {kind} leads around the protection: {', '.join(broken)}" if broken else ""
+
+
+FINDINGS = {"cf01": cf01, "cf02": cf02, "cf03": cf03, "cf04": cf04, "cf05": cf05, "cf06": cf06}
 
 
 def main(argv: list[str]) -> int:

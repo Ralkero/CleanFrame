@@ -15,7 +15,7 @@ import cv2
 from PySide6.QtCore import Property, QObject, QSettings, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
-from .. import __version__, about, paths, updates
+from .. import __version__, about, guard, paths, updates
 from ..backends.registry import BACKENDS
 from ..components import runtimes
 from ..desk import opening, previews, targets
@@ -719,6 +719,7 @@ class Studio(QObject):
             f"{source.stem} - frame {self.play.position + 1}.png")), PNG, save=True)
 
         def write(image) -> None:
+            guard.check(name)  # Qt writes the file itself, which Python does not see.
             if image.save(name, "PNG"):
                 self.say(f"Saved {Path(name).name}", kind="done")
             else:

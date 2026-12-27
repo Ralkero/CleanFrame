@@ -32,7 +32,9 @@ def contents(folder: Path) -> dict:
 
 
 def program(code: str, person: Path, tmp_path: Path, **more) -> subprocess.CompletedProcess:
+    # PYTHONPATH: the program has to use the same source as this run, which CLEANFRAME_SOURCE can change.
     env = {**os.environ, "CLEANFRAME_KEEP_OUT": str(person), "USERPROFILE": str(person.parent),
+           "PYTHONPATH": os.pathsep.join(filter(None, [str(isolated.SOURCE), os.environ.get("PYTHONPATH", "")])),
            "HOME": str(person.parent), "CLEANFRAME_KEEP_OUT_REPORT": str(tmp_path / "report.txt"), **more}
     env = {k: v for k, v in env.items() if v}
     return subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60,
