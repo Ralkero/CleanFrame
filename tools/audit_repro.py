@@ -213,7 +213,53 @@ def cf06(folder: Path) -> str:
     return f"a {kind} leads around the protection: {', '.join(broken)}" if broken else ""
 
 
-FINDINGS = {"cf01": cf01, "cf02": cf02, "cf03": cf03, "cf04": cf04, "cf05": cf05, "cf06": cf06}
+def cf07(folder: Path) -> str | None:
+    """Export: a file that appears while a video gets its name must not be written over (POSIX without links)."""
+    import os
+
+    import cleanframe.pipeline.export as exporter
+
+    if os.name == "nt":
+        print("  NOT APPLICABLE on Windows: renaming fails there if the name exists, in the audited version too.")
+        print("  Run this on Linux; the workflow .github/workflows/linux.yml does.")
+        return None
+
+    def no_links(*_a, **_k):  # As on FAT or some network storage.
+        raise PermissionError(1, "Operation not permitted")
+
+    os.link = no_links
+    if hasattr(exporter, "_rename_new"):
+        exporter._rename_new = lambda *_a: False
+    target, partial = folder / "video.mp4", folder / "video.exporting-x.mp4"
+    partial.write_text("the new export")
+    rename, exclusive, appeared = os.rename, os.open, []
+
+    def theirs(path) -> None:
+        if not appeared and not os.path.lexists(path):
+            Path(path).write_text("somebody else's file")
+            appeared.append(path)
+
+    def renamed(a, b, **k):  # Where the audited version takes the name, after it has looked.
+        theirs(b)
+        return rename(a, b, **k)
+
+    def opened(path, flags, *a, **k):  # Where the corrected version takes it.
+        if flags & os.O_EXCL and ".exporting-" not in str(path):
+            theirs(path)
+        return exclusive(path, flags, *a, **k)
+
+    os.rename, os.open = renamed, opened
+    try:
+        placed = exporter._publish(partial, target, False)
+    finally:
+        os.rename, os.open = rename, exclusive
+    there = target.read_text()
+    print(f"  another program made video.mp4 at the last moment: {bool(appeared)}")
+    print(f"  the export went to {placed.name}; video.mp4 now holds: {there!r}")
+    return "" if there == "somebody else's file" else "the other program's file was written over"
+
+
+FINDINGS = {"cf01": cf01, "cf02": cf02, "cf03": cf03, "cf04": cf04, "cf05": cf05, "cf06": cf06, "cf07": cf07}
 
 
 def main(argv: list[str]) -> int:
@@ -230,7 +276,7 @@ def main(argv: list[str]) -> int:
             print("  COULD NOT RUN")
             worst = max(worst, 2)
             continue
-        print(f"  DEFECT: {defect}" if defect else "  ok")
+        print("  not shown on this system" if defect is None else f"  DEFECT: {defect}" if defect else "  ok")
         worst = max(worst, 1 if defect else 0)
     return worst
 

@@ -10,6 +10,7 @@ import errno
 import logging
 import os
 import shutil
+import sys
 import tempfile
 import time
 from collections import Counter
@@ -21,6 +22,7 @@ from pathlib import Path
 import av
 import numpy as np
 
+from .. import guard
 from ..errors import CleanFrameError, MediaError
 from ..media import FrameIndex, FrameReader, MediaInfo, planar_format, probe
 from ..media import cut as cutting
@@ -136,6 +138,7 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
     handle, name = tempfile.mkstemp(suffix=target.suffix, prefix=f"{target.stem[:60]}.exporting-", dir=target.parent)
     os.close(handle)
     partial = Path(name)
+    kept = False  # The unfinished file stays, because it is the only copy of a finished video.
     began(partial)
     if os.name == "posix":  # Temporary files are private; an export should be like any other new file.
         mask = os.umask(0)
@@ -163,7 +166,18 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
         report("Checking the result", 0.0)
         checked, verdict = _validate(partial, info, index, wrote, cut, encoder_id == KEEP, report)
         wrote.notes += integrity.summary(verdict)
-        placed = _publish(partial, target, replace)
+        try:
+            placed = _publish(partial, target, replace)
+        except OSError as exc:
+            # The video is whole and checked; only its name could not be given. Deleting it now would throw away the
+            # work for nothing, so it stays where it is, and the message says where.
+            kept = partial.is_file()
+            error = CleanFrameError(
+                f"The video is finished, but it could not be saved as “{target.name}”: {exc.strerror or exc}.",
+                (f"It was kept in the same folder as “{partial.name}”. Give that file the name you want, or export "
+                 "again." if kept else "Export again, or choose another folder."))
+            error.details = {"kept": str(partial) if kept else "", "target": str(target)}
+            raise error from exc
         if placed != target:
             wrote.notes.append(f"There already was a file named “{target.name}”, so this one is called "
                                f"“{placed.name}”.")
@@ -174,15 +188,28 @@ def export(info: MediaInfo, index: FrameIndex, compositor: Compositor | None, ta
                                   "Free some space or choose another drive. Finished AI work has been kept.") from exc
         raise
     finally:
-        partial.unlink(missing_ok=True)
+        if not kept:
+            _discard(partial)
     report("Checking the result", 1.0)
     return ExportResult(str(target), encoder_id, wrote.frames, target.stat().st_size, wrote.notes,
                         round(wrote.blending, 2), round(wrote.encoding, 2), start, _said(info, cut), checked, verdict)
 
 
+def _discard(partial: Path) -> None:
+    """Remove the unfinished file. If that fails, the export is not wrong because of it."""
+    try:
+        partial.unlink(missing_ok=True)
+    except OSError:
+        log.warning("The unfinished file %s could not be removed", partial, exc_info=True)
+
+
 def _publish(partial: Path, target: Path, replace: bool) -> Path:
     """Give a finished file its name. If something else has that name by now, and replacing it was not agreed to, the
-    new file gets a number. Returns where it is."""
+    new file gets a number. Returns where it is.
+
+    Without ``replace`` the name is taken in one step that fails if the name exists, so a file that appears at any
+    moment, from this or another program, is never written over. Looking first and renaming afterwards would not do.
+    An error leaves ``partial`` where it is, with everything in it."""
     if replace:
         os.replace(partial, target)
         return target
@@ -190,21 +217,88 @@ def _publish(partial: Path, target: Path, replace: bool) -> Path:
     out = target
     while n < 10000:
         try:
-            if os.name == "nt":
-                os.rename(partial, out)  # Fails if the name is taken.
-            else:
-                try:
-                    os.link(partial, out)
-                    partial.unlink()
-                except PermissionError:  # A file system without links.
-                    if out.exists():
-                        raise FileExistsError from None
-                    os.rename(partial, out)
+            _place(partial, out)
             return out
         except FileExistsError:
             n += 1
             out = target.with_name(f"{target.stem} ({n}){target.suffix}")
     raise CleanFrameError("No free name was found for the exported file.", "Choose another folder.")
+
+
+def _place(partial: Path, out: Path) -> None:
+    """Move ``partial`` to the name ``out``, or raise FileExistsError if there is something with that name."""
+    if os.name == "nt":
+        os.rename(partial, out)  # Windows refuses to rename onto an existing name, as one step.
+        return
+    if _rename_new(partial, out):
+        return
+    try:
+        _link(partial, out)  # A second name for the same file: fails if the name is taken, as one step.
+    except FileExistsError:
+        raise
+    except OSError:  # A file system without such links (FAT, some network and phone storage), or not allowed.
+        _reserve_and_move(partial, out)
+        return
+    # It is published. The first name is only left over now, and failing to remove it is not a failed export.
+    _discard(partial)
+
+
+def _link(partial: Path, out: Path) -> None:
+    os.link(partial, out)
+
+
+def _rename_new(partial: Path, out: Path) -> bool:
+    """Linux: rename that fails if the new name exists (renameat2 with RENAME_NOREPLACE). False if this system or
+    this file system cannot do it; then nothing has happened."""
+    if not sys.platform.startswith("linux"):
+        return False
+    try:
+        import ctypes
+
+        rename = ctypes.CDLL(None, use_errno=True).renameat2
+    except (OSError, AttributeError, ImportError):
+        return False
+    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    rename.restype = ctypes.c_int
+    guard.check(out)  # Python does not see this call.
+    at_cwd, no_replace = -100, 1
+    if rename(at_cwd, os.fsencode(partial), at_cwd, os.fsencode(out), no_replace) == 0:
+        return True
+    number = ctypes.get_errno()
+    if number == errno.EEXIST:
+        raise FileExistsError(number, os.strerror(number), str(out))
+    if number in (errno.EINVAL, errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EPERM):
+        return False  # Not on this file system. The next way is tried.
+    raise OSError(number, os.strerror(number), str(out))
+
+
+def _reserve_and_move(partial: Path, out: Path) -> None:
+    """Without links: take the name with an empty file, which fails if it exists, then move the video onto that empty
+    file. Another program that plays by no rules could still swap the empty file for its own in between; that it is
+    still ours is looked at right before, which makes that moment as short as it can be made."""
+    handle = os.open(out, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666)
+    try:
+        mine = os.fstat(handle)
+    finally:
+        os.close(handle)
+
+    def ours() -> bool:
+        try:
+            now = os.lstat(out)
+        except OSError:
+            return False
+        return (now.st_dev, now.st_ino, now.st_size) == (mine.st_dev, mine.st_ino, 0)
+
+    try:
+        if not ours():
+            raise FileExistsError(errno.EEXIST, "The name was taken by something else", str(out))
+        os.rename(partial, out)
+    except FileExistsError:
+        raise
+    except BaseException:
+        if ours():  # Only ever the empty file made here.
+            _discard(out)
+        raise
 
 
 def _said(info: MediaInfo, cut: Cut | None) -> str:
