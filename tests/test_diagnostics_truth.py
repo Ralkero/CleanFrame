@@ -664,7 +664,10 @@ def test_e23_everything_says_the_same(desk, healthy, tmp_path, monkeypatch):
     assert {k: v[0] for k, v in sheet.items() if k in rec["checks"]} == rec["checks"]
     assert sheet == {f["key"]: (f["state"], f["detail"]) for f in [
         *[c for c in reporting.make(task)["checks"]]]}
-    report = reporting.make(task)
+    # A report says when it was written, to the second. The one the window shows and the one made here are compared
+    # as written at the same moment: without that this failed whenever a second ended between the two (seen once, on
+    # GitHub's Linux machine).
+    report = {**reporting.make(task), "written_at": work._report["written_at"]}
     assert f"Result: {shown['label']}" in shown["text"] and shown["text"] == reporting.text(report)
     data = json.loads(reporting.as_json(report))
     assert data["state"] == rec["state"] and data["export"]["integrity"] == json.loads(json.dumps(rec))

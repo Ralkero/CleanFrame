@@ -512,6 +512,12 @@ to hide a result. Two runs early in this phase failed and are part of the record
 way that had never run on Linux (run of `d587753`), and a reproduction that called itself without end on Linux
 (run of `963ed55`). Both were corrected in the tests and tools, not by allowing the failure.
 
+One more, on the commit that first added these documents (`34bcb12`): the informational Linux job failed in one test of this
+phase, E23 in `tests/test_diagnostics_truth.py`. It compares the text of the report that the window shows with the text of
+a report made a moment later, and a report says when it was written, to the second; on that run a second ended between
+the two. The required jobs passed. It is a fault of the test, which now compares the two as written at the same moment
+(the commit after `34bcb12`). The other tests of this phase were searched for the same pattern; there is none.
+
 The Linux workflow does not allow a failure anywhere in its required job. The whole suite also runs there in a second job
 "for information", which is allowed to fail without failing the workflow; it is listed here with its real result and not
 hidden behind the green of the first.

@@ -235,7 +235,7 @@ Nothing else. No kind of video, mask, engine, preset, format or export that work
 
 ## Files
 
-`git diff --stat 427ebd2c53d9737747827ce0150f0bde24ebf505` at the commit that adds this document: 86 files changed, 14255 insertions(+), 403 deletions(-).
+`git diff --stat 427ebd2c53d9737747827ce0150f0bde24ebf505` at the commit that adds this document: 86 files changed, 14265 insertions(+), 403 deletions(-).
 No file was moved or deleted.
 
 | File | | Lines added | Lines removed |
@@ -247,9 +247,9 @@ No file was moved or deleted.
 | `PROJECT_STATE.md` | changed | 17 | 3 |
 | `docs/VISUAL_REGRESSION.md` | changed | 70 | 7 |
 | `docs/audits/PHASE_1_4D_1_BEHAVIOR_CHANGES.md` | added | 358 | 0 |
-| `docs/audits/PHASE_1_4D_1_CORRECTIVE_AUDIT.md` | added | 502 | 0 |
+| `docs/audits/PHASE_1_4D_1_CORRECTIVE_AUDIT.md` | added | 503 | 0 |
 | `docs/audits/PHASE_1_4D_1_PATH_COVERAGE.md` | added | 183 | 0 |
-| `docs/audits/PHASE_1_4D_1_VERIFICATION.md` | added | 555 | 0 |
+| `docs/audits/PHASE_1_4D_1_VERIFICATION.md` | added | 561 | 0 |
 | `docs/audits/evidence-1.4d.1/packaged-app-a.json` | added | 36 | 0 |
 | `docs/audits/evidence-1.4d.1/packaged-app-b.json` | added | 38 | 0 |
 | `docs/audits/evidence-1.4d.1/packaged-app-d.json` | added | 60 | 0 |
@@ -304,7 +304,7 @@ No file was moved or deleted.
 | `tests/test_baseline_enforcement.py` | added | 547 | 0 |
 | `tests/test_cache_policy.py` | added | 725 | 0 |
 | `tests/test_components.py` | changed | 13 | 3 |
-| `tests/test_diagnostics_truth.py` | added | 707 | 0 |
+| `tests/test_diagnostics_truth.py` | added | 710 | 0 |
 | `tests/test_export_integrity.py` | changed | 3 | 1 |
 | `tests/test_export_publication.py` | added | 726 | 0 |
 | `tests/test_export_publish.py` | changed | 49 | 13 |

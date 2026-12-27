@@ -464,7 +464,8 @@ the same promise without keeping it? Each of the following was shown with a test
 Found by running, not by reading: the first Linux run on GitHub showed that four tests of the copy way were wrong there
 (never run before, since Windows skips them) and that the Linux half of the CF-10 reproduction called itself without end.
 Both were test-side and are corrected (`963ed55`, `798b86f`). The acceptance walkthrough showed that "nothing is deleted"
-needed its exact meaning said (B21, `b330bbd`).
+needed its exact meaning said (B21, `b330bbd`). And the last run on GitHub before the end showed that one test of this phase
+(E23) could fail when a second ended between two reports it compares; that is corrected in the test as well.
 
 ## Each finding once more, against the grain
 
