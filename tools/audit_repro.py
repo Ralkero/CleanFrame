@@ -428,11 +428,13 @@ def cf10(folder: Path) -> str | None:
 
     def swap() -> None:  # Somebody else's file takes the name.
         if not swapped:
+            # Said first: removing and opening look at the name themselves (the guard of the test environment asks
+            # where a path leads), and that comes back here.
+            swapped.append(1)
             os.unlink(target)
             fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
             os.write(fd, b"somebody else's file")
             os.close(fd)
-            swapped.append(1)
 
     def looking(path, *a, **k):
         found = stat(path, *a, **k)
