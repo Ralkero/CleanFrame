@@ -8,6 +8,7 @@ from collections import namedtuple
 from dataclasses import replace
 from pathlib import Path
 
+import av
 import numpy as np
 import pytest
 
@@ -514,7 +515,14 @@ def test_18_another_video_with_the_same_name_and_size_is_not_mixed_up(setup, lon
     mine.run((0, 40))
     stat = path.stat()
     data = bytearray(path.read_bytes())
-    data[len(data) // 2 : len(data) // 2 + 64] = bytes(64)  # Same name, size, time and format; other pictures.
+    # Same name, size, time and format; other pictures. The bytes that are changed are those of a picture: the middle
+    # of the file itself can be a piece of the sound (an eighth of this file is), which does not make a video another
+    # video. Where the middle falls depends on how the encoder laid the file out, and on GitHub's Linux machine it
+    # once fell into the sound.
+    with av.open(str(path)) as container:
+        pictures = sorted((p.pos, p.size) for p in container.demux(container.streams.video[0]) if p.size > 400)
+    pos, size = pictures[len(pictures) // 2]
+    data[pos + size // 2 : pos + size // 2 + 64] = bytes(64)
     path.write_bytes(data)
     os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
     other = Setup(path)

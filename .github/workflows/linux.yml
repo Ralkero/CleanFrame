@@ -51,7 +51,7 @@ jobs:
           uv run --no-sync pytest -q -rs
           tests/test_queue_durability.py tests/test_cache_policy.py tests/test_export_publication.py
           tests/test_queue_identity.py tests/test_diagnostics_truth.py tests/test_timing_audit.py
-          tests/test_baseline_enforcement.py tests/test_review_paths.py tests/test_report.py tests/test_export_integrity.py
+          tests/test_baseline_enforcement.py tests/test_review_paths.py tests/test_adversarial.py tests/test_report.py tests/test_export_integrity.py
           tests/test_range_export.py
       - name: Sixteen made-up scenes, exact checks and the recorded quality
         run: uv run --no-sync pytest -q -rs tests/test_visual_regression.py

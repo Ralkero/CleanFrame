@@ -10,7 +10,7 @@ Nothing about engines, models, quality, masks or speed of reconstruction changed
   If the folder takes the list of jobs but not the copies, the window says whose work is not saved, and closing asks.
 - **"Only from frames that can be read" and the stand-in distance decide which finished results count**, for quick checks too.
   A result made with a stand-in, or from farther away than is allowed now, is not used silently. Results from before
-  0.4.0-preview.3 cannot say how they were made; under those two settings they are left in place and made again.
+  0.4.0-preview.3 cannot say how they were made; under strict input they are kept out, left where they are, and that part is made again when you ask for it.
 - **An export never replaces a file unless you said so**, in both windows and on the command line (`--replace` is new there;
   without it a file that is there is kept and the video gets a number). If another program takes the name while the video is
   written, or holds it open, the finished video is kept and can be saved later or elsewhere without making anything again,

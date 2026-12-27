@@ -43,7 +43,10 @@ def test_only_in_the_thread_of_the_window(desk):
         Ring()
         busy_elsewhere()
         assert Ring.went == ["elsewhere"]
-        d.until(lambda: len(Ring.went) == 2, 5, "the search")
+        # Everything that was made is gone again, so nothing is counted that would make ``look`` search: it is the
+        # search of ``settle`` that finds it, five seconds after ``Tidy`` was made. Qt may be a twentieth late with
+        # a timer of that length, and on Linux it is; waiting five seconds from here was then a little too short.
+        d.until(lambda: len(Ring.went) == 2, Tidy.SETTLED / 1000 * 1.5, "the search")
         assert Ring.went[1] == "MainThread"
         tidy.setParent(None)
         tidy.deleteLater()
