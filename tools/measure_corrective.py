@@ -108,7 +108,7 @@ def cache(folder: Path, a) -> dict:
     out["which_results_count_strict"] = timed(lambda: look(strict, info, len(index)), 40)
     found = look(project, info, len(index))
     compositor = Compositor(found.pieces)
-    with FrameReader(film, index) as reader:
+    with FrameReader(info, index) as reader:
         frames = {i: reader.frame(i, exact=True) for i in range(0, n, max(1, n // 24))}
     out["showing_a_finished_frame"] = timed(lambda: [compositor.apply(f, i) for i, f in frames.items()], 15)
     out["showing_a_finished_frame"]["frames_each_run"] = len(frames)

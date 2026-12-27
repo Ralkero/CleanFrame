@@ -127,15 +127,26 @@ def test_k05_the_report_of_a_part_speaks_of_the_part(healthy, tmp_path, monkeypa
 
 
 # -- CF-13: do the new checks of a finished file refuse what a healthy encoder writes?
+@pytest.fixture(scope="module")
+def healthy_at_720p(tmp_path_factory):
+    from cleanframe.evaluation import synth
+
+    return synth.write_video(tmp_path_factory.mktemp("hd") / "healthy.mp4",
+                             synth.moving_camera(30, 720, 1280, speed=2, seed=3), fps=24)
+
+
 @pytest.mark.parametrize("encoder, suffix", [(e.id, s) for e in ENCODERS for s in (".mp4", ".mkv", ".webm")
                                              if s in e.containers])
-def test_k06_every_encoder_and_container_passes_the_checks_of_its_own_file(healthy, tmp_path, encoder, suffix):  # noqa: F811
+def test_k06_every_encoder_and_container_passes_the_checks_of_its_own_file(healthy, tmp_path, encoder, suffix,  # noqa: F811
+                                                                           request):
     """The check counts the pictures of the new file, decoded and stored, and asks for each a time of its own, in
     order. Codecs store pictures in another order, keep pictures that are never shown, or pack two into one piece.
     None of that is a fault, and none may be taken for one."""
     import av
 
     kind = next(e for e in ENCODERS if e.id == encoder)
+    if kind.hardware:  # An encoder of a graphics card has a smallest picture, and the usual test video is below it.
+        healthy = request.getfixturevalue("healthy_at_720p")
     info, index = probe(healthy)
     with av.open(str(healthy)) as c:
         pix_fmt = c.streams.video[0].codec_context.pix_fmt

@@ -173,7 +173,8 @@ class Task:
     partial: str = ""  # The unfinished file of an export.
     # An export that is complete and checked and has not got its name: ``file`` where it is, ``expect`` its size and
     # a checksum of its ends, ``result`` what the export reports, and ``summary`` and ``diagnostics`` once the engine
-    # has said that naming it failed. Such a file is never removed by CleanFrame, and saving it makes nothing again.
+    # has said that naming it failed. CleanFrame removes such a file only once the same video has its name (as a
+    # second name of that file, or after a copy that was compared with it). Saving it makes nothing again.
     finished: dict = field(default_factory=dict)
     created: float = field(default_factory=time.time)
     updated: float = field(default_factory=time.time)
