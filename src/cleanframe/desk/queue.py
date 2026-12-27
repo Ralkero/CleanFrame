@@ -23,6 +23,8 @@ explanation and the next one starts.
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import json
 import logging
 import os
 import re
@@ -127,6 +129,9 @@ class Task:
     loose: str = ""  # Why the copy is not in the folder of the queue, if it is not. The job is not safe on disk then.
     lost: bool = False  # The copy is gone for good and the job has said so. Nothing more can be lost, or tried again.
     looks: dict[str, str] = field(default_factory=dict)  # What each area was like when it was queued.
+    # What its copy of the project makes of this job, as far as it decides what comes out: see ``basis_of``. Empty
+    # if that is not known, and then the job is the same as no other.
+    basis: str = ""
     areas: list[str] | None = None  # Ids, or None for all.
     names: list[str] = field(default_factory=list)
     engines: list[str] = field(default_factory=list)
@@ -218,6 +223,16 @@ def from_data(data: dict, folder: Path) -> Task:
             task.state, task.hold, task.lost = FAILED, "", True
             task.error, task.hint = why, "Take it off the list."
     task.loose = ""  # Whatever is used from here on is in the folder of the queue.
+    if not isinstance(task.basis, str) or not re.fullmatch(r"[0-9a-f]{32}", task.basis):
+        task.basis = ""
+    if not task.basis and task.state != DONE and not task.lost:
+        # A list from before jobs said what they are (0.4.0-preview.3 and earlier). Its copy of the project says
+        # it; if that cannot be read, the job stays one that is the same as no other.
+        try:
+            task.basis = basis_of(task, Project.load(task.file))
+        except Exception:
+            log.warning("What the job %s is could not be worked out from its copy of the project", task.id,
+                        exc_info=True)
     if task.state == WAITING and not task.hold:
         task.hold = RESTORED
     if task.state == INTERRUPTED:
@@ -300,6 +315,61 @@ def _unusable(task: Task) -> str:
         return "Its copy of the project cannot be read, so it cannot go on."
     task.snapshot = {"name": task.file.name, "sum": digest(data), "size": len(data)}
     return ""
+
+
+IDENTITY = 1  # Raised whenever what goes into ``basis_of`` or ``identity`` changes: older ones are then unknown.
+
+
+def _sum(what) -> str:
+    return hashlib.sha256(json.dumps(what, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:32]
+
+
+def basis_of(task: Task, project: Project) -> str:
+    """Everything in the project that decides what this job makes, and nothing else: the paint and the protection of
+    each area it works on, in their order, how and when each is repaired, the settings for reconstructing (which
+    engine and device, and what happens to frames that cannot be read), and for an export how it is encoded. Values
+    that were never set count as what they stand for, so leaving a setting alone and choosing its usual value are
+    the same. Names, colours, locks, hidden paint, markers and the like are not in it: they change no pixel."""
+    doc = project.document
+    cleans = task.kind != "export" or task.clean
+    # ``project.settings_of``: what the job's copy of the project will say once the engine has loaded it.
+    areas = [[x.fingerprint(), asdict(project.settings_of(x)), int(x.start), int(x.stop)] for x in doc.used_layers()
+             if task.areas is None or x.id in task.areas] if cleans else []
+    return _sum({"format": IDENTITY, "frame": [doc.width, doc.height, doc.n_frames], "areas": areas,
+                 "process": asdict(project.process) if cleans else None,
+                 "export": asdict(project.export) if task.kind == "export" else None})
+
+
+def identity(task: Task) -> str:
+    """What a job is asked to do, in a form that two jobs share only if they would do the same and may do the same:
+    the same kind of work on the same video with the same project content (``basis``), for the same frames, repeating
+    the same finished work, and for an export to the same place, with the same leave to replace a file there and to
+    leave out frames that cannot be read. Empty if that cannot be said of this job.
+
+    Not in it: the title, when it was added, how far it is, what it reported, and whatever else only describes."""
+    if not task.basis:
+        return ""
+    export = task.kind == "export"
+    return _sum({"format": IDENTITY, "kind": task.kind, "project": task.project_id, "basis": task.basis,
+                 "source": [task.source.get(k) for k in ("fingerprint", "path", "size", "mtime_ns")],
+                 "ranges": _merged(task.ranges), "force": bool(task.force),
+                 "only": sorted([int(a), int(b)] for a, b in task.only) if task.force and task.only else None,
+                 "target": targets.key(task.target) if export else None,
+                 "clean": bool(task.clean) if export else None, "replace": bool(task.replace) if export else None,
+                 "recover": bool(task.recover) if export else None})
+
+
+def _merged(ranges) -> list[list[int]]:
+    """The frames that are meant, however they were listed."""
+    out: list[list[int]] = []
+    for a, b in sorted((int(a), int(b)) for a, b in ranges):
+        if b <= a:
+            continue
+        if out and a <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return out
 
 
 def looks_of(document: MaskDocument, areas: list[str] | None = None) -> dict[str, str]:
@@ -588,10 +658,11 @@ class Queue(QObject):
         return next((t for t in self.tasks if t.id == task_id), None)
 
     def twin(self, task: Task) -> Task | None:
-        """The same request, if it is still to be done."""
-        return next((t for t in self.tasks if t.state not in OVER and t is not task and (
-            t.kind, t.project_id, t.looks, t.areas, t.ranges, t.force, t.target) == (
-            task.kind, task.project_id, task.looks, task.areas, task.ranges, task.force, task.target)), None)
+        """The same request, if it is still to be done: one that would do the same and may do the same, see
+        ``identity``. A job of which that cannot be said is nobody's twin."""
+        mine = identity(task)
+        return next((t for t in self.tasks if t.state not in OVER and t is not task and identity(t) == mine),
+                    None) if mine else None
 
     def add(self, task: Task, project: Project) -> Task:
         """Returns the task, or the one that was already queued for the same thing. An export whose name another one
@@ -630,6 +701,7 @@ class Queue(QObject):
         task.names = [x.name for x in used]
         task.engines = list(dict.fromkeys(doc.settings_of(x).backend for x in used)) if task.clean else []
         task.outdated = ""
+        task.basis = basis_of(task, project)
 
     def _copy(self, task: Task, project: Project) -> None:
         """Give the job a copy of the project as it is at this moment. It is written once, and what the list says
@@ -709,9 +781,9 @@ class Queue(QObject):
     def refresh(self, task: Task, project: Project) -> None:
         """Give a waiting task the project as it is now."""
         if task.state in (WAITING, *AGAIN) and task.project_id == project.id and task.file:
-            settings = Project.load(task.file).export if task.kind == "export" else project.export
+            # An export keeps how it was to be encoded; only the areas are taken as they are now.
+            project.export = Project.load(task.file).export if task.kind == "export" else project.export
             self._describe(task, project)
-            project.export = settings
             self._copy(task, project)
             self.changed.emit()
 
