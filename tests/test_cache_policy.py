@@ -696,3 +696,30 @@ def test_b19_a_quick_check_with_a_stand_in_is_listed_while_it_is_shown(make_proj
     assert found.pieces[0].has_draft(41)
     listed = found.stood_in()
     assert 41 in {e["requested"] for e in listed} and all(e["quick"] and e["distance"] >= 1 for e in listed)
+
+
+def test_b21_a_result_that_is_kept_out_goes_only_when_a_better_one_has_its_place(make_project, film):  # noqa: F811
+    """What "nothing is deleted" means, exactly. A result that the settings keep out is not touched by looking it up,
+    by changing a setting, or by a job that fails. It is replaced in one case: a job made the same stretch again and
+    the new result is safely on disk, as with "render again" at all times. The new one was made under the rule
+    that kept the old one out, so it counts under every setting the old one counted under: switching the rule off
+    again finds nothing missing and makes nothing again."""
+    project, info, index = make(make_project, film)
+    first = go(project, info, index, engine())
+    as_before_preview_3(first)
+    before = files(first)
+    project.process.strict_input = True
+    assert files(look(project, info)) == before
+    again = go(project, info, index, engine(), (0, 16))
+    after = files(again)
+    stretch = lambda name: name.split("-")[:4]  # noqa: E731 - the run it belongs to and the frames it holds
+    replaced = {k for k in before if k not in after}
+    new = {k for k in after if k not in before}
+    assert replaced and sorted(map(stretch, replaced)) == sorted(map(stretch, new)), "one for one, the same stretch"
+    assert {k: v for k, v in after.items() if k not in new} == {k: v for k, v in before.items() if k not in replaced}
+    assert all(int(stretch(k)[2]) < 16 for k in replaced), "only what the job made again"
+    project.process.strict_input = False
+    found = look(project, info)
+    assert found.pieces[0].ready.all() and found.kept_out() == {}
+    seen = engine()
+    assert go(project, info, index, seen).summary.frames_reused == N and not seen.given
