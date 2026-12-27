@@ -174,16 +174,17 @@ the size, and times go by the clock, so another frame rate does not matter. Ever
 
 | | |
 |---|---|
-| **File** | Open video or project `Ctrl+O`; Save project `Ctrl+S`; Save project as `Ctrl+Shift+S`; Export video `Ctrl+E`; Save this frame as a picture `Ctrl+Alt+S`; Copy this frame to the clipboard `Ctrl+Shift+C`; Close this video `Ctrl+W` |
+| **File** | Open video or project `Ctrl+O`; Save project `Ctrl+S`; Save project as `Ctrl+Shift+S`; Export video `Ctrl+E`; Save this frame as a picture `Ctrl+Alt+S`; Copy this frame to the clipboard `Ctrl+Shift+C`; About this video and project `Alt+Return`; Close this video `Ctrl+W` |
 | **Edit** | Undo `Ctrl+Z`; Redo `Ctrl+Shift+Z` or `Ctrl+Y` |
 | **Tools** | Select `A`; Move picture `H`; Brush `B`; Eraser `E`; Rectangle `R`; Polygon `G`; Lasso `S`; Protection brush `K`; Magnifier `Z`; Smaller brush `[`; Larger brush `]` |
 | **Area** | New area `Ctrl+N`; Duplicate area `Ctrl+D`; Delete area `Shift+Delete`; Rename area `F2`; Clear this area's paint `Delete`; Split area at the playhead `Ctrl+B`; Area starts here `I`; Area ends here `O`; Go to where the area starts `Shift+I`; Lock area `L`; Area is used `Shift+V`; Show this area's paint `V`; Next area `Alt+Down`; Previous area `Alt+Up`; Zoom to this area's paint `Shift+F`; Copy area settings `Ctrl+Alt+C`; Paste area settings `Ctrl+Alt+V` |
 | **Preview** | Preview a clip `P`; Preview selected area only `Shift+P`; Check this frame `Ctrl+Shift+P`; Update all previews `Ctrl+P` |
 | **Queue** | Show the queue `Ctrl+J` |
-| **Playback** | Play or pause `Space`; One frame back `Left` or `,`; One frame forward `Right` or `.`; 1 second back `Shift+Left`; 1 second forward `Shift+Right`; 5 seconds back `Alt+Left`; 5 seconds forward `Alt+Right`; 10 seconds back `Ctrl+Alt+Left`; 10 seconds forward `Ctrl+Alt+Right`; First frame `Home`; Last frame `End`; Previous preview `Ctrl+Left`; Next preview `Ctrl+Right`; Previous marker `Shift+PgUp`; Next marker `Shift+PgDown`; Previous unfinished part `Ctrl+PgUp`; Next unfinished part `Ctrl+PgDown`; Previous start or end of an area `PgUp`; Next start or end of an area `PgDown`; Play slower `Shift+,`; Play faster `Shift+.`; Go to a time or frame `Ctrl+G` |
-| **Timeline** | Zoom in on the timeline `+` or `=`; Zoom out on the timeline `-`; Show the whole video on the timeline `Shift+Z`; Snap to the playhead, markers and edges `N` |
+| **Playback** | Play or pause `Space`; One frame back `Left` or `,`; One frame forward `Right` or `.`; 1 second back `Shift+Left`; 1 second forward `Shift+Right`; 5 seconds back `Alt+Left`; 5 seconds forward `Alt+Right`; 10 seconds back `Ctrl+Alt+Left`; 10 seconds forward `Ctrl+Alt+Right`; First frame `Home`; Last frame `End`; Previous preview `Ctrl+Left`; Next preview `Ctrl+Right`; Previous marker `Shift+PgUp`; Next marker `Shift+PgDown`; Previous unfinished part `Ctrl+PgUp`; Next unfinished part `Ctrl+PgDown`; Previous start or end of an area `PgUp`; Next start or end of an area `PgDown`; Previous scene `Ctrl+Up`; Next scene `Ctrl+Down`; Play slower `Shift+,`; Play faster `Shift+.`; Mute `Shift+M`; Louder `Shift+Up`; Quieter `Shift+Down`; Go to a time or frame `Ctrl+G` |
+| **Timeline** | Zoom in on the timeline `+` or `=`; Zoom out on the timeline `-`; Show the whole video on the timeline `Shift+Z`; Snap to the playhead, markers and edges `N`; Show the sound's waveform `W` |
 | **Markers** | Add a marker here `Ctrl+M` |
 | **Loop range** | Loop range starts here `Shift+[`; Loop range ends here `Shift+]` |
+| **Export range** | Export range starts here `Alt+[`; Export range ends here `Alt+]` |
 | **View** | View: Cleaned `F5`; View: Original `F6`; View: Split, side to side `F7`; View: Split, top to bottom `F8`; View: Side by side `F9`; View: Difference `F10`; Next way to compare `C`; Show or hide masks `M`; Fit picture to the window `F` or `0`; Actual size, 100% `1`; Zoom into the picture `Ctrl++` or `Ctrl+=`; Zoom out of the picture `Ctrl+-`; Magnifier `Shift+X` |
 | **Window** | Hide all panels for a moment `Tab`; Full screen `F11` |
 | **CleanFrame** | Search for a command `Ctrl+K`; Settings `Ctrl+,`; Keyboard shortcuts `F1`; Give up `Esc` |

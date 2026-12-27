@@ -23,8 +23,8 @@
 | A17 | Undo without names | as before | solved |
 | A18 | "One second" wrong for variable frame rates | solved | solved |
 | A19 | Esc stops a job at once | solved, asks first | solved, Esc never stops a job |
-| A20 | No sound | open | **open** |
-| A21 | Export always whole | open | **open** |
+| A20 | No sound | as before | solved in 1.4C |
+| A21 | Export always whole | as before | solved in 1.4C |
 
 The rest of this page is unchanged.
 

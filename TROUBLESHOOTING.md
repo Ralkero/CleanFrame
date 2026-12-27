@@ -1,5 +1,7 @@
 # Troubleshooting
 
+In the new window of 0.4, what these pages call **More** is the **CleanFrame** menu at the top left.
+
 First: **More → About → Diagnostics** shows what CleanFrame knows about your computer, with a button to copy it. Your user
 name, folders and file names are replaced. Nothing is sent unless you paste it somewhere yourself.
 The log is under **More → Open the logs folder**.

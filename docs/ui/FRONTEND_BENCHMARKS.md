@@ -13,6 +13,75 @@ two prototypes of phase 1.4A, and the new window. All were measured again on the
 | Is anything slower than in the classic window? | **Yes, three things.** The window is there 0.23 s later, it needs 60 to 185 MB more memory while nothing happens, and 80 to 125 MB of graphics memory, which the AI then does not have |
 | Where is it slower than Rust? | Start (0.9 s), and dragging fast through a long video (62 instead of 108 pictures in 2.5 s) |
 
+## Phase 1.4C against 1.4B
+
+26 December 2026, the same computer and videos, both versions measured one after the other with the same programs. This is the table for
+"what did sound, waveform, queue and the rest cost". The figures of the other windows below are from 25 December, a day on which starts were
+0.15 s faster for the same version, so compare columns only inside one table.
+
+| | 1.4B | **1.4C** |
+|---|---|---|
+| Skipped frames while playing, nine videos up to 4K at 60 fps, with and without finished areas | 0 | **0** |
+| Gap between frames, 4K at 60 fps (16.7 is ideal) | 16.6 / 17.6 / 21.1 ms | 16.6 / 17.7 / 19.7 ms |
+| Window there, median and worst of six starts | 1.63 / 1.66 s | 1.79 / 1.83 s |
+| First picture of a 1080p video | 2.43 / 2.45 s | 2.60 / 2.64 s |
+| Memory at rest, 1080p / 4K at 60 fps | 329 / 722 MB | 357 / 730 MB |
+| Memory while playing, 1080p / 4K at 60 fps | 336 / 679 MB | 363 / 723 MB |
+| Graphics memory, 1080p / 4K | 81 / 122 MB | 80 / 122 MB |
+| Processor while playing 4K at 60 fps, percent of one thread | 111 | 110 |
+| Processor at rest | 0 to 1 % | 0 to 1 %, and 18 % for as long as a waveform is being made |
+| Jump to any frame, 1080p | 39 / 54 / 55 ms | 40 / 55 / 59 ms |
+| Jump to any frame, 4K | 100 / 156 / 164 ms | 106 / 160 / 168 ms |
+| Next frame, 1080p / 4K, median | 3.7 / 5.8 ms | 3.9 / 6.1 ms |
+| Zooming the timeline, 1080p | 4.8 / 6.1 / 8.0 ms | 5.3 / 7.7 / 10.3 ms |
+| Export of 480 finished 4K frames, four times | 19.6 to 19.8 s | 16.9 to 20.0 s |
+| Cleaning 480 frames in 4K with the Fast method | 45.6 and 46.8 s | 24 % and 27 % less, see below |
+| Closing with a 4K video open | 0.18 s, program ended after 0.28 | 0.17 s, 0.27 |
+| Closing while the AI engine loads: window gone, program ended | 3.18 s, 3.28 | 3.18 s, 3.28 |
+| ProPainter, 72 frames in 1080p, first time / after that | 74 / 41.1 s | 53 / 42.7 s |
+| STTN, the same | 21 / 19.6 s | 21 / 19.6 s |
+| LaMa, the same | 23 / 6.7 s | 8 / 6.6 s |
+| ProPainter, 72 frames in 4K | 92 / 57.7 s | 77 / 60.3 s |
+
+The engines were not changed, and the later runs differ by 4 % or less. The first runs of 1.4B took longer because it was measured first, while
+the files were not in memory yet; that is no difference between the versions. In 4K both worked at 70 % resolution, because other programs were using
+part of the graphics memory. No call failed.
+
+**Slower:** the start, by 0.16 s. About 0.1 s of it is loading 23 more modules of the program, none of which stands out. Memory at rest grew by
+7 to 28 MB in eight of nine videos. In 4K at 24 fps it was 172 MB the first time, and 61 and 62 MB in two repetitions. Cleaning with the Fast
+method began with a quarter of the film already done in 1.4C, so those two figures cannot be compared.
+
+### What is new, with the real sound output
+
+`tools/measure.py`, muted sound still plays silence. Seven seconds each.
+
+| | Frames shown | Skipped | Gap 95 % / worst | Processor | Memory at rest / playing |
+|---|---|---|---|---|---|
+| 1080p, 24 fps, sound | 169 | 0 | 44.3 / 49.3 ms | 19 % | 318 / 346 MB |
+| 1080p, 24 fps, muted | 169 | 0 | 42.9 / 47.8 ms | 25 % | 310 / 337 MB |
+| 4K, 24 fps, sound | 169 | 0 | 43.8 / 48.9 ms | 37 % | 714 / 826 MB |
+| 4K, 24 fps, muted | 169 | 0 | 43.9 / 46.3 ms | 39 % | 703 / 816 MB |
+| **4K, 60 fps, sound** | 420 | **0** | 18.9 / 22.9 ms | 152 % | 693 / 802 MB |
+| 4K, 60 fps, muted | 420 | 0 | 18.9 / 25.6 ms | 156 % | 705 / 814 MB |
+| 4K, 24 fps, two sound tracks | 169 | 0 | 45.9 / 51.2 ms | 59 % | 702 / 814 MB |
+
+The same videos in 1.4B: 22 % (1080p), 42 % (4K at 24 fps), 179 % (4K at 60 fps), also without a skipped frame. Differences of a quarter between two such
+short measurements are chance; what they show is that sound costs less than that. By itself:
+
+| | |
+|---|---|
+| Decoding one sound track, AAC / AC-3 | 0.31 / 0.23 % of one thread |
+| The same at double speed with the pitch kept | 1.1 / 0.9 % |
+| Waveform of 4 minutes / 2 hours: first piece | 0.10 / 0.10 s |
+| All of it | 1.3 / 38 s |
+| Read from disk the next time | 13 / 89 ms |
+| Memory for the waveform | 0.5 / 12.6 MB |
+| Export of 120 frames of 480, finished / nothing finished | 6.6 / 18.6 s |
+| Opening with 0 / 20 / 60 jobs in the queue | 2.05 / 2.26 / 2.23 s |
+| Writing / reading a queue of 60 jobs | 11 / 26 ms |
+
+How far sound and pictures are apart is in [AUDIO.md](AUDIO.md#how-far-apart-sound-and-picture-are).
+
 ## How it was measured
 
 - `experiments/frontend/tools/bench.py`, the same videos, the same 30 jumps, strokes and window sizes for all, one program at a time.

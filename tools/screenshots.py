@@ -21,6 +21,7 @@ ARGS = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.Raw
 for _name in ("project", "results", "engine", "out"):
     ARGS.add_argument(f"--{_name}", type=lambda p: Path(p).resolve(), required=True)
 ARGS.add_argument("--only", nargs="*", default=[])
+ARGS.add_argument("--films", type=Path, default=Path("build/acc14c/films"), help="made by tools/acceptance_films.py")
 A = ARGS.parse_args()
 WORK = tempfile.TemporaryDirectory(prefix="cleanframe-shots-", ignore_cleanup_errors=True)
 sys.path.insert(0, str(Path(__file__).parent))
@@ -182,6 +183,8 @@ def loop(d) -> None:
 def sound(d) -> None:
     d.s.cmd.run("workspace.timeline")
     d.s.play.seek(150)
+    d.move(d.place("picture"))  # Away from the film, which would show a picture under the pointer.
+    d.spin(0.5)
     d.click("sound settings")
     d.spin(0.5)
 
@@ -206,24 +209,6 @@ def part(d) -> None:
     d.s.play.seek(190)
 
 
-@shot("queue")
-def queue(d) -> None:
-    from cleanframe.desk.queue import HELD
-    from cleanframe.project import ExportSettings
-
-    q = d.s.work.queue
-    q.hold_all() if hasattr(q, "hold_all") else None
-    start = q.engine.ask if hasattr(q.engine, "ask") else None
-    del start
-    for name, settings, span in (("The Quiet Hill - cleaned 00m04s-00m12s.mp4", ExportSettings(), (96, 288)),
-                                 ("The Quiet Hill - cleaned.mkv", ExportSettings("libx265", "very_high"), None)):
-        d.s.work.export(str(Path(WORK.name) / name), settings, True, span)
-    for task in q.tasks:
-        task.state, task.hold = "waiting", HELD
-    d.s.cmd.run("queue")
-    d.spin(0.8)
-
-
 @shot("batch", (1600, 900))
 def batch(d) -> None:
     import shutil
@@ -233,10 +218,9 @@ def batch(d) -> None:
 
     targets.place_trouble = lambda *_a, **_k: ""  # The folder in the picture does not exist here.
     films = []
-    for n in (5, 6, 7):
+    for n, size in ((5, "1080p"), (6, "1440p")):
         films.append(Path(WORK.name) / f"The Quiet Hill, episode {n}.mp4")
-        if not films[-1].exists():
-            shutil.copy(FILM.with_suffix(".mp4"), films[-1])
+        shutil.copy(A.films / f"film-{size}.mp4", films[-1])
     d.s.encoders = [e.id for e in ENCODERS]
     d.s.cmd.run("batch")
     b = d.s.batch_
@@ -256,6 +240,17 @@ def keys(d) -> None:
 
 @shot("info")
 def info(d) -> None:
+    from types import MethodType
+
+    real = type(d.s).facts
+
+    def facts(self):
+        found = real(self)
+        for row in (r for part in found for r in part["rows"]):
+            row["value"] = row["value"].replace(WORK.name, "C:\\Videos")  # Not the name of whoever makes the pictures.
+        return found
+
+    d.s.facts = MethodType(facts, d.s)
     d.key("Alt+Return")
     d.spin(0.3)
 

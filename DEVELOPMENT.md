@@ -60,6 +60,7 @@ Start it with `.venv\Scripts\python -m cleanframe`. How it is built: [docs/ui/FR
 | `packaging/acceptance.py` | The same with the finished app and 34 steps, see [BUILDING.md](BUILDING.md) |
 | `tools/screenshots.py` | The pictures in the documents |
 | `tools/shaders.py` | Compiles the shaders. The results are in the repository, so this is only needed after a change |
+| `tools/measure.py` | Playing, sound, waveforms, exports, the queue, closing and the AI engines. `--src FOLDER` measures another version |
 | `experiments/frontend/tools/bench.py` | Measures all four windows |
 
 To use the app's own AI engines instead of the ones in `.venv`, set `CLEANFRAME_MANAGED=1`.
@@ -93,7 +94,9 @@ home = isolated.enter(models=True)   # with the installed AI engine and models, 
 - Never try the protection on real data. `tests/test_isolation.py` does it on made-up profiles, and also fails if a script in
   `tools/`, `packaging/` or `experiments/frontend/tools/` runs CleanFrame without the helper.
 
-**What it cannot see:** Windows keeps the last folder of its own file dialogs in the registry. Automated tests never open those.
+**What it cannot prevent:** Windows itself remembers the last files and folders of its file dialogs, in the registry of whoever is signed in
+(`Explorer\ComDlg32`). `pytest` and the tools never open those dialogs. `packaging/acceptance.py` does, because a person does, too: afterwards
+the names of its test films are in the lists that Windows offers in "Open" windows. CleanFrame's own data is not affected.
 
 ## Changing what is stored
 

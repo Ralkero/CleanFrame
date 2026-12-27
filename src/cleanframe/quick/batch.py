@@ -465,7 +465,7 @@ class Batch(QObject):
                                                                    for x in self._codecs()],
             "qualities": [{"id": k, "name": v} for k, v in QUALITY_LABELS.items()],
             "count": len(chosen), "unseen": unseen, "why": self._why(),
-            "space": f"about {size_text(need)} of {space / 1e9:,.0f} GB free" if chosen else "",
+            "space": f"about {size_text(need)}{f' of {space / 1e9:,.0f} GB free' if space else ''}" if chosen else "",
             "tight": bool(chosen and space and need > space)}
 
     videos = Property("QVariantList", _list, notify=changed)

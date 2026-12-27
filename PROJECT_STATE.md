@@ -2,15 +2,15 @@
 
 For whoever picks this up next, person or AI. Read this, then ARCHITECTURE.md and KNOWN_ISSUES.md.
 
-**As of 25 December 2026: Phases 0, 1, 1.2, 1.3 and 1.4 are done, and one decision is open: should the new window become the
-usual one?** 0.1.0 is on `main` and published at
+**As of 26 December 2026: Phases 0, 1, 1.2, 1.3 and 1.4 (A, B and C) are done. The new window is the one that opens.** 0.1.0 is on `main` and published at
 <https://github.com/Ralkero/CleanFrame>. Phase 1.2 (finished areas stay finished) and 1.3 (Windows app, installer, setup,
 releases) are on the branch `phase-1.3`, pushed but not merged. `0.3.0-beta.1` is ready to be tagged; nobody has tagged or
 published it. RELEASING.md has the steps.
 
-Phase 1.4 is on `phase-1.4-ui` (audit and two prototypes) and `phase-1.4b` (the new window, 0.4.0-preview.1), which contains all branches
-before it. Pushed, not merged, not released. The classic window is still the usual one. Start with
-[docs/ui/README.md](docs/ui/README.md); what was tested and how is in [docs/ui/STATE.md](docs/ui/STATE.md).
+Phase 1.4 is on `phase-1.4-ui` (audit and two prototypes), `phase-1.4b` (the new window, 0.4.0-preview.1) and `phase-1.4c` (sound, export of
+a part, lasting queue, many videos, 0.4.0-preview.2), which contains all branches before it. Pushed, not merged, not released. Start with
+[docs/ui/README.md](docs/ui/README.md) and [docs/ui/STATE.md](docs/ui/STATE.md); what was tested and how is in
+[docs/ui/TEST_RESULTS_1.4C.md](docs/ui/TEST_RESULTS_1.4C.md).
 
 ## Goal
 
@@ -31,6 +31,11 @@ time. AMD GPUs come first: an RX 9070 XT, on Windows 11 and CachyOS. No cloud, n
 | AMD H.264 and H.265 encoding, 8 and 10 bit | `test_gpu_encoders` |
 | Resume, cancel, pause, worker crash, running out of GPU memory | `test_pipeline.py`, `test_worker.py`, `test_ui.py`, `test_gpu.py` |
 | The new window: everything the classic one can do, and more | `test_quick.py`, `test_access.py`, `test_graphics.py`, `tools/acceptance.py` with real AI at 4K |
+| Sound in step with the pictures, on this computer's real output | `tools/check_sync.py` records what Windows plays; `test_sound.py`, `test_wasapi.py` |
+| Export of a part, exact to the frame and the sample | `test_range_export.py`, `test_range_window.py`, `packaging/acceptance.py` |
+| Queue after closing, crashes and damaged files; many videos; long jobs | `test_queue.py`, `test_batch.py`, `test_long_work.py` |
+| The finished app from the first film to the classic window and back, with real AI at 4K, 34 steps | `packaging/acceptance.py` |
+| Tests and tools cannot change a person's data | `test_isolation.py`, and a list of all files before and after |
 | Installer, portable version, update, removal, on paths with spaces and foreign letters | `packaging/test_app.py`, here and on GitHub |
 | Setup with real downloads, stopped and continued; repair of damaged engines and models | By a program operating the packaged app, 24 December 2026 |
 | Installing and using it without Python, Git or Visual C++ libraries | GitHub workflow, in a bare Windows container, AI on the processor |
@@ -45,7 +50,11 @@ using the 0.3 and 0.4 windows on a real screen.
 
 - PyTorch for ROCm from AMD's own index, one code base for Windows and Linux. ONNX/DirectML lacks operators ProPainter needs.
 - Inference in its own process; the window never imports PyTorch.
-- Two windows, one set of rules: what both do alike is in `desk/`. The classic one stays for at least one release after a switch.
+- Two windows, one set of rules: what both do alike is in `desk/`. The new one opens. The classic one stays complete for at least one release,
+  and only gets repairs.
+- While there is sound, the sound output is the clock, and pictures follow it. Windows is asked when a sample is heard; nothing is assumed.
+- The queue is kept in small files of its own, with a copy of the project for each job. After a restart nothing starts by itself.
+- Whatever runs CleanFrame for testing uses `tools/isolated.py` and `CLEANFRAME_HOME`. The real data folder is never written.
 - The new window is Qt Quick inside the Python program, drawn on one thread. Rust was tried and was not enough better.
 - What the screen shows as the mask comes from the function that makes the mask.
 - Every area is reconstructed from the original on its own; never from another area's repair.
@@ -65,11 +74,10 @@ using the 0.3 and 0.4 windows on a real screen.
 Feedback from people with other computers, a signature (SignPath, see RELEASING.md), and an answer to the open questions in
 THIRD_PARTY_LICENSES.md.
 
-## Next: the new window
+## Next: a public beta
 
-1. A person uses it for real work. The findings decide what is fixed before anything else.
-2. The user decides about the switch: [docs/ui/FRONTEND_MIGRATION_PLAN.md](docs/ui/FRONTEND_MIGRATION_PLAN.md).
-3. Sound during playback, the largest gap in both windows.
+1. A person uses the preview for real work, with real speakers. The findings decide what is fixed before anything else.
+2. Merge, tag and publish, if the user wants to. RELEASING.md has the steps.
 
 ## Then: Phase 2, text detection
 

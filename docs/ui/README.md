@@ -32,7 +32,8 @@ stays, complete, and whoever chose a window keeps it. None of this is in a publi
 | [UI_DESIGN_SYSTEM.md](UI_DESIGN_SYSTEM.md) | Colours, sizes, behaviour |
 | [UI_FEATURE_BACKLOG.md](UI_FEATURE_BACKLOG.md) | Done, next, not planned |
 | [FRONTEND_MIGRATION_PLAN.md](FRONTEND_MIGRATION_PLAN.md) | Steps of the switch, compatibility, risks |
-| [STATE.md](STATE.md) | Where the work stands, what was tested and how |
+| [STATE.md](STATE.md) | Where the work stands |
+| [TEST_RESULTS_1.4C.md](TEST_RESULTS_1.4C.md) | What was tested in phase 1.4C, how, and what was not |
 | [UI_UX_AUDIT.md](UI_UX_AUDIT.md), [FRONTEND_EVALUATION.md](FRONTEND_EVALUATION.md) | Phase 1.4A: what was wrong with the classic window, and why Qt Quick |
 
 ## Pictures
@@ -45,6 +46,8 @@ Taken in the window itself, with generated footage and real results from an RX 9
 | ![Single frames](images/new-frames.webp) The timeline at single frames | ![Large timeline](images/new-timeline.webp) The timeline arrangement |
 | ![Original beside cleaned](images/new-side.webp) Original beside cleaned | ![Split](images/new-split.webp) Original and cleaned with a movable line |
 | ![At work](images/new-working.webp) While the AI works | ![Queue](images/new-queue.webp) The queue |
+| ![Sound](images/new-sound.webp) Sound, with its waveform on the timeline | ![Export range](images/new-range.webp) Only a part is exported |
+| ![Queue after a restart](images/new-restored.webp) The queue after closing and starting again | ![More videos](images/new-batch.webp) The same areas for more videos |
 | ![Markers](images/new-markers.webp) Markers with notes | ![Small window](images/new-compact.webp) 1280 × 720, compact |
 
 ## Before, prototypes, now

@@ -60,7 +60,8 @@ compiled for your card, up to about 0.75 GB, and Python about 50 MB.
 **CleanFrame-Portable-…-x64.zip** needs no installation. Unpack it into a folder of its own and start `CleanFrame.exe`.
 
 - Everything it stores, AI parts included, goes into the folder `Data` next to it. You can move the whole folder.
-- If that folder cannot be written to, it uses the shared folder below instead, and says so under More → About.
+- If that folder cannot be written to, it uses the shared folder below instead, and says so under More → About (in the new
+  window: CleanFrame → About).
 - To share the AI parts with an installed CleanFrame, tick that in the setup, or write `{"data": ""}` into `portable.json`.
 - The path must not be too long: up to about 80 letters, because the AI engine has files with very long names.
 

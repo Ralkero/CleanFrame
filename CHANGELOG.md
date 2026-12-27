@@ -18,6 +18,8 @@ The new window is now the one that opens. The classic one stays: "Switch to the 
   computer awake, and what to do about a full disk or a lost connection to the graphics card, are in the settings.
 - **Timeline:** scene cuts, an overview of the whole video while it is zoomed, more in the menus, and jumping between cuts.
 - **Keys of your choice**, for every command: F1, then "Change keys…".
+- Screen readers get the plain texts and the timeline, too, not only the controls.
+- Export: a name typed with `.mkv` or another known ending chooses that format.
 - "About this video and project…" shows what is known about both.
 - Areas say what hiding, switching off and locking do. A locked area says why its settings are grey.
 

@@ -145,3 +145,14 @@ def test_words_that_nothing_else_says_can_be_read_out(desk, clip):
     found = told(QAccessible.queryAccessibleInterface(d.window), [])
     assert any("426 × 240" in x for x in found) and "of 50" in found
     assert any(x.startswith("Nothing is running") for x in found), found
+
+
+def test_all_keys_are_in_the_documents(desk):
+    """The table in docs/ui/USING.md. If this fails, it prints the right lines."""
+    groups: dict[str, list[str]] = {}
+    for c in desk().s.cmd.all.values():
+        if c.keys:
+            groups.setdefault(c.group, []).append(f"{c.title.rstrip('…')} {' or '.join(f'`{k}`' for k in c.keys)}")
+    text = (Path(__file__).parents[1] / "docs" / "ui" / "USING.md").read_text("utf-8")
+    lines = [f"| **{group}** | {'; '.join(rows)} |" for group, rows in groups.items()]
+    assert not [line for line in lines if line not in text], "\n".join(lines)

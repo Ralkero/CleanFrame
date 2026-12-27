@@ -248,7 +248,9 @@ def start(count: str) -> None:
     d = Driver((1920, 1080), ai=False)
     drawn = []
     d.window.frameSwapped.connect(lambda: drawn.append(time.time()))
-    d.until(lambda: drawn and len(d.s.work.queue.tasks) >= int(count), 30, "the queue")
+    d.until(lambda: len(d.s.work.queue.tasks) >= int(count), 30, "the queue")
+    d.window.update()  # An idle window draws nothing by itself.
+    d.until(lambda: drawn, 30, "a picture")
     tell(window_with_queue_s=round(time.time() - began, 2), jobs=len(d.s.work.queue.tasks))
     d.close()
 
