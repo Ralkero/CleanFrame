@@ -43,7 +43,7 @@ two prototypes of phase 1.4A, and the new window. All were measured again on the
 | LaMa, the same | 23 / 6.7 s | 8 / 6.6 s |
 | ProPainter, 72 frames in 4K | 92 / 57.7 s | 77 / 60.3 s |
 
-The engines were not changed, and the later runs differ by 4 % or less. The first runs of 1.4B took longer because it was measured first, while
+The engines were not changed, and the later runs differ by 5 % or less. The first runs of 1.4B took longer because it was measured first, while
 the files were not in memory yet; that is no difference between the versions. In 4K both worked at 70 % resolution, because other programs were using
 part of the graphics memory. No call failed.
 
