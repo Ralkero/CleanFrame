@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.4.0-preview.4 (unreleased)
+
+Corrections after a second independent audit of 0.4.0-preview.3 (findings CF-08 to CF-14), and of the paths beside each
+correction. Every change, its reason and how it was tested: [docs/audits](docs/audits/PHASE_1_4D_1_CORRECTIVE_AUDIT.md).
+Nothing about engines, models, quality, masks or speed of reconstruction changed.
+
+- **A queue that is "saved" can really go on.** A job counts as saved only when its own copy of the project is on disk, whole.
+  If the folder takes the list of jobs but not the copies, the window says whose work is not saved, and closing asks.
+- **"Only from frames that can be read" and the stand-in distance decide which finished results count**, for quick checks too.
+  A result made with a stand-in, or from farther away than is allowed now, is not used silently. Results from before
+  0.4.0-preview.3 cannot say how they were made; under those two settings they are left in place and made again.
+- **An export never replaces a file unless you said so**, in both windows and on the command line (`--replace` is new there;
+  without it a file that is there is kept and the video gets a number). If another program takes the name while the video is
+  written, or holds it open, the finished video is kept and can be saved later or elsewhere without making anything again,
+  also after CleanFrame was closed, the engine stopped, or the job was stopped at that moment.
+- **Two jobs are the same only if they would do the same and may do the same**: leave to replace, leaving out unreadable
+  frames, codec, quality and what the areas beside an area look like all count.
+- **One record says how an export went**, and the list of jobs, the report, its text and its JSON all read that record.
+  Frames that are missing are never counted as present; what the decoder refused is told; a check says what it rests on.
+- **What a file says about the times of its pictures is kept as it came.** A picture stored twice, without a time or out of
+  order in an exported file fails the export instead of being tidied away before the check. Exported files are decoded
+  once more to establish the order of their pictures. Copying the pictures of a video whose times repeat is refused.
+- **Visual regression cannot pass by not comparing.** A baseline that is asked for is compared with, case by case, or the run
+  ends with a code of its own (3 incomplete, 4 unavailable) and never says "passed".
+
 ## 0.4.0-preview.3 (unreleased)
 
 Corrections after an independent audit, and a way to see what a job really did. Every change, with its reason and how it was
