@@ -274,6 +274,14 @@ print("went on")
 def test_the_picture_notices_every_kind_of_change(person):  # noqa: F811
     picture = isolated.Snapshot([person], shallow=("models",))
     assert picture.changes() == []
+    # The clock of the file system has to have moved on since the files were made, or writing the same content
+    # again leaves no trace at all. (Without this the test failed about every second time, also before 1.4D.1.)
+    made, probe = (person / "recent.json").stat().st_mtime_ns, person.parent / "clock"
+    for _ in range(2000):
+        probe.write_text("x")
+        if probe.stat().st_mtime_ns > made:
+            break
+    probe.unlink()
     (person / "new.txt").write_text("x")
     (person / "queue" / "1.json").unlink()
     (person / "recent.json").write_text("[]")  # The same content, written again.
